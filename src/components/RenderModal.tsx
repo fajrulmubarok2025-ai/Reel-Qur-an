@@ -247,7 +247,7 @@ export function RenderModal({
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="min-h-[44px] px-5 rounded-xl bg-[#E5C670] text-[#051B19] text-sm font-semibold cursor-pointer"
+                  className="min-h-[44px] px-5 rounded-xl btn-gold-primary text-sm font-semibold cursor-pointer"
                 >
                   Coba Lagi
                 </button>
@@ -285,7 +285,7 @@ export function RenderModal({
                   <button
                     type="button"
                     onClick={() => void handleShare()}
-                    className="w-full min-h-[48px] flex items-center justify-center gap-2.5 rounded-xl bg-[#E5C670] text-[#041C1A] font-semibold text-sm hover:bg-[#EDD385] transition-colors cursor-pointer"
+                    className="w-full min-h-[48px] flex items-center justify-center gap-2.5 rounded-xl btn-gold-primary font-semibold text-sm cursor-pointer"
                   >
                     <Share2 className="h-4 w-4 shrink-0" />
                     <span>Bagikan Video + Caption</span>

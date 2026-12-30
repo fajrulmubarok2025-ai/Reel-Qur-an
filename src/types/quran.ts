@@ -7,7 +7,13 @@ export type MoodId =
   | 'syukur'
   | 'doa'
   | 'rezeki'
-  | 'cahaya';
+  | 'cahaya'
+  | 'orangtua'
+  | 'keluarga'
+  | 'akhlak'
+  | 'ilmu'
+  | 'akhirat'
+  | 'pagi-petang';
 
 export type LanguageMode = 'id' | 'en' | 'both';
 
@@ -21,7 +27,11 @@ export type VideoTemplateId =
   | 'fajar-emas'
   | 'sinema-gelap'
   | 'minimalis-putih'
-  | 'kertas-hangat';
+  | 'kertas-hangat'
+  | 'safir-langit'
+  | 'marjan-hangat'
+  | 'zaitun-teduh'
+  | 'obsidian-perak';
 
 export type HighlightStyle = 'gold' | 'underline' | 'bright' | 'none';
 
@@ -130,6 +140,7 @@ export interface AppSettings {
   defaultReciterId: string;
   defaultAccountHandle: string;
   githubRepo: string;
+  autoDownloadUpdate: boolean;
   lastCheckedUpdate: string | null;
 }
 
@@ -140,6 +151,8 @@ export interface UpdateInfo {
   currentVersion: string;
   currentVersionCode: number;
   apkUrl: string;
+  apkFileName?: string;
+  apkSizeBytes?: number;
   releaseUrl: string;
   releaseNotes: string;
   publishedAt: string | null;

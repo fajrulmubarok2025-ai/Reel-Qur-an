@@ -54,4 +54,10 @@ export const MOOD_OPTIONS: { id: MoodId; label: string; description: string }[] 
   { id: 'doa', label: 'Doa & Taubat', description: 'Doa pilihan & keluasan rahmat' },
   { id: 'rezeki', label: 'Rezeki', description: 'Tawakal & janji kecukupan' },
   { id: 'cahaya', label: 'Cahaya', description: 'Petunjuk hidup & keagungan Ilahi' },
+  { id: 'orangtua', label: 'Orang Tua', description: 'Berbakti & doa untuk ayah ibu' },
+  { id: 'keluarga', label: 'Keluarga & Cinta', description: 'Sakinah, pasangan & keturunan' },
+  { id: 'akhlak', label: 'Akhlak', description: 'Memaafkan, jujur & berbuat baik' },
+  { id: 'ilmu', label: 'Ilmu & Semangat', description: 'Belajar, berkarya & terus melangkah' },
+  { id: 'akhirat', label: 'Muhasabah', description: 'Pengingat waktu, amal & akhirat' },
+  { id: 'pagi-petang', label: 'Pagi & Perlindungan', description: 'Zikir penjagaan & tawakal' },
 ];

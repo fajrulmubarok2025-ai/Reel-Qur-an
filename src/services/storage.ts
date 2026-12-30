@@ -1,3 +1,5 @@
+import { getSurahMeta } from '../data/surahs';
+import { DEFAULT_GITHUB_REPO } from './updateService';
 import type { AppSettings, ReelAyah, StudioConfig } from '../types/quran';
 
 const KEYS = {
@@ -11,7 +13,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   defaultReciterId: 'Alafasy_128kbps',
   defaultAccountHandle: '',
-  githubRepo: '',
+  githubRepo: DEFAULT_GITHUB_REPO,
+  autoDownloadUpdate: true,
   lastCheckedUpdate: null,
 };
 
@@ -51,6 +54,12 @@ export function loadSettings(): AppSettings {
     const merged = { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } as AppSettings;
     if (merged.defaultReciterId?.startsWith('ar.')) {
       merged.defaultReciterId = 'Alafasy_128kbps';
+    }
+    if (!merged.githubRepo?.trim()) {
+      merged.githubRepo = DEFAULT_GITHUB_REPO;
+    }
+    if (typeof merged.autoDownloadUpdate !== 'boolean') {
+      merged.autoDownloadUpdate = true;
     }
     return merged;
   } catch {
@@ -116,7 +125,15 @@ export function getCachedSurah(surahNumber: number): ReelAyah[] | null {
     const raw = localStorage.getItem(`${KEYS.SURAH_CACHE_PREFIX}${surahNumber}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null;
+    if (!Array.isArray(parsed) || parsed.length === 0) return null;
+    const meta = getSurahMeta(surahNumber);
+    return parsed.map((item: ReelAyah) => ({
+      ...item,
+      surahNameLatin: meta.nameLatin,
+      surahNameArabic: meta.nameArabic,
+      surahMeaningId: meta.meaningId,
+      revelationType: meta.revelationType,
+    }));
   } catch {
     return null;
   }

@@ -37,6 +37,7 @@ import {
   APP_VERSION,
   APP_VERSION_CODE,
   checkForAppUpdate,
+  formatApkSize,
   openExternalDownload,
 } from './services/updateService';
 import {
@@ -51,6 +52,7 @@ import type {
   StudioConfig,
   TabId,
   UpdateInfo,
+  VideoTemplateId,
 } from './types/quran';
 
 export default function App() {
@@ -284,11 +286,19 @@ export default function App() {
   }, []);
 
   const handleUseSuggestion = useCallback(
-    (surahNumber: number, ayahNumber: number, presetId?: number) => {
+    (
+      surahNumber: number,
+      ayahNumber: number,
+      presetId?: number,
+      templateId?: VideoTemplateId,
+      scrimOpacity?: number
+    ) => {
       updateConfig({
         surahNumber,
         startAyah: ayahNumber,
         endAyah: ayahNumber,
+        ...(templateId ? { templateId } : {}),
+        ...(typeof scrimOpacity === 'number' ? { scrimOpacity } : {}),
         ...(typeof presetId === 'number'
           ? {
               background: {
@@ -300,7 +310,7 @@ export default function App() {
           : {}),
       });
       setTab('studio');
-      notify(`Ayat dimuat ke Studio`);
+      notify(templateId ? 'Ayat & template tema dimuat ke Studio' : 'Ayat dimuat ke Studio');
     },
     [config.background, notify, updateConfig]
   );
@@ -314,8 +324,9 @@ export default function App() {
           ...snap.background,
         },
       });
+      const correctedSurah = getSurahMeta(item.surahNumber).nameLatin;
       setTab('studio');
-      notify(`Proyek ${item.surahNameLatin} dibuka kembali di Studio`);
+      notify(`Proyek ${correctedSurah} dibuka kembali di Studio`);
     },
     [notify, updateConfig]
   );
@@ -438,20 +449,29 @@ export default function App() {
       {/* Main Content Area */}
       <main className="relative flex-1 min-h-0 overflow-hidden">
         {updateInfo?.available && !dismissUpdateBanner && (
-          <div className="fixed top-14 lg:top-4 left-3 right-3 lg:left-auto lg:right-5 z-40 lg:max-w-sm rounded-2xl bg-[#042624] border border-[#E5C670]/45 text-[#F3EFE6] p-3.5 shadow-2xl flex items-center justify-between gap-3">
+          <div className="fixed top-14 lg:top-4 left-3 right-3 lg:left-auto lg:right-5 z-40 lg:max-w-sm rounded-2xl bg-[#042624] border border-[#E5C670]/55 text-[#F3EFE6] p-3.5 shadow-2xl flex items-center justify-between gap-3 animate-subtle-fade">
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#E5C670] tabular-nums">
-                Pembaruan v{updateInfo.latestVersion} Tersedia
+                Update v{updateInfo.latestVersion} (b{updateInfo.latestVersionCode})
+                {formatApkSize(updateInfo.apkSizeBytes)
+                  ? ` · ${formatApkSize(updateInfo.apkSizeBytes)}`
+                  : ''}
               </p>
-              <p className="text-[11px] text-[#F3EFE6]/75 truncate">
-                Update langsung tanpa uninstall.
+              <p className="text-[11px] text-[#F3EFE6]/80 truncate">
+                Unduh langsung file APK tanpa ekstrak ZIP.
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={() => void openExternalDownload(updateInfo.apkUrl)}
-                className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg bg-[#E5C670] text-[#041C1A] text-xs font-semibold cursor-pointer"
+                onClick={() => {
+                  notify(`Mengunduh ${updateInfo.apkFileName || 'ReelQuran.apk'} dari GitHub...`);
+                  void openExternalDownload(
+                    updateInfo.apkUrl,
+                    updateInfo.apkFileName || 'ReelQuran.apk'
+                  );
+                }}
+                className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg btn-gold-primary text-xs font-semibold cursor-pointer"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span>Update</span>

@@ -2,11 +2,18 @@ import { useMemo, useState } from 'react';
 import { Play, Search } from 'lucide-react';
 import { MOOD_OPTIONS } from '../data/backdrops';
 import { getCuratedByMood } from '../data/curatedReels';
-import { JUZ_LIST, SURAHS } from '../data/surahs';
-import type { MoodId, ReelAyah } from '../types/quran';
+import { JUZ_LIST, matchesSurahQuery, SURAHS } from '../data/surahs';
+import { getSurahThemeRecommendation, getTemplateById } from '../data/templates';
+import type { MoodId, ReelAyah, VideoTemplateId } from '../types/quran';
 
 interface TemaSuggestionsViewProps {
-  onUseAyahInStudio: (surahNumber: number, ayahNumber: number, moodPresetId?: number) => void;
+  onUseAyahInStudio: (
+    surahNumber: number,
+    ayahNumber: number,
+    moodPresetId?: number,
+    templateId?: VideoTemplateId,
+    scrimOpacity?: number
+  ) => void;
 }
 
 export function TemaSuggestionsView({ onUseAyahInStudio }: TemaSuggestionsViewProps) {
@@ -15,20 +22,18 @@ export function TemaSuggestionsView({ onUseAyahInStudio }: TemaSuggestionsViewPr
   const [query, setQuery] = useState('');
 
   const suggestions: ReelAyah[] = useMemo(() => getCuratedByMood(mood), [mood]);
+  const activeMoodMeta = useMemo(
+    () => MOOD_OPTIONS.find((m) => m.id === mood) ?? MOOD_OPTIONS[0],
+    [mood]
+  );
 
   const filteredSurahs = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return SURAHS;
-    return SURAHS.filter(
-      (s) =>
-        s.nameLatin.toLowerCase().includes(q) ||
-        s.meaningId.toLowerCase().includes(q) ||
-        String(s.number) === q
-    );
+    if (!query.trim()) return SURAHS;
+    return SURAHS.filter((s) => matchesSurahQuery(s, query));
   }, [query]);
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6]">
+    <div className="h-full overflow-y-auto bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] animate-view-enter">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
@@ -67,61 +72,89 @@ export function TemaSuggestionsView({ onUseAyahInStudio }: TemaSuggestionsViewPr
 
         {!showSurahDirectory ? (
           <>
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
-              {MOOD_OPTIONS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setMood(m.id)}
-                  className={`min-h-[40px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                    mood === m.id
-                      ? 'bg-[#E5C670] text-[#051B19] font-semibold'
-                      : 'bg-[#14201D]/6 dark:bg-white/6 text-[#14201D]/72 dark:text-[#F3EFE6]/72 hover:text-[#14201D] dark:hover:text-white'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              ))}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                {MOOD_OPTIONS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setMood(m.id)}
+                    className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                      mood === m.id
+                        ? 'bg-[#E5C670] text-[#051B19] font-semibold'
+                        : 'bg-[#14201D]/6 dark:bg-white/6 text-[#14201D]/72 dark:text-[#F3EFE6]/72 hover:text-[#14201D] dark:hover:text-white'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 px-0.5">
+                <span>{activeMoodMeta.description}</span>
+                <span className="tabular-nums shrink-0">{suggestions.length} ayat</span>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {suggestions.map((ayah) => (
-                <article
-                  key={ayah.id}
-                  className="rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 flex flex-col justify-between gap-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2 text-xs text-[#9A7426] dark:text-[#E5C670]">
-                      <span className="font-semibold">
-                        {ayah.surahNameLatin} · {ayah.surahNumber}:{ayah.ayahNumber}
-                      </span>
-                      <span className="text-[#14201D]/55 dark:text-[#F3EFE6]/55">
-                        Juz {ayah.juz}
-                      </span>
-                    </div>
-                    <p
-                      dir="rtl"
-                      className="font-arabic text-right text-xl leading-[2.05] text-[#14201D] dark:text-[#FCF9F2]"
-                    >
-                      {ayah.arabic}
-                    </p>
-                    <p className="text-sm leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 line-clamp-3">
-                      {ayah.translationId}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onUseAyahInStudio(ayah.surahNumber, ayah.ayahNumber, ayah.backdropIndex)
-                    }
-                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+              {suggestions.map((ayah) => {
+                const themeRec = getSurahThemeRecommendation(ayah.surahNumber);
+                const tpl = getTemplateById(themeRec.templateId);
+                return (
+                  <article
+                    key={`${mood}-${ayah.id}`}
+                    className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 hover:border-[#E5C670]/45 p-5 flex flex-col justify-between gap-4"
                   >
-                    <Play className="h-3.5 w-3.5 fill-current" />
-                    <span>Pakai di Studio</span>
-                  </button>
-                </article>
-              ))}
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2 text-xs text-[#9A7426] dark:text-[#E5C670]">
+                        <span className="font-semibold">
+                          {ayah.surahNameLatin} · {ayah.surahNumber}:{ayah.ayahNumber}
+                        </span>
+                        <span className="text-[#14201D]/55 dark:text-[#F3EFE6]/55">
+                          Juz {ayah.juz}
+                        </span>
+                      </div>
+                      <p
+                        dir="rtl"
+                        className="font-arabic text-right text-xl leading-[2.05] text-[#14201D] dark:text-[#FCF9F2]"
+                      >
+                        {ayah.arabic}
+                      </p>
+                      <p className="text-sm leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 line-clamp-3">
+                        {ayah.translationId}
+                      </p>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#14201D]/58 dark:text-[#F3EFE6]/58">
+                        <span className="truncate">Tema: {themeRec.themeLabel}</span>
+                        <span className="inline-flex items-center gap-1.5 shrink-0 font-medium text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full border border-white/25 shrink-0"
+                            style={{ background: tpl.previewBg }}
+                          />
+                          {tpl.name}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUseAyahInStudio(
+                            ayah.surahNumber,
+                            ayah.ayahNumber,
+                            ayah.backdropIndex ?? themeRec.backdropId,
+                            themeRec.templateId,
+                            themeRec.scrimOpacity
+                          )
+                        }
+                        className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        <span>Pakai di Studio + Template</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </>
         ) : (
@@ -163,7 +196,7 @@ export function TemaSuggestionsView({ onUseAyahInStudio }: TemaSuggestionsViewPr
                   key={s.number}
                   type="button"
                   onClick={() => onUseAyahInStudio(s.number, 1)}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 hover:border-[#E5C670]/60 transition-colors cursor-pointer text-left min-h-[66px]"
+                  className="surface-card flex items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 hover:border-[#E5C670]/60 cursor-pointer text-left min-h-[66px]"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span className="h-9 w-9 shrink-0 rounded-xl bg-[#14201D]/5 dark:bg-white/6 flex items-center justify-center text-xs font-semibold tabular-nums text-[#9A7426] dark:text-[#E5C670]">

@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { getSurahMeta } from '../data/surahs';
 import { getTemplateById } from '../data/templates';
 import { getRenderVideoBlob } from '../services/mediaStore';
 import { saveVideoToDevice, shareVideoFile } from '../services/nativeShare';
@@ -125,7 +126,7 @@ export function HistoryView({
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6]">
+    <div className="h-full overflow-y-auto bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] animate-view-enter">
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-6">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight">
@@ -148,6 +149,7 @@ export function HistoryView({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {items.map((item) => {
               const tpl = getTemplateById(item.templateId);
+              const surahLabel = getSurahMeta(item.surahNumber).nameLatin;
               const rangeLabel =
                 item.startAyah === item.endAyah
                   ? `${item.startAyah}`
@@ -162,18 +164,18 @@ export function HistoryView({
               return (
                 <article
                   key={item.id}
-                  className="rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-4 flex gap-4"
+                  className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 hover:border-[#E5C670]/40 p-4 flex gap-4"
                 >
                   <button
                     type="button"
                     onClick={() => void openVideo(item, false)}
                     className="relative w-20 sm:w-24 aspect-[9/16] rounded-xl overflow-hidden bg-black shrink-0 cursor-pointer group"
-                    aria-label={`Putar video ${item.surahNameLatin}`}
+                    aria-label={`Putar video ${surahLabel}`}
                   >
                     {item.thumbnailDataUrl ? (
                       <img
                         src={item.thumbnailDataUrl}
-                        alt={item.surahNameLatin}
+                        alt={surahLabel}
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -187,7 +189,7 @@ export function HistoryView({
                   <div className="flex-1 min-w-0 flex flex-col justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold truncate">
-                        {item.surahNameLatin} · {item.surahNumber}:{rangeLabel}
+                        {surahLabel} · {item.surahNumber}:{rangeLabel}
                       </p>
                       <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 mt-0.5 truncate">
                         {tpl.name} · {item.reciterName}
@@ -266,7 +268,8 @@ export function HistoryView({
           >
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold truncate">
-                {previewItem.item.surahNameLatin} · {previewItem.item.startAyah}
+                {getSurahMeta(previewItem.item.surahNumber).nameLatin} ·{' '}
+                {previewItem.item.startAyah}
                 {previewItem.item.endAyah !== previewItem.item.startAyah
                   ? `–${previewItem.item.endAyah}`
                   : ''}

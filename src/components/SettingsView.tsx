@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   ExternalLink,
   Info,
@@ -21,6 +23,8 @@ import {
   APP_VERSION,
   APP_VERSION_CODE,
   checkForAppUpdate,
+  DEFAULT_GITHUB_REPO,
+  formatApkSize,
   normalizeGithubRepo,
   openExternalDownload,
 } from '../services/updateService';
@@ -44,7 +48,8 @@ export function SettingsView({
   onHistoryCleared,
   onNotify,
 }: SettingsViewProps) {
-  const [repoInput, setRepoInput] = useState(settings.githubRepo);
+  const [repoInput, setRepoInput] = useState(settings.githubRepo || DEFAULT_GITHUB_REPO);
+  const [showRepoConfig, setShowRepoConfig] = useState(false);
   const [checking, setChecking] = useState(false);
   const [textStats, setTextStats] = useState(() => getCacheStats());
   const [mediaStats, setMediaStats] = useState({
@@ -65,12 +70,8 @@ export function SettingsView({
     refreshStats();
   }, []);
 
-  const handleSaveAndCheck = async () => {
-    const normalized = normalizeGithubRepo(repoInput);
-    if (repoInput.trim() && !normalized) {
-      onNotify('Format repository tidak valid. Gunakan: username/nama-repo');
-      return;
-    }
+  const handleCheckUpdate = async () => {
+    const normalized = normalizeGithubRepo(repoInput) || DEFAULT_GITHUB_REPO;
     onUpdateSettings({ githubRepo: normalized });
     setRepoInput(normalized);
     setChecking(true);
@@ -81,9 +82,16 @@ export function SettingsView({
       if (info.error) {
         onNotify(info.error);
       } else if (info.available) {
-        onNotify(`Pembaruan v${info.latestVersion} tersedia`);
+        if (settings.autoDownloadUpdate && info.apkUrl) {
+          onNotify(
+            `Versi terbaru v${info.latestVersion} ditemukan — memulai unduhan langsung ReelQuran.apk`
+          );
+          await openExternalDownload(info.apkUrl, info.apkFileName || 'ReelQuran.apk');
+        } else {
+          onNotify(`Pembaruan v${info.latestVersion} (Build ${info.latestVersionCode}) tersedia`);
+        }
       } else {
-        onNotify('Reel Quran sudah versi terbaru');
+        onNotify(`Sudah versi terbaru (v${info.latestVersion})`);
       }
     } finally {
       setChecking(false);
@@ -104,20 +112,22 @@ export function SettingsView({
     onNotify('Riwayat video lokal dibersihkan');
   };
 
+  const apkSizeLabel = formatApkSize(updateInfo?.apkSizeBytes);
+
   return (
-    <div className="h-full overflow-y-auto bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6]">
+    <div className="h-full overflow-y-auto bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] animate-view-enter">
       <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-6">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight">
             Setelan &amp; Pembaruan
           </h1>
           <p className="mt-1 text-sm text-[#14201D]/65 dark:text-[#F3EFE6]/65">
-            Preferensi default, penyimpanan offline di HP, dan pembaruan APK tanpa uninstall
+            Preferensi default, penyimpanan offline di HP, dan update APK langsung dari GitHub
           </p>
         </div>
 
         {/* APK In-Place Update & PWA Install */}
-        <section className="rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 sm:p-6 space-y-5">
+        <section className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 sm:p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[#14201D]/8 dark:border-white/8">
             <div className="flex items-start gap-3.5">
               <img
@@ -128,7 +138,7 @@ export function SettingsView({
               <div>
                 <div className="flex items-center gap-1.5 text-xs font-medium text-[#2F7D66] dark:text-[#6CC4A8]">
                   <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>Siap Update Tanpa Uninstall</span>
+                  <span>Update Langsung Tanpa Ekstrak &amp; Tanpa Uninstall</span>
                 </div>
                 <h2 className="mt-0.5 font-display text-xl font-semibold tabular-nums">
                   Reel Quran v{APP_VERSION}
@@ -142,92 +152,155 @@ export function SettingsView({
             <PWAInstallButton compact />
           </div>
 
+          {/* Primary 1-tap Check Update Bar */}
           <div className="space-y-3">
-            <label
-              htmlFor="github-repo-input"
-              className="block text-xs font-medium text-[#14201D]/75 dark:text-[#F3EFE6]/75"
-            >
-              Repository GitHub APK (untuk cek rilis otomatis)
-            </label>
-            <div className="flex flex-col sm:flex-row gap-2.5">
-              <input
-                id="github-repo-input"
-                type="text"
-                value={repoInput}
-                onChange={(e) => setRepoInput(e.target.value)}
-                placeholder="contoh: username/reel-quran"
-                className="flex-1 min-h-[44px] rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
-              />
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <button
                 type="button"
                 disabled={checking}
-                onClick={() => void handleSaveAndCheck()}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#E5C670] text-[#041C1A] text-sm font-semibold hover:bg-[#EDD385] disabled:opacity-60 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                onClick={() => void handleCheckUpdate()}
+                className="flex-1 inline-flex items-center justify-center gap-2 min-h-[48px] px-5 rounded-xl btn-gold-primary text-sm font-semibold disabled:opacity-60 cursor-pointer"
               >
                 <RefreshCw className={`h-4 w-4 ${checking ? 'animate-spin' : ''}`} />
-                <span>{checking ? 'Memeriksa...' : 'Simpan & Periksa'}</span>
+                <span>
+                  {checking ? 'Memeriksa rilis GitHub...' : 'Cek Pembaruan & Unduh Otomatis'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRepoConfig((v) => !v)}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-[#14201D]/12 dark:border-white/12 text-xs font-medium opacity-80 hover:opacity-100 cursor-pointer shrink-0"
+              >
+                <span>Sumber GitHub</span>
+                {showRepoConfig ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
               </button>
             </div>
-            <p className="text-xs leading-relaxed text-[#14201D]/60 dark:text-[#F3EFE6]/60">
-              Workflow GitHub Actions mengunci <strong>applicationId</strong> yang sama, menaikkan{' '}
-              <strong>versionCode</strong> secara otomatis, dan mendukung keystore permanen di
-              GitHub Secrets agar setiap APK baru bisa langsung menimpa versi lama tanpa uninstall.
-            </p>
+
+            {/* Auto-download toggle */}
+            <label className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F4EF] dark:bg-[#061312] px-3.5 py-3 cursor-pointer">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold">Unduh otomatis saat versi baru ditemukan</p>
+                <p className="text-[11px] opacity-65">
+                  Langsung mengambil file ReelQuran.apk dari GitHub Releases (bukan ZIP).
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.autoDownloadUpdate}
+                onChange={(e) => onUpdateSettings({ autoDownloadUpdate: e.target.checked })}
+                className="h-4 w-4 accent-[#E5C670] shrink-0 cursor-pointer"
+              />
+            </label>
+
+            {showRepoConfig && (
+              <div className="space-y-1.5 pt-1">
+                <label
+                  htmlFor="github-repo-input"
+                  className="block text-xs font-medium text-[#14201D]/70 dark:text-[#F3EFE6]/70"
+                >
+                  Repository GitHub APK
+                </label>
+                <input
+                  id="github-repo-input"
+                  type="text"
+                  value={repoInput}
+                  onChange={(e) => setRepoInput(e.target.value)}
+                  placeholder="fajrulmubarok2025-ai/Reel-Qur-an"
+                  className="w-full min-h-[42px] rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                />
+              </div>
+            )}
           </div>
 
           {updateInfo && (
             <div
-              className={`rounded-xl p-4 border text-sm space-y-2.5 ${
+              className={`rounded-xl p-4 border text-sm space-y-3 ${
                 updateInfo.available
-                  ? 'bg-[#E5C670]/12 border-[#E5C670]/45'
+                  ? 'bg-[#E5C670]/14 border-[#E5C670]/55'
                   : updateInfo.error
-                    ? 'bg-amber-500/10 border-amber-500/30'
-                    : 'bg-[#2F7D66]/10 border-[#2F7D66]/30'
+                    ? 'bg-amber-500/10 border-amber-500/35'
+                    : 'bg-[#2F7D66]/10 border-[#2F7D66]/35'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-semibold tabular-nums">
-                  {updateInfo.available
-                    ? `Versi Baru Tersedia: v${updateInfo.latestVersion} (Build ${updateInfo.latestVersionCode})`
-                    : updateInfo.error
-                      ? 'Gagal Memeriksa Pembaruan'
-                      : `Sudah Versi Terbaru (v${updateInfo.currentVersion})`}
-                </p>
-                {updateInfo.available && <Check className="h-4 w-4 text-[#E5C670] shrink-0" />}
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold tabular-nums">
+                    {updateInfo.available
+                      ? `Versi Baru Tersedia: v${updateInfo.latestVersion} (Build ${updateInfo.latestVersionCode})`
+                      : updateInfo.error
+                        ? 'Gagal Memeriksa Pembaruan'
+                        : `Sudah Versi Terbaru: v${updateInfo.latestVersion} (Build ${updateInfo.latestVersionCode})`}
+                  </p>
+                  {!updateInfo.error && (
+                    <p className="text-[11px] opacity-70 mt-0.5 tabular-nums">
+                      Terpasang: v{updateInfo.currentVersion} (b{updateInfo.currentVersionCode})
+                      {apkSizeLabel ? ` · ${updateInfo.apkFileName || 'ReelQuran.apk'} (${apkSizeLabel})` : ''}
+                      {updateInfo.publishedAt
+                        ? ` · ${new Date(updateInfo.publishedAt).toLocaleDateString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                          })}`
+                        : ''}
+                    </p>
+                  )}
+                </div>
+                {updateInfo.available && <Check className="h-4 w-4 text-[#E5C670] shrink-0 mt-0.5" />}
               </div>
+
               {(updateInfo.error || updateInfo.releaseNotes) && (
-                <p className="text-xs leading-relaxed opacity-80 whitespace-pre-line">
+                <p className="text-xs leading-relaxed opacity-85 whitespace-pre-line">
                   {updateInfo.error || updateInfo.releaseNotes}
                 </p>
               )}
+
               {updateInfo.apkUrl && (
-                <div className="flex flex-wrap gap-2 pt-1">
+                <div className="flex flex-wrap gap-2 pt-0.5">
                   <button
                     type="button"
-                    onClick={() => void openExternalDownload(updateInfo.apkUrl)}
-                    className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-xl bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold cursor-pointer"
+                    onClick={() => {
+                      onNotify(`Mengunduh ${updateInfo.apkFileName || 'ReelQuran.apk'} langsung dari GitHub...`);
+                      void openExternalDownload(
+                        updateInfo.apkUrl,
+                        updateInfo.apkFileName || 'ReelQuran.apk'
+                      );
+                    }}
+                    className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold cursor-pointer"
                   >
-                    <Download className="h-3.5 w-3.5" />
-                    <span>{updateInfo.available ? 'Unduh & Update APK' : 'Unduh APK'}</span>
+                    <Download className="h-4 w-4" />
+                    <span>
+                      {updateInfo.available
+                        ? `Unduh & Update APK${apkSizeLabel ? ` (${apkSizeLabel})` : ''}`
+                        : 'Unduh Ulang File APK'}
+                    </span>
                   </button>
                   {updateInfo.releaseUrl && (
                     <button
                       type="button"
                       onClick={() => void openExternalDownload(updateInfo.releaseUrl)}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium cursor-pointer"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
-                      <span>Halaman Rilis</span>
+                      <span>Lihat Rilis</span>
                     </button>
                   )}
                 </div>
               )}
+
+              <p className="text-[11px] leading-relaxed opacity-65">
+                File diunduh langsung dalam format <strong>.apk</strong> (tanpa perlu ekstrak ZIP).
+                Setelah unduhan selesai di notifikasi HP, ketuk file lalu pilih <strong>Perbarui / Install</strong>.
+              </p>
             </div>
           )}
         </section>
 
         {/* Preferensi Default Studio */}
-        <section className="rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 sm:p-6 space-y-5">
+        <section className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 sm:p-6 space-y-5">
           <h2 className="font-display text-lg font-semibold">Preferensi Studio</h2>
 
           <div className="flex items-center justify-between gap-4">
@@ -303,7 +376,7 @@ export function SettingsView({
         </section>
 
         {/* Penyimpanan Lokal (HP) */}
-        <section className="rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 sm:p-6 space-y-4">
+        <section className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 sm:p-6 space-y-4">
           <div>
             <h2 className="font-display text-lg font-semibold">Penyimpanan Offline di Perangkat</h2>
             <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 mt-0.5">

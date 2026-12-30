@@ -189,6 +189,8 @@ export function drawReelFrame(
 
   // 1. Background
   ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   if (config.background.kind === 'gradient') {
     const gradDef = getGradientById(config.background.gradientId);
     const grad = ctx.createLinearGradient(0, 0, 0, canvasH);
@@ -198,10 +200,11 @@ export function drawReelFrame(
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvasW, canvasH);
   } else if (frame.bgMedia) {
-    // Soft Ken Burns zoom on photos for gentle motion
+    // Soft Ken Burns zoom on photos for gentle cinematic breathing motion
     const isPhoto = !(frame.bgMedia instanceof HTMLVideoElement);
     if (isPhoto) {
-      const zoom = 1 + frame.progress * 0.04;
+      const globalT = (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
+      const zoom = 1.0 + globalT * 0.055;
       ctx.translate(canvasW / 2, canvasH / 2);
       ctx.scale(zoom, zoom);
       ctx.translate(-canvasW / 2, -canvasH / 2);
@@ -218,7 +221,7 @@ export function drawReelFrame(
   }
   ctx.restore();
 
-  // 2. Measured contrast scrim overlay
+  // 2. Measured contrast scrim overlay + soft ambient vignette
   const scrimAlpha =
     config.background.kind === 'gradient'
       ? Math.min(0.45, config.scrimOpacity * 0.35)
@@ -226,9 +229,43 @@ export function drawReelFrame(
   const scrimGrad = ctx.createLinearGradient(0, 0, 0, canvasH);
   scrimGrad.addColorStop(0, `rgba(${tpl.scrimColor}, ${Math.min(0.95, scrimAlpha + 0.14)})`);
   scrimGrad.addColorStop(0.45, `rgba(${tpl.scrimColor}, ${scrimAlpha})`);
-  scrimGrad.addColorStop(1, `rgba(${tpl.scrimColor}, ${Math.min(0.96, scrimAlpha + 0.22)})`);
+  scrimGrad.addColorStop(1, `rgba(${tpl.scrimColor}, ${Math.min(0.96, scrimAlpha + 0.24)})`);
   ctx.fillStyle = scrimGrad;
   ctx.fillRect(0, 0, canvasW, canvasH);
+
+  // Subtle center luminous glow (dark themes only) + slow drifting golden bokeh motes
+  if (!tpl.isLightSurface) {
+    const globalT = (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
+    const halo = ctx.createRadialGradient(
+      canvasW / 2,
+      canvasH * 0.48,
+      20 * scale,
+      canvasW / 2,
+      canvasH * 0.48,
+      canvasW * 0.62
+    );
+    halo.addColorStop(0, 'rgba(229, 198, 112, 0.08)');
+    halo.addColorStop(1, 'rgba(229, 198, 112, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    // Deterministic gentle floating light dust (zero jitter)
+    ctx.save();
+    for (let p = 0; p < 14; p++) {
+      const seedX = ((p * 73 + 19) % 100) / 100;
+      const seedY = ((p * 41 + 7) % 100) / 100;
+      const radius = (2 + (p % 4) * 1.4) * scale;
+      const driftY = (seedY - globalT * (0.14 + (p % 3) * 0.05) + 1) % 1;
+      const driftX = seedX + Math.sin(globalT * Math.PI * 2 + p) * 0.015;
+      const twinkle = 0.45 + 0.55 * Math.sin(globalT * Math.PI * 4 + p * 1.7);
+      const alpha = (0.045 + (p % 3) * 0.025) * twinkle;
+      ctx.fillStyle = `rgba(240, 212, 132, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(driftX * canvasW, driftY * canvasH, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // 3. Template Frame Ornaments
   ctx.save();
@@ -287,9 +324,18 @@ export function drawReelFrame(
     ctx.restore();
   }
 
-  // 5. Animated content group (subtle fade between ayahs)
+  // 5. Animated content group (smooth fade + subtle vertical glide between ayahs)
   ctx.save();
-  ctx.globalAlpha = Math.max(0, Math.min(1, frame.fadeAlpha));
+  const safeAlpha = Math.max(0, Math.min(1, frame.fadeAlpha));
+  const easeAlpha = safeAlpha * safeAlpha * (3 - 2 * safeAlpha);
+  const glideOffsetY = (1 - easeAlpha) * 24 * scale;
+  ctx.globalAlpha = easeAlpha;
+  ctx.translate(0, glideOffsetY);
+  if (!tpl.isLightSurface) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
+    ctx.shadowBlur = 16 * scale;
+    ctx.shadowOffsetY = 3 * scale;
+  }
 
   const contentMaxW = canvasW - 220 * scale;
   const activeWordIdx =
@@ -409,18 +455,35 @@ export function drawReelFrame(
     }
   }
 
-  // Ornamental Divider
+  // Ornamental Divider with delicate diamond crest
   if (dividerHeight > 0) {
+    ctx.save();
     ctx.direction = 'ltr';
     const midY = cursorY + dividerHeight / 2;
+    const prevAlpha = ctx.globalAlpha;
     ctx.strokeStyle = tpl.accentColor;
-    ctx.globalAlpha = Math.max(0, Math.min(1, frame.fadeAlpha)) * 0.55;
-    ctx.lineWidth = Math.max(1.5, 2.5 * scale);
+    ctx.fillStyle = tpl.accentColor;
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = prevAlpha * 0.52;
+    ctx.lineWidth = Math.max(1.2, 2 * scale);
     ctx.beginPath();
-    ctx.moveTo(canvasW / 2 - 58 * scale, midY);
-    ctx.lineTo(canvasW / 2 + 58 * scale, midY);
+    ctx.moveTo(canvasW / 2 - 78 * scale, midY);
+    ctx.lineTo(canvasW / 2 - 14 * scale, midY);
+    ctx.moveTo(canvasW / 2 + 14 * scale, midY);
+    ctx.lineTo(canvasW / 2 + 78 * scale, midY);
     ctx.stroke();
-    ctx.globalAlpha = Math.max(0, Math.min(1, frame.fadeAlpha));
+
+    // Small center diamond motif
+    ctx.globalAlpha = prevAlpha * 0.85;
+    const d = 5.5 * scale;
+    ctx.beginPath();
+    ctx.moveTo(canvasW / 2, midY - d);
+    ctx.lineTo(canvasW / 2 + d, midY);
+    ctx.lineTo(canvasW / 2, midY + d);
+    ctx.lineTo(canvasW / 2 - d, midY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
     cursorY += dividerHeight;
   }
 
@@ -484,27 +547,37 @@ function drawWordHighlight(
 ) {
   if (style === 'gold') {
     ctx.save();
-    ctx.fillStyle = highlightBg;
-    drawRoundedRect(
-      ctx,
-      left - 12 * scale,
-      baselineY - fontSize * 1.05,
-      width + 24 * scale,
-      fontSize * 1.48,
-      14 * scale
+    ctx.shadowBlur = 0;
+    const padX = 18 * scale;
+    const boxX = left - padX;
+    const boxY = baselineY - fontSize * 1.12;
+    const boxW = width + padX * 2;
+    const boxH = fontSize * 1.62;
+    const pillGrad = ctx.createRadialGradient(
+      boxX + boxW / 2,
+      boxY + boxH / 2,
+      Math.max(4, boxW * 0.1),
+      boxX + boxW / 2,
+      boxY + boxH / 2,
+      Math.max(boxW * 0.7, boxH * 0.65)
     );
+    pillGrad.addColorStop(0, highlightBg);
+    pillGrad.addColorStop(1, 'rgba(229, 198, 112, 0.04)');
+    ctx.fillStyle = pillGrad;
+    drawRoundedRect(ctx, boxX, boxY, boxW, boxH, 20 * scale);
     ctx.fill();
     ctx.restore();
   } else if (style === 'underline') {
     ctx.save();
+    ctx.shadowBlur = 0;
     ctx.fillStyle = accentColor;
     drawRoundedRect(
       ctx,
-      left - 4 * scale,
-      baselineY + fontSize * 0.34,
-      width + 8 * scale,
+      left - 6 * scale,
+      baselineY + fontSize * 0.36,
+      width + 12 * scale,
       Math.max(3, 5 * scale),
-      4 * scale
+      5 * scale
     );
     ctx.fill();
     ctx.restore();

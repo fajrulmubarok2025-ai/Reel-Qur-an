@@ -59,7 +59,7 @@ export const SURAHS: SurahMeta[] = [
   { number: 55, nameLatin: 'Ar-Rahman', nameArabic: 'الرحمن', meaningId: 'Yang Maha Pemurah', ayahCount: 78, revelationType: 'Madaniyah' },
   { number: 56, nameLatin: "Al-Waqi'ah", nameArabic: 'الواقعة', meaningId: 'Hari Kiamat', ayahCount: 96, revelationType: 'Makkiyah' },
   { number: 57, nameLatin: 'Al-Hadid', nameArabic: 'الحديد', meaningId: 'Besi', ayahCount: 29, revelationType: 'Madaniyah' },
-  { number: 58, nameLatin: 'Al-Mujadalah', nameArabic: 'المجادلة', meaningId: 'Wanita yang Mengajukan Gugatan', ayahCount: 22, revelationType: 'Madaniyah' },
+  { number: 58, nameLatin: 'Al-Mujadilah', nameArabic: 'المجادلة', meaningId: 'Gugatan', ayahCount: 22, revelationType: 'Madaniyah' },
   { number: 59, nameLatin: 'Al-Hasyr', nameArabic: 'الحشر', meaningId: 'Pengusiran', ayahCount: 24, revelationType: 'Madaniyah' },
   { number: 60, nameLatin: 'Al-Mumtahanah', nameArabic: 'الممتحنة', meaningId: 'Wanita yang Diuji', ayahCount: 13, revelationType: 'Madaniyah' },
   { number: 61, nameLatin: 'As-Saff', nameArabic: 'الصف', meaningId: 'Barisan', ayahCount: 14, revelationType: 'Madaniyah' },
@@ -95,7 +95,7 @@ export const SURAHS: SurahMeta[] = [
   { number: 91, nameLatin: 'Asy-Syams', nameArabic: 'الشمس', meaningId: 'Matahari', ayahCount: 15, revelationType: 'Makkiyah' },
   { number: 92, nameLatin: 'Al-Lail', nameArabic: 'الليل', meaningId: 'Malam', ayahCount: 21, revelationType: 'Makkiyah' },
   { number: 93, nameLatin: 'Ad-Duha', nameArabic: 'الضحى', meaningId: 'Waktu Duha', ayahCount: 11, revelationType: 'Makkiyah' },
-  { number: 94, nameLatin: 'Asy-Syarh', nameArabic: 'الشرح', meaningId: 'Kelapangan', ayahCount: 8, revelationType: 'Makkiyah' },
+  { number: 94, nameLatin: 'Al-Insyirah', nameArabic: 'الشرح', meaningId: 'Kelapangan', ayahCount: 8, revelationType: 'Makkiyah' },
   { number: 95, nameLatin: 'At-Tin', nameArabic: 'التين', meaningId: 'Buah Tin', ayahCount: 8, revelationType: 'Makkiyah' },
   { number: 96, nameLatin: "Al-'Alaq", nameArabic: 'العلق', meaningId: 'Segumpal Darah', ayahCount: 19, revelationType: 'Makkiyah' },
   { number: 97, nameLatin: 'Al-Qadr', nameArabic: 'القدر', meaningId: 'Kemuliaan', ayahCount: 5, revelationType: 'Makkiyah' },
@@ -112,7 +112,7 @@ export const SURAHS: SurahMeta[] = [
   { number: 108, nameLatin: 'Al-Kausar', nameArabic: 'الكوثر', meaningId: 'Nikmat Berlimpah', ayahCount: 3, revelationType: 'Makkiyah' },
   { number: 109, nameLatin: 'Al-Kafirun', nameArabic: 'الكافرون', meaningId: 'Orang-Orang Kafir', ayahCount: 6, revelationType: 'Makkiyah' },
   { number: 110, nameLatin: 'An-Nasr', nameArabic: 'النصر', meaningId: 'Pertolongan', ayahCount: 3, revelationType: 'Madaniyah' },
-  { number: 111, nameLatin: 'Al-Lahab', nameArabic: 'المسد', meaningId: 'Gejolak Api', ayahCount: 5, revelationType: 'Makkiyah' },
+  { number: 111, nameLatin: 'Al-Lahab', nameArabic: 'اللهب', meaningId: 'Gejolak Api', ayahCount: 5, revelationType: 'Makkiyah' },
   { number: 112, nameLatin: 'Al-Ikhlas', nameArabic: 'الإخلاص', meaningId: 'Ikhlas', ayahCount: 4, revelationType: 'Makkiyah' },
   { number: 113, nameLatin: 'Al-Falaq', nameArabic: 'الفلق', meaningId: 'Waktu Subuh', ayahCount: 5, revelationType: 'Makkiyah' },
   { number: 114, nameLatin: 'An-Nas', nameArabic: 'الناس', meaningId: 'Manusia', ayahCount: 6, revelationType: 'Makkiyah' },
@@ -146,7 +146,7 @@ export const JUZ_LIST: JuzEntry[] = [
   { juz: 25, surahNumber: 41, ayahNumber: 47, label: 'Fussilat 47' },
   { juz: 26, surahNumber: 46, ayahNumber: 1, label: 'Al-Ahqaf 1' },
   { juz: 27, surahNumber: 51, ayahNumber: 31, label: 'Az-Zariyat 31' },
-  { juz: 28, surahNumber: 58, ayahNumber: 1, label: 'Al-Mujadalah 1' },
+  { juz: 28, surahNumber: 58, ayahNumber: 1, label: 'Al-Mujadilah 1' },
   { juz: 29, surahNumber: 67, ayahNumber: 1, label: 'Al-Mulk 1' },
   { juz: 30, surahNumber: 78, ayahNumber: 1, label: "An-Naba' 1" },
 ];
@@ -170,3 +170,30 @@ export function getGlobalAyahNumber(surahNumber: number, ayahNumber: number): nu
   const offset = SURAH_OFFSETS[surahNumber] ?? 0;
   return offset + ayahNumber;
 }
+
+const SURAH_ALIASES: Record<number, string[]> = {
+  17: ['bani israil', 'isra'],
+  18: ['al-kahfi', 'kahfi'],
+  40: ["al-mu'min", 'al-mumin', 'mumin'],
+  58: ['al-mujadalah', 'mujadalah'],
+  94: ['asy-syarh', 'as-syarh', 'syarh', 'alam nasyrah', 'insyirah'],
+  111: ['al-masad', 'masad', 'lahab'],
+};
+
+export function matchesSurahQuery(surah: SurahMeta, rawQuery: string): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  if (String(surah.number) === q) return true;
+  if (surah.nameLatin.toLowerCase().includes(q)) return true;
+  if (surah.meaningId.toLowerCase().includes(q)) return true;
+  if (surah.nameArabic.includes(rawQuery.trim())) return true;
+  const normalizedQ = q.replace(/[^a-z0-9]/g, '');
+  if (surah.nameLatin.toLowerCase().replace(/[^a-z0-9]/g, '').includes(normalizedQ)) {
+    return true;
+  }
+  const aliases = SURAH_ALIASES[surah.number] ?? [];
+  return aliases.some(
+    (alias) => alias.includes(q) || alias.replace(/[^a-z0-9]/g, '').includes(normalizedQ)
+  );
+}
+

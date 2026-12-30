@@ -270,21 +270,46 @@ jobs:
             public/version.json
           retention-days: 90
 
+      - name: Prepare GitHub Release notes
+        id: relnotes
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+          SIGNED_RELEASE: ${{ steps.signing.outputs.signed_release }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const v = JSON.parse(fs.readFileSync("public/version.json", "utf8"));
+            const bullets = Array.isArray(v.releaseNotes) && v.releaseNotes.length
+              ? v.releaseNotes.map(n => `- ${n}`).join("\n")
+              : "- Pembaruan fitur, performa, dan perbaikan bug Reel Quran.";
+            const signingText = process.env.SIGNED_RELEASE === "true"
+              ? "Persistent Release Keystore (update langsung tanpa uninstall)"
+              : "Debug Fallback (tambahkan GitHub Secrets untuk release keystore permanen)";
+            const body = [
+              `## Reel Quran v${process.env.APP_VERSION} (Build ${process.env.VERSION_CODE})`,
+              "",
+              "**Unduh & Update Langsung (Tanpa Ekstrak ZIP):**",
+              "Ketuk file **ReelQuran.apk** di bawah ini (atau lewat tombol **Cek Pembaruan** di aplikasi) lalu instal langsung di atas versi lama.",
+              "Riwayat video, draf studio, setelan, dan cache ayat/audio tetap aman.",
+              "",
+              "### Perubahan di Versi Ini",
+              bullets,
+              "",
+              `- \`applicationId\`: \`id.reelquran.app\``,
+              `- \`versionCode\`: \`${process.env.VERSION_CODE}\``,
+              `- \`signing\`: ${signingText}`,
+            ].join("\n");
+            fs.writeFileSync("release-notes.md", body + "\n");
+          '
+
       - name: Publish GitHub Release (enables direct in-app update download)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
           name: "Reel Quran v${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.version_code }})"
-          body: |
-            ## Reel Quran v${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.version_code }})
-
-            **Cara Update Tanpa Uninstall:**
-            Cukup unduh dan instal **ReelQuran.apk** langsung di atas aplikasi lama Anda.
-            Semua riwayat video, draf studio, setelan, serta cache ayat dan suara qari tetap tersimpan aman.
-
-            - `applicationId`: `id.reelquran.app`
-            - `versionCode`: `${{ steps.version.outputs.version_code }}`
-            - `signing`: `${{ steps.signing.outputs.signed_release == 'true' && 'Persistent Release Keystore' || 'Debug Fallback (tambahkan Secrets untuk release)' }}`
+          body_path: release-notes.md
           files: |
             ReelQuran.apk
             public/version.json

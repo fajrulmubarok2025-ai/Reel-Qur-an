@@ -1,15 +1,15 @@
 {
   "appId": "id.reelquran.app",
-  "version": "1.2.0",
-  "versionCode": 10003,
+  "version": "1.4.0",
+  "versionCode": 10010,
   "releaseDate": "2026-12-30",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
-  "apkUrl": "",
+  "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Perbaikan durasi video terpotong di Instagram Reels: beralih ke encoder MP4 H.264/AAC constant-30fps (WebCodecs + mp4-muxer) dengan durasi penuh.",
-    "Perbaikan tombol Unduh Video & Sampul di APK Android menggunakan penyimpanan native Dokumen/ReelQuran (dengan fallback Share Sheet).",
-    "Perbaikan caption otomatis: kini menyertakan teks Arab semua ayat yang dipilih, terjemahan ID+EN lengkap, serta editor caption di pratinjau Riwayat.",
-    "Perbaikan tata letak menu navigasi bawah APK agar tidak terpotong di layar HP Android."
+    "Pembaruan APK langsung dari GitHub Releases (repository otomatis terhubung): cek pembaruan langsung menampilkan versi terbaru dan bisa mengunduh file ReelQuran.apk tanpa ekstrak ZIP.",
+    "Saran ayat diperluas menjadi 13 tema (termasuk Orang Tua, Keluarga & Cinta, Akhlak, Ilmu & Semangat, Muhasabah, dan Pagi & Perlindungan) dengan teks Arab & terjemahan terverifikasi Kemenag RI.",
+    "4 template video baru (Safir Langit, Senja Marjan, Zaitun Teduh, Obsidian Perak) dan tombol 1-ketuk Sesuaikan Tema Surah yang otomatis memilih template & latar sesuai isi surah.",
+    "Perbaikan nama surah sesuai Kemenag RI / eQuran.id (Surah 94 Al-Insyirah, 58 Al-Mujadilah, 111 اللهب) dan animasi video 9:16 lebih halus."
   ]
 }

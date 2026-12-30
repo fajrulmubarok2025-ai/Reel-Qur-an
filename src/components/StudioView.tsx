@@ -3,18 +3,22 @@ import {
   Film,
   Image as ImageIcon,
   Loader2,
+  Palette,
   Pause,
   Play,
+  Search,
   SlidersHorizontal,
   Square,
   Type,
   Upload,
   Video,
+  X,
 } from 'lucide-react';
 import { REEL_BACKDROPS } from '../data/backdrops';
 import { getReciterById, RECITERS } from '../data/reciters';
-import { getSurahMeta, SURAHS } from '../data/surahs';
+import { getSurahMeta, matchesSurahQuery, SURAHS } from '../data/surahs';
 import {
+  getSurahThemeRecommendation,
   getTemplateById,
   GRADIENT_BACKGROUNDS,
   VIDEO_TEMPLATES,
@@ -67,6 +71,7 @@ export function StudioView({
   onNotify,
 }: StudioViewProps) {
   const [editorTab, setEditorTab] = useState<StudioTab>('ayat');
+  const [surahQuery, setSurahQuery] = useState('');
   const [previewIdx, setPreviewIdx] = useState(0);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [isLoadingPreviewAudio, setIsLoadingPreviewAudio] = useState(false);
@@ -92,6 +97,40 @@ export function StudioView({
 
   const surahMeta = useMemo(() => getSurahMeta(config.surahNumber), [config.surahNumber]);
   const selectedReciter = useMemo(() => getReciterById(config.reciterId), [config.reciterId]);
+  const surahThemeRec = useMemo(
+    () => getSurahThemeRecommendation(config.surahNumber),
+    [config.surahNumber]
+  );
+  const recommendedTemplate = useMemo(
+    () => getTemplateById(surahThemeRec.templateId),
+    [surahThemeRec.templateId]
+  );
+  const isUsingRecommendedTheme = config.templateId === surahThemeRec.templateId;
+  const applySurahTheme = useCallback(() => {
+    onChangeConfig({
+      templateId: surahThemeRec.templateId,
+      scrimOpacity: surahThemeRec.scrimOpacity,
+      background: {
+        ...config.background,
+        kind: config.background.kind === 'video' || config.background.kind === 'photo'
+          ? config.background.kind
+          : 'gradient',
+        gradientId: surahThemeRec.gradientId,
+        presetId: surahThemeRec.backdropId,
+      },
+    });
+    onNotify(`Template ${recommendedTemplate.name} diterapkan sesuai tema ${surahMeta.nameLatin}`);
+  }, [config.background, onChangeConfig, onNotify, recommendedTemplate.name, surahMeta.nameLatin, surahThemeRec]);
+  const filteredSurahs = useMemo(() => {
+    const q = surahQuery.trim();
+    if (!q) return SURAHS;
+    return SURAHS.filter((s) => matchesSurahQuery(s, q));
+  }, [surahQuery]);
+  const estimatedDurationSec = useMemo(() => {
+    if (ayahs.length === 0) return 0;
+    const raw = ayahs.reduce((sum, a) => sum + Math.max(4, a.arabic.length * 0.145), 0);
+    return Math.max(4, Math.round(raw / (config.playbackRate || 1)));
+  }, [ayahs, config.playbackRate]);
 
   const stopPreview = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
@@ -382,10 +421,10 @@ export function StudioView({
   const rangeCount = config.endAyah - config.startAyah + 1;
 
   return (
-    <div className="h-full flex flex-col lg:flex-row bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] overflow-y-auto lg:overflow-hidden">
+    <div className="h-full flex flex-col lg:flex-row bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] overflow-y-auto lg:overflow-hidden animate-view-enter">
       {/* Left / Top: Live 9:16 Preview Stage */}
-      <section className="shrink-0 lg:flex-1 flex flex-col items-center justify-center px-4 pt-4 pb-3 lg:p-6 gap-3.5 bg-[#ECEAE2]/70 dark:bg-[#040E0D] border-b lg:border-b-0 lg:border-r border-[#14201D]/10 dark:border-white/8">
-        <div className="relative w-full max-w-[235px] sm:max-w-[270px] lg:max-w-[330px] xl:max-w-[360px] aspect-[9/16] rounded-2xl overflow-hidden bg-[#031B1A] shadow-2xl border border-black/15 dark:border-white/12">
+      <section className="shrink-0 lg:flex-1 flex flex-col items-center justify-center px-4 pt-4 pb-3 lg:p-6 gap-3.5 bg-[radial-gradient(ellipse_at_top,_rgba(229,198,112,0.12),_transparent_62%)] bg-[#ECEAE2]/75 dark:bg-[#040E0D] border-b lg:border-b-0 lg:border-r border-[#14201D]/10 dark:border-white/8">
+        <div className="relative w-full max-w-[235px] sm:max-w-[270px] lg:max-w-[330px] xl:max-w-[360px] aspect-[9/16] rounded-2xl overflow-hidden bg-[#031B1A] ambient-stage border border-black/15 dark:border-[#E5C670]/22">
           <canvas
             ref={canvasRef}
             width={540}
@@ -439,7 +478,7 @@ export function StudioView({
               stopPreview();
               onGenerateVideo();
             }}
-            className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#E5C670] text-[#041C1A] text-sm font-semibold hover:bg-[#EED588] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+            className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl btn-gold-primary text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
           >
             <Film className="h-4 w-4 shrink-0" />
             <span>Buat video</span>
@@ -448,7 +487,8 @@ export function StudioView({
 
         <p className="text-[11px] text-[#14201D]/60 dark:text-[#F3EFE6]/60 text-center tabular-nums">
           9:16 ({config.quality}) · {surahMeta.nameLatin} {config.startAyah}
-          {config.endAyah !== config.startAyah ? `–${config.endAyah}` : ''} · {selectedReciter.name}
+          {config.endAyah !== config.startAyah ? `–${config.endAyah}` : ''}
+          {estimatedDurationSec > 0 ? ` · ~${estimatedDurationSec} dtk` : ''} · {selectedReciter.name}
         </p>
       </section>
 
@@ -485,23 +525,86 @@ export function StudioView({
         </div>
 
         {/* Active Panel Content */}
-        <div className="flex-1 lg:overflow-y-auto p-4 sm:p-6 pb-24 lg:pb-8 space-y-5">
+        <div
+          key={editorTab}
+          className="flex-1 lg:overflow-y-auto p-4 sm:p-6 pb-24 lg:pb-8 space-y-5 animate-view-enter"
+        >
           {editorTab === 'ayat' && (
             <>
               <div className="space-y-2">
-                <label
-                  htmlFor="studio-surah-select"
-                  className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
-                >
-                  Pilih Surah
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="studio-surah-select"
+                    className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+                  >
+                    Pilih Surah
+                  </label>
+                  <span className="text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55 tabular-nums">
+                    {surahMeta.nameArabic} · {surahMeta.ayahCount} ayat
+                  </span>
+                </div>
+
+                {/* Searchable surah filter (supports alternate names like Asy-Syarh / Al-Masad) */}
+                <div className="relative">
+                  <Search className="h-3.5 w-3.5 text-[#14201D]/45 dark:text-[#F3EFE6]/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={surahQuery}
+                    onChange={(e) => setSurahQuery(e.target.value)}
+                    placeholder="Cari nama/nomor surah (mis. Insyirah, Asy-Syarh, 94)..."
+                    aria-label="Cari surah"
+                    className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 pl-9 pr-9 text-xs focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50 transition-shadow"
+                  />
+                  {surahQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSurahQuery('')}
+                      aria-label="Hapus pencarian surah"
+                      className="h-7 w-7 absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center rounded-lg text-[#14201D]/50 dark:text-[#F3EFE6]/50 hover:bg-[#14201D]/8 dark:hover:bg-white/10 cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {surahQuery.trim() && filteredSurahs.length > 0 && filteredSurahs.length <= 6 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {filteredSurahs.map((s) => (
+                      <button
+                        key={s.number}
+                        type="button"
+                        onClick={() => {
+                          handleSurahChange(s.number);
+                          setSurahQuery('');
+                        }}
+                        className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer ${
+                          s.number === config.surahNumber
+                            ? 'bg-[#E5C670]/20 border-[#E5C670] text-[#8A6623] dark:text-[#E5C670]'
+                            : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12 hover:border-[#E5C670]'
+                        }`}
+                      >
+                        {s.number}. {s.nameLatin}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {surahQuery.trim() && filteredSurahs.length === 0 && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-300 px-1">
+                    Tidak ada surah yang cocok dengan &ldquo;{surahQuery.trim()}&rdquo;.
+                  </p>
+                )}
+
                 <select
                   id="studio-surah-select"
                   value={config.surahNumber}
                   onChange={(e) => handleSurahChange(Number(e.target.value))}
                   className="w-full min-h-[46px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
                 >
-                  {SURAHS.map((s) => (
+                  {(filteredSurahs.some((s) => s.number === config.surahNumber)
+                    ? filteredSurahs
+                    : [surahMeta, ...filteredSurahs]
+                  ).map((s) => (
                     <option key={s.number} value={s.number}>
                       {s.number}. {s.nameLatin} — {s.meaningId} ({s.ayahCount} ayat)
                     </option>
@@ -548,6 +651,29 @@ export function StudioView({
               <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 tabular-nums -mt-2">
                 {rangeCount} ayat dipilih (maksimal 7 ayat berurutan agar video ringkas untuk Reels/Shorts).
               </p>
+
+              {/* 1-tap Surah-Adaptive Theme Shortcut */}
+              <div className="flex items-center justify-between gap-3 rounded-xl bg-white dark:bg-[#0D201E] border border-[#E5C670]/35 px-3.5 py-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="h-8 w-8 rounded-lg shrink-0 border border-white/20"
+                    style={{ background: recommendedTemplate.previewBg }}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold truncate">
+                      Cocok untuk {surahMeta.nameLatin}: {recommendedTemplate.name}
+                    </p>
+                    <p className="text-[10px] opacity-65 truncate">{surahThemeRec.themeLabel}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={applySurahTheme}
+                  className="shrink-0 min-h-[34px] px-3 rounded-lg bg-[#E5C670]/18 hover:bg-[#E5C670]/30 text-[#8A6623] dark:text-[#E5C670] text-[11px] font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                >
+                  {isUsingRecommendedTheme ? 'Dipakai' : 'Sesuaikan'}
+                </button>
+              </div>
 
               {/* Quick Picks */}
               <div className="space-y-2 pt-2 border-t border-[#14201D]/8 dark:border-white/8">
@@ -611,12 +737,46 @@ export function StudioView({
 
           {editorTab === 'template' && (
             <div className="space-y-4">
+              {/* Surah Theme Recommendation Card */}
+              <div className="surface-card rounded-2xl bg-white dark:bg-[#0D201E] border border-[#E5C670]/45 p-4 flex flex-col gap-3">
+                <div className="flex items-start gap-3">
+                  <div
+                    className="h-12 w-12 rounded-xl shrink-0 border border-white/20 flex items-center justify-center"
+                    style={{ background: recommendedTemplate.previewBg }}
+                  >
+                    <Palette
+                      className="h-5 w-5"
+                      style={{ color: recommendedTemplate.accentColor }}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold text-[#9A7426] dark:text-[#E5C670]">
+                      Rekomendasi Tema · QS. {surahMeta.nameLatin}
+                    </p>
+                    <p className="text-sm font-semibold mt-0.5">{surahThemeRec.themeLabel}</p>
+                    <p className="text-xs opacity-70 mt-1 leading-relaxed">
+                      {surahThemeRec.reason}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={applySurahTheme}
+                  className="w-full min-h-[40px] rounded-xl btn-gold-primary text-xs font-semibold cursor-pointer"
+                >
+                  {isUsingRecommendedTheme
+                    ? `Terapkan Ulang Latar ${recommendedTemplate.name}`
+                    : `Terapkan Template ${recommendedTemplate.name}`}
+                </button>
+              </div>
+
               <p className="text-xs text-[#14201D]/65 dark:text-[#F3EFE6]/65">
-                Pilih gaya visual untuk seluruh ayat dalam video Anda.
+                Atau pilih manual salah satu dari {VIDEO_TEMPLATES.length} template di bawah ini:
               </p>
               <div className="grid grid-cols-2 gap-3">
                 {VIDEO_TEMPLATES.map((tpl) => {
                   const selected = config.templateId === tpl.id;
+                  const isMatch = tpl.id === surahThemeRec.templateId;
                   return (
                     <button
                       key={tpl.id}
@@ -627,10 +787,10 @@ export function StudioView({
                           scrimOpacity: tpl.defaultScrim,
                         })
                       }
-                      className={`text-left rounded-2xl p-2 border transition-all cursor-pointer ${
+                      className={`surface-card text-left rounded-2xl p-2 border transition-all cursor-pointer ${
                         selected
                           ? 'border-[#E5C670] ring-2 ring-[#E5C670]/35 bg-white dark:bg-[#0D201E]'
-                          : 'border-[#14201D]/10 dark:border-white/10 bg-white/70 dark:bg-[#0C1D1B]'
+                          : 'border-[#14201D]/10 dark:border-white/10 bg-white/70 dark:bg-[#0C1D1B] hover:border-[#E5C670]/50'
                       }`}
                     >
                       <div
@@ -653,10 +813,17 @@ export function StudioView({
                           className="text-[10px] mt-1"
                           style={{ color: tpl.accentColor }}
                         >
-                          Al-Fatihah
+                          {tpl.themeTag}
                         </span>
                       </div>
-                      <p className="mt-2 text-xs font-semibold">{tpl.name}</p>
+                      <div className="mt-2 flex items-center justify-between gap-1">
+                        <p className="text-xs font-semibold truncate">{tpl.name}</p>
+                        {isMatch && (
+                          <span className="text-[9px] font-semibold text-[#9A7426] dark:text-[#E5C670] shrink-0">
+                            Cocok
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] opacity-60 line-clamp-2 leading-snug">
                         {tpl.description}
                       </p>

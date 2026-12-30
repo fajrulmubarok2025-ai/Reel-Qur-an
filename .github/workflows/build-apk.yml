@@ -21,6 +21,9 @@ on:
 permissions:
   contents: write
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   build-android-apk:
     name: Build Signed ReelQuran APK
@@ -32,11 +35,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js 24 (required by Capacitor CLI 9)
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
-          cache: "npm"
+          node-version: "24"
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -45,11 +47,20 @@ jobs:
           java-version: "21"
 
       - name: Install dependencies
-        run: npm ci
+        shell: bash
+        run: |
+          if [ -f "package-lock.json" ]; then
+            npm ci --legacy-peer-deps
+          else
+            npm install --no-audit --no-fund --legacy-peer-deps
+          fi
 
       - name: Compute versionName and monotonic versionCode
         id: version
         shell: bash
+        env:
+          INPUT_RELEASE_NOTES: ${{ github.event.inputs.release_notes }}
+          GITHUB_REPO: ${{ github.repository }}
         run: |
           BASE_VERSION=$(node -p "require('./public/version.json').version || '1.0.0'")
           BASE_CODE=$(node -p "Number(require('./public/version.json').versionCode || 10001)")
@@ -65,18 +76,19 @@ jobs:
           echo "tag=v${APP_VERSION}-b${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "Building Reel Quran v${APP_VERSION} (versionCode=${VERSION_CODE})"
 
-          node -e "
-            const fs = require('fs');
-            const v = JSON.parse(fs.readFileSync('public/version.json', 'utf8'));
-            v.version = '${APP_VERSION}';
-            v.versionCode = ${VERSION_CODE};
+          APP_VERSION="${APP_VERSION}" VERSION_CODE="${VERSION_CODE}" node -e '
+            const fs = require("fs");
+            const v = JSON.parse(fs.readFileSync("public/version.json", "utf8"));
+            v.version = process.env.APP_VERSION;
+            v.versionCode = Number(process.env.VERSION_CODE);
             v.releaseDate = new Date().toISOString().slice(0, 10);
-            v.apkUrl = 'https://github.com/${{ github.repository }}/releases/latest/download/ReelQuran.apk';
-            if ('${{ github.event.inputs.release_notes }}') {
-              v.releaseNotes = ['${{ github.event.inputs.release_notes }}'.replace(/'/g, '')];
+            v.apkUrl = `https://github.com/${process.env.GITHUB_REPO}/releases/latest/download/ReelQuran.apk`;
+            const note = (process.env.INPUT_RELEASE_NOTES || "").trim();
+            if (note) {
+              v.releaseNotes = [note];
             }
-            fs.writeFileSync('public/version.json', JSON.stringify(v, null, 2) + '\n');
-          "
+            fs.writeFileSync("public/version.json", JSON.stringify(v, null, 2) + "\n");
+          '
 
       - name: Build web bundle (dist/)
         run: npm run build
@@ -89,12 +101,20 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configure persistent applicationId, permissions & icon
+      - name: Accept Android SDK licenses (if sdkmanager available)
         shell: bash
         run: |
-          APP_VERSION="${{ steps.version.outputs.version }}"
-          VERSION_CODE="${{ steps.version.outputs.version_code }}"
+          SDK_MANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDK_MANAGER" ]; then
+            yes | "$SDK_MANAGER" --licenses >/dev/null 2>&1 || true
+          fi
 
+      - name: Configure persistent applicationId, permissions & icon
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
+        run: |
           # Copy high-res app icons into Android mipmap resources if ImageMagick exists
           if command -v convert >/dev/null 2>&1 && [ -f "public/pwa-512x512.png" ]; then
             declare -A SIZES=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
@@ -104,39 +124,53 @@ jobs:
               mkdir -p "$dir"
               convert public/pwa-512x512.png -resize "${sz}x${sz}" "$dir/ic_launcher.png"
               convert public/pwa-512x512.png -resize "${sz}x${sz}" -alpha set \( +clone -threshold -1 -negate -fill white -draw "circle $((sz/2)),$((sz/2)) $((sz/2)),0" \) -alpha off -compose copy_opacity -composite "$dir/ic_launcher_round.png"
-              convert public/pwa-maskable-512x512.png -resize "${sz}x${sz}" "$dir/ic_launcher_foreground.png"
+              if [ -f "public/pwa-maskable-512x512.png" ]; then
+                convert public/pwa-maskable-512x512.png -resize "${sz}x${sz}" "$dir/ic_launcher_foreground.png"
+              fi
             done
           fi
 
-          # Ensure AndroidManifest allows backup (preserves bookmarks/history on in-place update)
+          # Ensure AndroidManifest allows backup (preserves videos/drafts/settings on in-place update)
           # and allows in-app APK update installation prompt when user taps Update
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          if ! grep -q "REQUEST_INSTALL_PACKAGES" "$MANIFEST"; then
-            sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />|' "$MANIFEST"
-          fi
-          if grep -q 'android:allowBackup="false"' "$MANIFEST"; then
-            sed -i 's|android:allowBackup="false"|android:allowBackup="true"|g' "$MANIFEST"
-          fi
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let m = fs.readFileSync(manifestPath, "utf8");
+            const extras = [];
+            if (!m.includes("android.permission.REQUEST_INSTALL_PACKAGES")) {
+              extras.push("    <uses-permission android:name=\"android.permission.REQUEST_INSTALL_PACKAGES\" />");
+            }
+            if (!m.includes("android.permission.WAKE_LOCK")) {
+              extras.push("    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />");
+            }
+            if (extras.length > 0) {
+              m = m.replace(/<uses-permission\s+android:name="android\.permission\.INTERNET"\s*\/>/, (match) => `${match}\n${extras.join("\n")}`);
+            }
+            m = m.replace(/android:allowBackup="false"/g, "android:allowBackup=\"true\"");
+            fs.writeFileSync(manifestPath, m);
+          '
 
-          # Patch versionCode and versionName in android/app/build.gradle (Groovy) or build.gradle.kts (Kotlin)
-          node -e "
-            const fs = require('fs');
-            const groovy = 'android/app/build.gradle';
-            const kts = 'android/app/build.gradle.kts';
+          # Patch applicationId, versionCode, and versionName in build.gradle (Groovy) or build.gradle.kts (Kotlin DSL)
+          node -e '
+            const fs = require("fs");
+            const groovy = "android/app/build.gradle";
+            const kts = "android/app/build.gradle.kts";
             const p = fs.existsSync(kts) ? kts : groovy;
-            let g = fs.readFileSync(p, 'utf8');
-            if (p.endsWith('.kts')) {
-              g = g.replace(/applicationId\s*=\s*\"[^\"]+\"/, 'applicationId = \"id.reelquran.app\"');
-              g = g.replace(/versionCode\s*=\s*\d+/, 'versionCode = ${VERSION_CODE}');
-              g = g.replace(/versionName\s*=\s*\"[^\"]+\"/, 'versionName = \"${APP_VERSION}\"');
+            let g = fs.readFileSync(p, "utf8");
+            const appVersion = process.env.APP_VERSION;
+            const versionCode = process.env.VERSION_CODE;
+            if (p.endsWith(".kts")) {
+              g = g.replace(/applicationId\s*=\s*"[^"]+"/, `applicationId = "id.reelquran.app"`);
+              g = g.replace(/versionCode\s*=\s*\d+/, `versionCode = ${versionCode}`);
+              g = g.replace(/versionName\s*=\s*"[^"]+"/, `versionName = "${appVersion}"`);
             } else {
-              g = g.replace(/applicationId\s+\"[^\"]+\"/, 'applicationId \"id.reelquran.app\"');
-              g = g.replace(/versionCode\s+\d+/, 'versionCode ${VERSION_CODE}');
-              g = g.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"${APP_VERSION}\"');
+              g = g.replace(/applicationId\s+"[^"]+"/, `applicationId "id.reelquran.app"`);
+              g = g.replace(/versionCode\s+\d+/, `versionCode ${versionCode}`);
+              g = g.replace(/versionName\s+"[^"]+"/, `versionName "${appVersion}"`);
             }
             fs.writeFileSync(p, g);
-            console.log('Patched ' + p + ' -> id.reelquran.app v${APP_VERSION} (${VERSION_CODE})');
-          "
+            console.log(`Patched ${p} -> id.reelquran.app v${appVersion} (${versionCode})`);
+          '
 
       - name: Configure persistent signing keystore (required for update without uninstall)
         id: signing
@@ -149,45 +183,54 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
-            if [ -f "android/app/build.gradle.kts" ]; then
-              node -e "
-                const fs = require('fs');
-                const p = 'android/app/build.gradle.kts';
-                let g = fs.readFileSync(p, 'utf8');
-                if (!g.includes('signingConfigs')) {
-                  g = g.replace(/buildTypes\s*\{/, \`signingConfigs {
-                    create(\"release\") {
-                        storeFile = file(\"release.keystore\")
-                        storePassword = System.getenv(\"KEYSTORE_PASSWORD\")
-                        keyAlias = System.getenv(\"KEY_ALIAS\")
-                        keyPassword = System.getenv(\"KEY_PASSWORD\")
+            node -e '
+              const fs = require("fs");
+              const kts = "android/app/build.gradle.kts";
+              const groovy = "android/app/build.gradle";
+              const p = fs.existsSync(kts) ? kts : groovy;
+              let g = fs.readFileSync(p, "utf8");
+
+              if (p.endsWith(".kts")) {
+                if (!g.includes("signingConfigs")) {
+                  g = g.replace(/buildTypes\s*\{/, `signingConfigs {
+                    create("release") {
+                        storeFile = file("release.keystore")
+                        storePassword = System.getenv("KEYSTORE_PASSWORD")
+                        keyAlias = System.getenv("KEY_ALIAS")
+                        keyPassword = System.getenv("KEY_PASSWORD")
                     }
                 }
-                buildTypes {\`);
+                buildTypes {`);
                 }
-                g = g.replace(/getByName\(\"release\"\)\s*\{/, 'getByName(\"release\") {\n            signingConfig = signingConfigs.getByName(\"release\")');
-                fs.writeFileSync(p, g);
-              "
-            else
-              node -e "
-                const fs = require('fs');
-                const p = 'android/app/build.gradle';
-                let g = fs.readFileSync(p, 'utf8');
-                if (!g.includes('signingConfigs')) {
-                  g = g.replace(/buildTypes\s*\{/, \`signingConfigs {
+                if (!g.includes("signingConfigs.getByName(\"release\")")) {
+                  g = g.replace(
+                    /(buildTypes\s*\{[\s\S]*?getByName\("release"\)\s*\{)/,
+                    `$1\n            signingConfig = signingConfigs.getByName("release")`
+                  );
+                }
+              } else {
+                if (!g.includes("signingConfigs")) {
+                  g = g.replace(/buildTypes\s*\{/, `signingConfigs {
                     release {
-                        storeFile file(\"release.keystore\")
-                        storePassword System.getenv(\"KEYSTORE_PASSWORD\")
-                        keyAlias System.getenv(\"KEY_ALIAS\")
-                        keyPassword System.getenv(\"KEY_PASSWORD\")
+                        storeFile file("release.keystore")
+                        storePassword System.getenv("KEYSTORE_PASSWORD")
+                        keyAlias System.getenv("KEY_ALIAS")
+                        keyPassword System.getenv("KEY_PASSWORD")
                     }
                 }
-                buildTypes {\`);
+                buildTypes {`);
                 }
-                g = g.replace(/release\s*\{/, 'release {\n            signingConfig signingConfigs.release');
-                fs.writeFileSync(p, g);
-              "
-            fi
+                if (!g.includes("signingConfig signingConfigs.release")) {
+                  g = g.replace(
+                    /(buildTypes\s*\{[\s\S]*?release\s*\{)/,
+                    `$1\n            signingConfig signingConfigs.release`
+                  );
+                }
+              }
+
+              fs.writeFileSync(p, g);
+              console.log(`Configured release signing in ${p}`);
+            '
             echo "signed_release=true" >> "$GITHUB_OUTPUT"
             echo "Using persistent GitHub Secrets keystore — APK updates cleanly WITHOUT uninstall!"
           else
@@ -210,7 +253,7 @@ jobs:
             ./gradlew assembleDebug --no-daemon
             cp app/build/outputs/apk/debug/app-debug.apk ../ReelQuran.apk
           fi
-          cp ReelQuran.apk "../ReelQuran-v${{ steps.version.outputs.version }}.apk" || true
+          cp ../ReelQuran.apk "../ReelQuran-v${{ steps.version.outputs.version }}.apk" || true
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4

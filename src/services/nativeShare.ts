@@ -33,6 +33,17 @@ function triggerWebDownload(blobOrDataUrl: Blob | string, fileName: string): voi
   }
 }
 
+async function ensurePublicStoragePermission(): Promise<void> {
+  try {
+    const status = await Filesystem.checkPermissions();
+    if (status.publicStorage !== 'granted') {
+      await Filesystem.requestPermissions();
+    }
+  } catch {
+    // Some Android 11+ builds don't expose publicStorage runtime prompt; safe to continue
+  }
+}
+
 export type ShareOutcome = 'native-shared' | 'web-shared' | 'cancelled' | 'fallback-download';
 
 export async function shareVideoFile(params: {
@@ -91,7 +102,7 @@ export async function shareVideoFile(params: {
 
 export interface SaveFileResult {
   ok: boolean;
-  method: 'documents' | 'share-fallback' | 'web-download' | 'cancelled' | 'error';
+  method: 'gallery' | 'documents' | 'share-fallback' | 'web-download' | 'cancelled' | 'error';
   message: string;
 }
 
@@ -111,7 +122,25 @@ export async function saveVideoToDevice(params: {
       return { ok: false, method: 'error', message: 'Gagal membaca data video.' };
     }
 
-    // Primary on Android: Documents/ReelQuran/<fileName> (accessible in File Manager on Android 10–16)
+    // 1. Primary on Android: Movies/ReelQuran/<fileName> so video appears in Galeri / Google Photos
+    try {
+      await ensurePublicStoragePermission();
+      await Filesystem.writeFile({
+        path: `Movies/ReelQuran/${fileName}`,
+        data: base64Data,
+        directory: Directory.ExternalStorage,
+        recursive: true,
+      });
+      return {
+        ok: true,
+        method: 'gallery',
+        message: `Tersimpan di Galeri (Movies/ReelQuran/${fileName})`,
+      };
+    } catch {
+      // Fall through to scoped-storage-friendly Documents folder
+    }
+
+    // 2. Fallback on Android 11–16 strict scoped storage: Documents/ReelQuran/<fileName>
     try {
       await Filesystem.writeFile({
         path: `ReelQuran/${fileName}`,
@@ -125,7 +154,7 @@ export async function saveVideoToDevice(params: {
         message: `Tersimpan di File Saya → Dokumen → ReelQuran/${fileName}`,
       };
     } catch {
-      // Fallback: write to Cache and open native Share Sheet so user can Save to Files / Gallery
+      // 3. Final fallback: write to Cache and open native Share Sheet so user can Save to Gallery / Files
       try {
         const cached = await Filesystem.writeFile({
           path: fileName,
@@ -141,7 +170,7 @@ export async function saveVideoToDevice(params: {
         return {
           ok: true,
           method: 'share-fallback',
-          message: 'Pilih aplikasi File/Galeri untuk menyimpan video.',
+          message: 'Pilih aplikasi Galeri/File untuk menyimpan video.',
         };
       } catch (err) {
         const msg = err instanceof Error ? err.message.toLowerCase() : '';
@@ -175,6 +204,26 @@ export async function saveImageDataUrlToDevice(params: {
   if (Capacitor.isNativePlatform()) {
     const commaIdx = dataUrl.indexOf(',');
     const base64Data = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+
+    // 1. Primary on Android: Pictures/ReelQuran/<fileName> so cover appears directly in Galeri
+    try {
+      await ensurePublicStoragePermission();
+      await Filesystem.writeFile({
+        path: `Pictures/ReelQuran/${fileName}`,
+        data: base64Data,
+        directory: Directory.ExternalStorage,
+        recursive: true,
+      });
+      return {
+        ok: true,
+        method: 'gallery',
+        message: `Sampul tersimpan di Galeri (Pictures/ReelQuran/${fileName})`,
+      };
+    } catch {
+      // Fall through to Documents
+    }
+
+    // 2. Fallback: Documents/ReelQuran/<fileName>
     try {
       await Filesystem.writeFile({
         path: `ReelQuran/${fileName}`,

@@ -10,21 +10,28 @@ import type {
 } from '../types/quran';
 import { getCachedAudioBlob, putCachedAudioBlob } from './mediaStore';
 
+export type RenderPhase = 'intro' | 'ayah' | 'outro';
+
 export interface RenderFrameState {
+  phase?: RenderPhase;
   ayah: ReelAyah;
   ayahIndex: number;
   totalAyahs: number;
-  progress: number; // 0..1 inside this ayah
+  rangeLabel?: string;
+  progress: number; // 0..1 inside this segment
+  overallProgress?: number; // 0..1 across whole video
   fadeAlpha: number; // 0..1 transition opacity
   bgMedia?: HTMLImageElement | HTMLVideoElement | null;
 }
 
 interface TimelineSegment {
+  phase: RenderPhase;
   ayah: ReelAyah;
-  buffer: AudioBuffer;
+  buffer: AudioBuffer | null;
   startSec: number;
   endSec: number;
   durationSec: number;
+  rangeLabel?: string;
 }
 
 function stripArabicMarks(word: string): string {
@@ -208,7 +215,10 @@ export function drawReelFrame(
     // Soft Ken Burns zoom on photos for gentle cinematic breathing motion
     const isPhoto = !(frame.bgMedia instanceof HTMLVideoElement);
     if (isPhoto) {
-      const globalT = (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
+      const globalT =
+        typeof frame.overallProgress === 'number'
+          ? frame.overallProgress
+          : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
       const zoom = 1.0 + globalT * 0.055;
       ctx.translate(canvasW / 2, canvasH / 2);
       ctx.scale(zoom, zoom);
@@ -240,7 +250,10 @@ export function drawReelFrame(
 
   // Subtle center luminous glow (dark themes only) + slow drifting golden bokeh motes
   if (!tpl.isLightSurface) {
-    const globalT = (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
+    const globalT =
+      typeof frame.overallProgress === 'number'
+        ? frame.overallProgress
+        : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
     const halo = ctx.createRadialGradient(
       canvasW / 2,
       canvasH * 0.48,
@@ -347,6 +360,27 @@ export function drawReelFrame(
     ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
     ctx.shadowBlur = 16 * scale;
     ctx.shadowOffsetY = 3 * scale;
+  }
+
+  const phase = frame.phase ?? 'ayah';
+  if (phase === 'intro' || phase === 'outro') {
+    drawIntroOutroContent(ctx, canvasW, canvasH, scale, tpl, config, frame, phase);
+    ctx.restore();
+
+    const totalProgress =
+      typeof frame.overallProgress === 'number'
+        ? frame.overallProgress
+        : phase === 'outro'
+          ? 1
+          : 0.03;
+    ctx.fillStyle = tpl.isLightSurface ? 'rgba(23,40,36,0.14)' : 'rgba(255,255,255,0.16)';
+    const barY = canvasH - 22 * scale;
+    const barW = canvasW - 180 * scale;
+    const barX = 90 * scale;
+    ctx.fillRect(barX, barY, barW, 4 * scale);
+    ctx.fillStyle = tpl.accentColor;
+    ctx.fillRect(barX, barY, barW * Math.max(0, Math.min(1, totalProgress)), 4 * scale);
+    return;
   }
 
   const contentMaxW = canvasW - 220 * scale;
@@ -536,7 +570,10 @@ export function drawReelFrame(
   ctx.restore();
 
   // 6. Subtle progress hairline at the very bottom edge (beneath social handle bar)
-  const totalProgress = (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
+  const totalProgress =
+    typeof frame.overallProgress === 'number'
+      ? frame.overallProgress
+      : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
   ctx.fillStyle = tpl.isLightSurface ? 'rgba(23,40,36,0.14)' : 'rgba(255,255,255,0.16)';
   const barY = canvasH - 22 * scale;
   const barW = canvasW - 180 * scale;
@@ -544,6 +581,126 @@ export function drawReelFrame(
   ctx.fillRect(barX, barY, barW, 4 * scale);
   ctx.fillStyle = tpl.accentColor;
   ctx.fillRect(barX, barY, barW * Math.max(0, Math.min(1, totalProgress)), 4 * scale);
+}
+
+function drawIntroOutroContent(
+  ctx: CanvasRenderingContext2D,
+  canvasW: number,
+  canvasH: number,
+  scale: number,
+  tpl: ReturnType<typeof getTemplateById>,
+  config: StudioConfig,
+  frame: RenderFrameState,
+  phase: 'intro' | 'outro'
+) {
+  const { ayah } = frame;
+  const centerX = canvasW / 2;
+  const centerY = canvasH * 0.48;
+  const rangeStr = frame.rangeLabel || `${ayah.ayahNumber}`;
+  const handleClean = config.accountHandle.trim();
+  const handleText = handleClean
+    ? handleClean.startsWith('@')
+      ? handleClean
+      : `@${handleClean}`
+    : '';
+
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const drawCrestDivider = (y: number, halfW: number) => {
+    ctx.save();
+    const prevAlpha = ctx.globalAlpha;
+    ctx.strokeStyle = tpl.accentColor;
+    ctx.fillStyle = tpl.accentColor;
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = prevAlpha * 0.55;
+    ctx.lineWidth = Math.max(1.2, 2 * scale);
+    ctx.beginPath();
+    ctx.moveTo(centerX - halfW, y);
+    ctx.lineTo(centerX - 16 * scale, y);
+    ctx.moveTo(centerX + 16 * scale, y);
+    ctx.lineTo(centerX + halfW, y);
+    ctx.stroke();
+
+    ctx.globalAlpha = prevAlpha * 0.9;
+    const d = 6 * scale;
+    ctx.beginPath();
+    ctx.moveTo(centerX, y - d);
+    ctx.lineTo(centerX + d, y);
+    ctx.lineTo(centerX, y + d);
+    ctx.lineTo(centerX - d, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+
+  if (phase === 'intro') {
+    // Surah badge
+    ctx.fillStyle = tpl.accentColor;
+    ctx.font = `600 ${26 * scale}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillText(`QS. ${ayah.surahNumber} · ${ayah.revelationType.toUpperCase()}`, centerX, centerY - 176 * scale);
+
+    // Surah Arabic Name
+    ctx.direction = 'rtl';
+    ctx.fillStyle = tpl.arabicColor;
+    ctx.font = `400 ${86 * scale}px "Amiri Quran", "Scheherazade New", serif`;
+    ctx.fillText(`سورة ${ayah.surahNameArabic}`, centerX, centerY - 82 * scale);
+
+    // Surah Latin Name & range
+    ctx.direction = 'ltr';
+    ctx.fillStyle = tpl.textColor;
+    ctx.font = `700 ${48 * scale}px "Fraunces", Georgia, serif`;
+    ctx.fillText(ayah.surahNameLatin, centerX, centerY + 12 * scale);
+
+    ctx.fillStyle = tpl.mutedColor;
+    ctx.font = `500 ${28 * scale}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillText(`${ayah.surahMeaningId} · Ayat ${rangeStr}`, centerX, centerY + 66 * scale);
+
+    drawCrestDivider(centerY + 122 * scale, 110 * scale);
+
+    // Respect Mushaf convention: omit Basmalah for Surah 9 (At-Taubah) and avoid duplicating Al-Fatihah 1
+    const omitBasmalah = ayah.surahNumber === 9 || (ayah.surahNumber === 1 && ayah.ayahNumber === 1);
+    if (!omitBasmalah) {
+      ctx.direction = 'rtl';
+      ctx.fillStyle = tpl.accentColor;
+      ctx.font = `400 ${52 * scale}px "Amiri Quran", "Scheherazade New", serif`;
+      ctx.fillText('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', centerX, centerY + 196 * scale);
+    }
+    return;
+  }
+
+  // Outro card
+  drawCrestDivider(centerY - 130 * scale, 100 * scale);
+
+  const outroMsg = config.outroText.trim() || 'Semoga bermanfaat';
+  ctx.fillStyle = tpl.arabicColor;
+  ctx.font = `600 ${56 * scale}px "Fraunces", Georgia, serif`;
+  const outroLines = wrapLtrLines(ctx, outroMsg, canvasW - 220 * scale, 3);
+  const lineH = 72 * scale;
+  let y = centerY - ((outroLines.length - 1) * lineH) / 2 - 20 * scale;
+  for (const line of outroLines) {
+    ctx.fillText(line, centerX, y);
+    y += lineH;
+  }
+
+  ctx.fillStyle = tpl.accentColor;
+  ctx.font = `600 ${30 * scale}px "Plus Jakarta Sans", sans-serif`;
+  ctx.fillText(
+    `QS. ${ayah.surahNameLatin} · ${ayah.surahNumber}:${rangeStr}`,
+    centerX,
+    y + 24 * scale
+  );
+
+  ctx.fillStyle = tpl.mutedColor;
+  ctx.font = `400 ${26 * scale}px "Plus Jakarta Sans", sans-serif`;
+  ctx.fillText('Simpan & bagikan kepada yang membutuhkan', centerX, y + 72 * scale);
+
+  if (handleText) {
+    ctx.fillStyle = tpl.textColor;
+    ctx.font = `600 ${32 * scale}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillText(handleText, centerX, y + 132 * scale);
+  }
 }
 
 function drawSocialIcon(
@@ -745,7 +902,11 @@ function drawWordHighlight(
   }
 }
 
-function sampleTimelineFrame(segments: TimelineSegment[], elapsed: number) {
+function sampleTimelineFrame(
+  segments: TimelineSegment[],
+  elapsed: number,
+  totalDurationSec: number
+) {
   let activeIdx = 0;
   for (let i = 0; i < segments.length; i++) {
     if (elapsed >= segments[i].startSec - 0.1) {
@@ -757,13 +918,18 @@ function sampleTimelineFrame(segments: TimelineSegment[], elapsed: number) {
     0,
     Math.min(1, (elapsed - seg.startSec) / Math.max(0.1, seg.durationSec))
   );
+  const overallProgress = Math.max(0, Math.min(1, elapsed / Math.max(0.1, totalDurationSec)));
   let fadeAlpha = 1;
-  if (elapsed < seg.startSec) {
+  if (seg.phase === 'intro' || seg.phase === 'outro') {
+    const into = Math.min(1, Math.max(0, (elapsed - seg.startSec) / 0.45));
+    const outOf = Math.min(1, Math.max(0, (seg.endSec - elapsed) / 0.4));
+    fadeAlpha = Math.max(0.12, Math.min(into, outOf));
+  } else if (elapsed < seg.startSec) {
     fadeAlpha = Math.max(0.25, 1 - (seg.startSec - elapsed) / 0.28);
   } else if (seg.endSec - elapsed < 0.2 && activeIdx < segments.length - 1) {
     fadeAlpha = Math.max(0.35, (seg.endSec - elapsed) / 0.2);
   }
-  return { activeIdx, seg, progress, fadeAlpha };
+  return { activeIdx, seg, progress, overallProgress, fadeAlpha };
 }
 
 export async function fetchAndCacheAudioBlob(
@@ -923,9 +1089,10 @@ async function renderWithWebCodecsMp4(params: {
 
   onProgress?.({ stage: 'recording', label: 'Menyusun trek audio jernih...', percent: 36 });
 
-  // Mix all Qari segments accurately into one gapless stereo PCM buffer
+  // Mix all Qari segments accurately into one gapless stereo PCM buffer (intro/outro stay serene silence)
   const offlineCtx = new OfflineAudioContext(numberOfChannels, totalSamples, sampleRate);
   for (const seg of segments) {
+    if (!seg.buffer) continue;
     const src = offlineCtx.createBufferSource();
     src.buffer = seg.buffer;
     src.playbackRate.value = rate;
@@ -993,13 +1160,20 @@ async function renderWithWebCodecsMp4(params: {
       if (fatalError) throw fatalError;
 
       const elapsed = i / fps;
-      const { activeIdx, seg, progress, fadeAlpha } = sampleTimelineFrame(segments, elapsed);
+      const { activeIdx, seg, progress, overallProgress, fadeAlpha } = sampleTimelineFrame(
+        segments,
+        elapsed,
+        totalDurationSec
+      );
 
       drawReelFrame(ctx, canvas.width, canvas.height, config, {
+        phase: seg.phase,
         ayah: seg.ayah,
         ayahIndex: activeIdx,
         totalAyahs: segments.length,
+        rangeLabel: seg.rangeLabel,
         progress,
+        overallProgress,
         fadeAlpha,
         bgMedia,
       });
@@ -1177,26 +1351,69 @@ export async function renderReelVideo(params: {
     buffers.push(decoded);
   }
 
-  // Calculate timeline with gentle pause between consecutive ayahs
-  const gapSec = 0.3;
+  // Calculate timeline with optional intro, calm pause, ayah repeat count, and optional outro
+  const gapSec =
+    typeof config.ayahPauseSec === 'number' && config.ayahPauseSec >= 0
+      ? Math.min(2, config.ayahPauseSec)
+      : 0.5;
+  const repeatCount =
+    config.ayahRepeatCount === 2 || config.ayahRepeatCount === 3 ? config.ayahRepeatCount : 1;
+  const introSec = config.showIntro ? 2.1 : 0;
+  const outroSec = config.showOutro ? 2.1 : 0;
   const leadInSec = 0.25;
   const tailOutSec = 0.45;
   const rate = Math.max(0.75, Math.min(1.5, config.playbackRate || 1));
+  const rangeLabel =
+    ayahs.length > 1
+      ? `${ayahs[0].ayahNumber}–${ayahs[ayahs.length - 1].ayahNumber}`
+      : `${ayahs[0].ayahNumber}`;
 
   const segments: TimelineSegment[] = [];
   let cursor = leadInSec;
+
+  if (introSec > 0) {
+    segments.push({
+      phase: 'intro',
+      ayah: ayahs[0],
+      buffer: null,
+      startSec: cursor,
+      endSec: cursor + introSec,
+      durationSec: introSec,
+      rangeLabel,
+    });
+    cursor += introSec + 0.2;
+  }
+
   for (let i = 0; i < ayahs.length; i++) {
     const dur = buffers[i].duration / rate;
-    segments.push({
-      ayah: ayahs[i],
-      buffer: buffers[i],
-      startSec: cursor,
-      endSec: cursor + dur,
-      durationSec: dur,
-    });
-    cursor += dur + gapSec;
+    for (let r = 0; r < repeatCount; r++) {
+      segments.push({
+        phase: 'ayah',
+        ayah: ayahs[i],
+        buffer: buffers[i],
+        startSec: cursor,
+        endSec: cursor + dur,
+        durationSec: dur,
+        rangeLabel,
+      });
+      cursor += dur + gapSec;
+    }
   }
-  const totalDurationSec = cursor - gapSec + tailOutSec;
+
+  if (outroSec > 0) {
+    segments.push({
+      phase: 'outro',
+      ayah: ayahs[0],
+      buffer: null,
+      startSec: cursor,
+      endSec: cursor + outroSec,
+      durationSec: outroSec,
+      rangeLabel,
+    });
+    cursor += outroSec + 0.2;
+  }
+
+  const totalDurationSec = Math.max(1, cursor - (outroSec > 0 ? 0.2 : gapSec) + tailOutSec);
 
   // Prepare offscreen canvas at target 9:16 resolution
   const canvasW = config.quality === '1080p' ? 1080 : 720;
@@ -1316,6 +1533,7 @@ export async function renderReelVideo(params: {
   const wallStartMs = performance.now() + 80;
   const activeSources: AudioBufferSourceNode[] = [];
   for (const seg of segments) {
+    if (!seg.buffer) continue;
     const src = audioCtx.createBufferSource();
     src.buffer = seg.buffer;
     src.playbackRate.value = rate;
@@ -1402,12 +1620,19 @@ export async function renderReelVideo(params: {
       const elapsedWall = (performance.now() - wallStartMs) / 1000;
       const elapsed = Math.max(0, Math.max(elapsedCtx, elapsedWall));
 
-      const { activeIdx, seg, progress, fadeAlpha } = sampleTimelineFrame(segments, elapsed);
+      const { activeIdx, seg, progress, overallProgress, fadeAlpha } = sampleTimelineFrame(
+        segments,
+        elapsed,
+        totalDurationSec
+      );
       drawReelFrame(ctx, canvasW, canvasH, config, {
+        phase: seg.phase,
         ayah: seg.ayah,
         ayahIndex: activeIdx,
         totalAyahs: segments.length,
+        rangeLabel: seg.rangeLabel,
         progress,
+        overallProgress,
         fadeAlpha,
         bgMedia,
       });

@@ -72,6 +72,43 @@ export interface StudioConfig {
   autoMatchTheme: boolean;
   playbackRate: number; // 0.85 | 1 | 1.15 | 1.25
   quality: VideoQuality;
+  ayahPauseSec: number; // 0.3 | 0.5 | 1
+  ayahRepeatCount: 1 | 2 | 3;
+  showIntro: boolean;
+  showOutro: boolean;
+  outroText: string;
+}
+
+export interface StylePreset {
+  id: string;
+  name: string;
+  createdAt: string;
+  templateId: VideoTemplateId;
+  reciterId: string;
+  background: {
+    kind: 'preset' | 'gradient';
+    presetId: number;
+    gradientId: string;
+  };
+  scrimOpacity: number;
+  arabicSize: number;
+  translationSize: number;
+  showTranslation: boolean;
+  showTransliteration: boolean;
+  showReference: boolean;
+  showArabic: boolean;
+  languageMode: LanguageMode;
+  highlightStyle: HighlightStyle;
+  accountHandle: string;
+  handlePosition: 'top' | 'bottom';
+  socialPlatforms: SocialPlatformId[];
+  playbackRate: number;
+  quality: VideoQuality;
+  ayahPauseSec: number;
+  ayahRepeatCount: 1 | 2 | 3;
+  showIntro: boolean;
+  showOutro: boolean;
+  outroText: string;
 }
 
 export interface ReelAyah {

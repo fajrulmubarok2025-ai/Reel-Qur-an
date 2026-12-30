@@ -6,6 +6,7 @@ import {
   Download,
   ExternalLink,
   Info,
+  KeyRound,
   Moon,
   RefreshCw,
   ShieldCheck,
@@ -50,6 +51,7 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [repoInput, setRepoInput] = useState(settings.githubRepo || DEFAULT_GITHUB_REPO);
   const [showRepoConfig, setShowRepoConfig] = useState(false);
+  const [showKeystoreGuide, setShowKeystoreGuide] = useState(false);
   const [checking, setChecking] = useState(false);
   const [textStats, setTextStats] = useState(() => getCacheStats());
   const [mediaStats, setMediaStats] = useState({
@@ -297,6 +299,66 @@ export function SettingsView({
               </p>
             </div>
           )}
+
+          {/* Collapsible GitHub Secrets Keystore Verification Guide */}
+          <div className="pt-2 border-t border-[#14201D]/8 dark:border-white/8">
+            <button
+              type="button"
+              onClick={() => setShowKeystoreGuide((v) => !v)}
+              className="w-full min-h-[40px] flex items-center justify-between gap-2 text-xs font-medium opacity-80 hover:opacity-100 cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <KeyRound className="h-3.5 w-3.5 text-[#9A7426] dark:text-[#E5C670]" />
+                <span>Cek GitHub Secrets Keystore (update tanpa uninstall)</span>
+              </span>
+              {showKeystoreGuide ? (
+                <ChevronUp className="h-4 w-4 shrink-0" />
+              ) : (
+                <ChevronDown className="h-4 w-4 shrink-0" />
+              )}
+            </button>
+
+            {showKeystoreGuide && (
+              <div className="mt-2 rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/10 dark:border-white/10 p-3.5 space-y-2.5 text-xs">
+                <p className="leading-relaxed opacity-80">
+                  Agar setiap APK baru selalu bisa dipasang menimpa versi lama tanpa kehilangan
+                  riwayat &amp; setelan, pastikan ke-4 secret ini tersedia di repository GitHub:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 font-mono text-[11px]">
+                  {['KEYSTORE_BASE64', 'KEYSTORE_PASSWORD', 'KEY_ALIAS', 'KEY_PASSWORD'].map(
+                    (name) => (
+                      <div
+                        key={name}
+                        className="rounded-lg bg-white dark:bg-[#0D201E] border border-[#14201D]/10 dark:border-white/10 px-2.5 py-1.5 text-[#8A6623] dark:text-[#E5C670]"
+                      >
+                        {name}
+                      </div>
+                    )
+                  )}
+                </div>
+                <p className="text-[11px] opacity-70 leading-relaxed">
+                  Saat GitHub Actions berjalan, ringkasan <strong>Summary</strong> akan otomatis
+                  menandai apakah masing-masing secret sudah terpasang atau masih kosong (tanpa
+                  menampilkan nilainya).
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleanRepo =
+                      normalizeGithubRepo(settings.githubRepo || DEFAULT_GITHUB_REPO) ||
+                      DEFAULT_GITHUB_REPO;
+                    void openExternalDownload(
+                      `https://github.com/${cleanRepo}/settings/secrets/actions`
+                    );
+                  }}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D201E] text-xs font-medium cursor-pointer hover:border-[#E5C670]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>Buka GitHub Secrets</span>
+                </button>
+              </div>
+            )}
+          </div>
         </section>
 
         {/* Preferensi Default Studio */}
@@ -431,9 +493,10 @@ export function SettingsView({
               Al-Qur&apos;an daring (eQuran.id dan AlQuran.cloud), sedangkan suara qari diambil dari
               EveryAyah.com. Fitur sorot kata bersifat perkiraan berdasarkan panjang huruf dan
               durasi audio. Video diekspor ke MP4 (H.264/AAC) dan dibagikan lewat menu Share
-              perangkat (bukan posting otomatis tanpa membuka aplikasi medsos). File yang diunduh
-              di APK disimpan di folder <strong>Dokumen/ReelQuran</strong>. Harap selalu periksa
-              kembali teks, suara, dan hasil video di perangkat Anda sebelum diunggah.
+              perangkat (bukan posting otomatis tanpa membuka aplikasi medsos). Video yang diunduh
+              di APK disimpan langsung ke <strong>Galeri (Movies/ReelQuran)</strong> dengan cadangan
+              otomatis ke <strong>Dokumen/ReelQuran</strong> bila dibatasi sistem Android. Harap
+              selalu periksa kembali teks, suara, dan hasil video di perangkat Anda sebelum diunggah.
             </p>
           </div>
         </section>

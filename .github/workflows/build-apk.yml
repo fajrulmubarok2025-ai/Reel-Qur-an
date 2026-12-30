@@ -186,6 +186,18 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          {
+            echo "### Status Signing Keystore (Update Tanpa Uninstall)"
+            echo ""
+            echo "| Secret | Status |"
+            echo "| --- | --- |"
+            [ -n "$KEYSTORE_BASE64" ] && echo "| \`KEYSTORE_BASE64\` | Terpasang |" || echo "| \`KEYSTORE_BASE64\` | Kosong |"
+            [ -n "$KEYSTORE_PASSWORD" ] && echo "| \`KEYSTORE_PASSWORD\` | Terpasang |" || echo "| \`KEYSTORE_PASSWORD\` | Kosong |"
+            [ -n "$KEY_ALIAS" ] && echo "| \`KEY_ALIAS\` | Terpasang |" || echo "| \`KEY_ALIAS\` | Kosong |"
+            [ -n "$KEY_PASSWORD" ] && echo "| \`KEY_PASSWORD\` | Terpasang |" || echo "| \`KEY_PASSWORD\` | Kosong |"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
             node -e '
@@ -238,9 +250,11 @@ jobs:
             '
             echo "signed_release=true" >> "$GITHUB_OUTPUT"
             echo "Using persistent GitHub Secrets keystore — APK updates cleanly WITHOUT uninstall!"
+            echo "> APK ditandatangani dengan **Release Keystore permanen** — aman update tanpa uninstall." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "::warning::KEYSTORE secrets belum diisi. Menggunakan build debug sementara. Tambahkan KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD agar APK selalu bisa update tanpa uninstall."
             echo "signed_release=false" >> "$GITHUB_OUTPUT"
+            echo "> **Perhatian:** Build memakai debug fallback sementara. Lengkapi ke-4 secret di *Settings → Secrets and variables → Actions* agar APK selalu bisa diperbarui tanpa uninstall." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Build Android APK with Gradle

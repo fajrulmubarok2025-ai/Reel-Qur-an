@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   Film,
   Image as ImageIcon,
+  LayoutGrid,
   Loader2,
   Palette,
   Pause,
@@ -9,6 +11,7 @@ import {
   Search,
   SlidersHorizontal,
   Square,
+  Trash2,
   Type,
   Upload,
   Video,
@@ -23,13 +26,23 @@ import {
   GRADIENT_BACKGROUNDS,
   VIDEO_TEMPLATES,
 } from '../data/templates';
-import { fetchAndCacheAudioBlob, drawReelFrame } from '../services/videoRenderer';
+import {
+  createStylePresetFromConfig,
+  loadStylePresets,
+  saveStylePresets,
+} from '../services/storage';
+import {
+  fetchAndCacheAudioBlob,
+  drawReelFrame,
+  type RenderPhase,
+} from '../services/videoRenderer';
 import type {
   HighlightStyle,
   LanguageMode,
   ReelAyah,
   SocialPlatformId,
   StudioConfig,
+  StylePreset,
   VideoQuality,
 } from '../types/quran';
 
@@ -74,18 +87,25 @@ export function StudioView({
   const [editorTab, setEditorTab] = useState<StudioTab>('ayat');
   const [surahQuery, setSurahQuery] = useState('');
   const [previewIdx, setPreviewIdx] = useState(0);
+  const [previewPhase, setPreviewPhase] = useState<RenderPhase>('ayah');
+  const [showSafeZone, setShowSafeZone] = useState(false);
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [isLoadingPreviewAudio, setIsLoadingPreviewAudio] = useState(false);
   const [previewProgress, setPreviewProgress] = useState(0.28);
+  const [stylePresets, setStylePresets] = useState<StylePreset[]>(() => loadStylePresets());
+  const [presetNameInput, setPresetNameInput] = useState('');
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgMediaRef = useRef<HTMLImageElement | HTMLVideoElement | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const audioBlobUrlRef = useRef<string | null>(null);
   const rafRef = useRef<number>(0);
+  const pauseTimerRef = useRef<number | null>(null);
+  const repeatCursorRef = useRef<number>(0);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const previewIdxRef = useRef(0);
+  const previewPhaseRef = useRef<RenderPhase>('ayah');
   const ayahsRef = useRef<ReelAyah[]>(ayahs);
   const isPlayingRef = useRef(false);
   const configRef = useRef<StudioConfig>(config);
@@ -93,6 +113,7 @@ export function StudioView({
 
   ayahsRef.current = ayahs;
   previewIdxRef.current = previewIdx;
+  previewPhaseRef.current = previewPhase;
   isPlayingRef.current = isPreviewPlaying;
   configRef.current = config;
 
@@ -153,12 +174,89 @@ export function StudioView({
   }, [surahQuery]);
   const estimatedDurationSec = useMemo(() => {
     if (ayahs.length === 0) return 0;
-    const raw = ayahs.reduce((sum, a) => sum + Math.max(4, a.arabic.length * 0.145), 0);
-    return Math.max(4, Math.round(raw / (config.playbackRate || 1)));
-  }, [ayahs, config.playbackRate]);
+    const rate = config.playbackRate || 1;
+    const repeat = config.ayahRepeatCount === 2 || config.ayahRepeatCount === 3 ? config.ayahRepeatCount : 1;
+    const pause = typeof config.ayahPauseSec === 'number' ? config.ayahPauseSec : 0.5;
+    const rawAyah = ayahs.reduce((sum, a) => sum + Math.max(4, a.arabic.length * 0.145), 0);
+    const totalSegments = ayahs.length * repeat;
+    const pausesSec = Math.max(0, totalSegments - 1) * pause;
+    const introOutroSec = (config.showIntro ? 2.1 : 0) + (config.showOutro ? 2.1 : 0);
+    return Math.max(4, Math.round((rawAyah * repeat) / rate + pausesSec + introOutroSec));
+  }, [
+    ayahs,
+    config.playbackRate,
+    config.ayahRepeatCount,
+    config.ayahPauseSec,
+    config.showIntro,
+    config.showOutro,
+  ]);
+
+  const handleSavePreset = () => {
+    const trimmed = presetNameInput.trim();
+    const defaultLabel = `${getTemplateById(config.templateId).name} · ${selectedReciter.name.split(' ')[0]}`;
+    const nextPreset = createStylePresetFromConfig(trimmed || defaultLabel, config);
+    const nextList = [nextPreset, ...stylePresets].slice(0, 20);
+    setStylePresets(nextList);
+    saveStylePresets(nextList);
+    setPresetNameInput('');
+    const noteCustom =
+      config.background.kind === 'photo' || config.background.kind === 'video'
+        ? ' (latar pakai foto tema)'
+        : '';
+    onNotify(`Preset "${nextPreset.name}" disimpan${noteCustom}`);
+  };
+
+  const handleApplyPreset = (preset: StylePreset) => {
+    onChangeConfig({
+      templateId: preset.templateId,
+      reciterId: preset.reciterId,
+      background: {
+        kind: preset.background.kind,
+        presetId: preset.background.presetId,
+        gradientId: preset.background.gradientId,
+        customVideoMuted: true,
+      },
+      scrimOpacity: preset.scrimOpacity,
+      arabicSize: preset.arabicSize,
+      translationSize: preset.translationSize,
+      showTranslation: preset.showTranslation,
+      showTransliteration: preset.showTransliteration,
+      showReference: preset.showReference,
+      showArabic: preset.showArabic,
+      languageMode: preset.languageMode,
+      highlightStyle: preset.highlightStyle,
+      accountHandle: preset.accountHandle,
+      handlePosition: preset.handlePosition,
+      socialPlatforms: Array.isArray(preset.socialPlatforms) ? [...preset.socialPlatforms] : [],
+      playbackRate: preset.playbackRate,
+      quality: preset.quality,
+      ayahPauseSec:
+        typeof preset.ayahPauseSec === 'number' ? preset.ayahPauseSec : config.ayahPauseSec,
+      ayahRepeatCount:
+        preset.ayahRepeatCount === 2 || preset.ayahRepeatCount === 3
+          ? preset.ayahRepeatCount
+          : 1,
+      showIntro: Boolean(preset.showIntro),
+      showOutro: Boolean(preset.showOutro),
+      outroText: typeof preset.outroText === 'string' ? preset.outroText : 'Semoga bermanfaat',
+    });
+    onNotify(`Preset "${preset.name}" diterapkan`);
+  };
+
+  const handleDeletePreset = (id: string) => {
+    const nextList = stylePresets.filter((p) => p.id !== id);
+    setStylePresets(nextList);
+    saveStylePresets(nextList);
+    onNotify('Preset favorit dihapus');
+  };
 
   const stopPreview = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
+    if (pauseTimerRef.current !== null) {
+      window.clearTimeout(pauseTimerRef.current);
+      pauseTimerRef.current = null;
+    }
+    repeatCursorRef.current = 0;
     const el = audioElRef.current;
     if (el) {
       el.pause();
@@ -176,6 +274,7 @@ export function StudioView({
   useEffect(() => {
     return () => {
       cancelAnimationFrame(rafRef.current);
+      if (pauseTimerRef.current !== null) window.clearTimeout(pauseTimerRef.current);
       audioElRef.current?.pause();
       if (audioBlobUrlRef.current) URL.revokeObjectURL(audioBlobUrlRef.current);
       if (customVideoUrlRef.current) URL.revokeObjectURL(customVideoUrlRef.current);
@@ -196,23 +295,40 @@ export function StudioView({
   }, [config.surahNumber, config.startAyah, config.endAyah, config.reciterId, stopPreview]);
 
   // Draw current canvas frame helper (reads latest configRef so RAF preview stays reactive)
-  const renderCurrentCanvasFrame = useCallback((progressVal: number, idxVal: number) => {
-    const canvas = canvasRef.current;
-    const list = ayahsRef.current;
-    if (!canvas || list.length === 0) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  const renderCurrentCanvasFrame = useCallback(
+    (progressVal: number, idxVal: number, phaseOverride?: RenderPhase) => {
+      const canvas = canvasRef.current;
+      const list = ayahsRef.current;
+      if (!canvas || list.length === 0) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
 
-    const safeIdx = Math.max(0, Math.min(list.length - 1, idxVal));
-    drawReelFrame(ctx, canvas.width, canvas.height, configRef.current, {
-      ayah: list[safeIdx],
-      ayahIndex: safeIdx,
-      totalAyahs: list.length,
-      progress: progressVal,
-      fadeAlpha: 1,
-      bgMedia: bgMediaRef.current,
-    });
-  }, []);
+      const safeIdx = Math.max(0, Math.min(list.length - 1, idxVal));
+      const phase = phaseOverride ?? previewPhaseRef.current;
+      const rangeLabel =
+        list.length > 1
+          ? `${list[0].ayahNumber}–${list[list.length - 1].ayahNumber}`
+          : `${list[0].ayahNumber}`;
+
+      drawReelFrame(ctx, canvas.width, canvas.height, configRef.current, {
+        phase,
+        ayah: list[safeIdx],
+        ayahIndex: safeIdx,
+        totalAyahs: list.length,
+        rangeLabel,
+        progress: progressVal,
+        fadeAlpha: 1,
+        bgMedia: bgMediaRef.current,
+      });
+    },
+    []
+  );
+
+  // If intro/outro is toggled off while previewing that phase, snap back to ayah
+  useEffect(() => {
+    if (previewPhase === 'intro' && !config.showIntro) setPreviewPhase('ayah');
+    if (previewPhase === 'outro' && !config.showOutro) setPreviewPhase('ayah');
+  }, [config.showIntro, config.showOutro, previewPhase]);
 
   // Load background image or video element whenever background config changes
   useEffect(() => {
@@ -284,13 +400,13 @@ export function StudioView({
 
   // Re-render preview frame instantly on any setting change or font ready
   useEffect(() => {
-    renderCurrentCanvasFrame(previewProgress, previewIdx);
+    renderCurrentCanvasFrame(previewProgress, previewIdx, previewPhase);
     document.fonts?.ready
       .then(() => {
-        renderCurrentCanvasFrame(previewProgress, previewIdx);
+        renderCurrentCanvasFrame(previewProgress, previewIdx, previewPhase);
       })
       .catch(() => {});
-  }, [renderCurrentCanvasFrame, previewProgress, previewIdx, ayahs, config]);
+  }, [renderCurrentCanvasFrame, previewProgress, previewIdx, previewPhase, ayahs, config]);
 
   // Play a specific ayah inside preview with real cached audio & live word highlight animation
   const playPreviewSegment = useCallback(
@@ -327,8 +443,34 @@ export function StudioView({
         el.playbackRate = config.playbackRate || 1;
 
         el.onended = () => {
+          const maxRepeat =
+            configRef.current.ayahRepeatCount === 2 || configRef.current.ayahRepeatCount === 3
+              ? configRef.current.ayahRepeatCount
+              : 1;
+          const pauseMs = Math.max(
+            0,
+            Math.round((configRef.current.ayahPauseSec ?? 0.5) * 1000)
+          );
+
+          if (repeatCursorRef.current + 1 < maxRepeat) {
+            repeatCursorRef.current += 1;
+            pauseTimerRef.current = window.setTimeout(() => {
+              pauseTimerRef.current = null;
+              if (isPlayingRef.current) {
+                void playPreviewSegment(previewIdxRef.current);
+              }
+            }, pauseMs);
+            return;
+          }
+
+          repeatCursorRef.current = 0;
           if (previewIdxRef.current < ayahsRef.current.length - 1) {
-            void playPreviewSegment(previewIdxRef.current + 1);
+            pauseTimerRef.current = window.setTimeout(() => {
+              pauseTimerRef.current = null;
+              if (isPlayingRef.current) {
+                void playPreviewSegment(previewIdxRef.current + 1);
+              }
+            }, pauseMs);
           } else {
             stopPreview();
           }
@@ -348,7 +490,7 @@ export function StudioView({
           const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : 1;
           const prog = Math.max(0, Math.min(1, audioEl.currentTime / dur));
           setPreviewProgress(prog);
-          renderCurrentCanvasFrame(prog, previewIdxRef.current);
+          renderCurrentCanvasFrame(prog, previewIdxRef.current, 'ayah');
           rafRef.current = requestAnimationFrame(loop);
         };
         cancelAnimationFrame(rafRef.current);
@@ -366,6 +508,8 @@ export function StudioView({
     if (isPreviewPlaying) {
       stopPreview();
     } else if (ayahs.length > 0) {
+      setPreviewPhase('ayah');
+      repeatCursorRef.current = 0;
       void playPreviewSegment(previewIdx);
     }
   };
@@ -480,6 +624,33 @@ export function StudioView({
             className="h-full w-full block"
           />
 
+          {/* Preview-only Safe Zone guide for Reels / TikTok / YouTube Shorts */}
+          {showSafeZone && !loadingAyahs && !ayahsError && (
+            <div
+              className="absolute inset-0 pointer-events-none select-none"
+              aria-hidden="true"
+            >
+              {/* Top UI zone */}
+              <div className="absolute inset-x-0 top-0 h-[11%] bg-black/35 border-b border-dashed border-[#E5C670]/80 flex items-center justify-center">
+                <span className="text-[9px] font-semibold uppercase tracking-wider text-[#E5C670]">
+                  Area Header Aplikasi
+                </span>
+              </div>
+              {/* Right action rail (like/comment/share) */}
+              <div className="absolute right-0 bottom-[22%] w-[16%] h-[42%] bg-black/35 border-l border-t border-b border-dashed border-[#E5C670]/80 flex items-center justify-center">
+                <span className="text-[8px] font-semibold uppercase tracking-wider text-[#E5C670] -rotate-90 whitespace-nowrap">
+                  Tombol Medsos
+                </span>
+              </div>
+              {/* Bottom caption & handle zone */}
+              <div className="absolute inset-x-0 bottom-0 h-[22%] bg-black/35 border-t border-dashed border-[#E5C670]/80 flex items-center justify-center px-3 text-center">
+                <span className="text-[9px] font-semibold uppercase tracking-wider text-[#E5C670]">
+                  Area Caption Reels / TikTok
+                </span>
+              </div>
+            </div>
+          )}
+
           {loadingAyahs && (
             <div className="absolute inset-0 bg-black/55 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-white">
               <Loader2 className="h-6 w-6 animate-spin text-[#E5C670]" />
@@ -501,13 +672,65 @@ export function StudioView({
           )}
         </div>
 
+        {/* Optional preview phase switch (only shown when Intro or Outro is enabled) */}
+        {(config.showIntro || config.showOutro) && (
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+            {config.showIntro && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopPreview();
+                  setPreviewPhase('intro');
+                }}
+                className={`min-h-[30px] px-3 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                  previewPhase === 'intro'
+                    ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                    : 'opacity-65'
+                }`}
+              >
+                Intro
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                stopPreview();
+                setPreviewPhase('ayah');
+              }}
+              className={`min-h-[30px] px-3 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                previewPhase === 'ayah'
+                  ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                  : 'opacity-65'
+              }`}
+            >
+              Ayat
+            </button>
+            {config.showOutro && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopPreview();
+                  setPreviewPhase('outro');
+                }}
+                className={`min-h-[30px] px-3 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                  previewPhase === 'outro'
+                    ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                    : 'opacity-65'
+                }`}
+              >
+                Outro
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Preview Controls + Primary Create Video CTA */}
-        <div className="w-full max-w-[330px] xl:max-w-[360px] flex items-center gap-2.5">
+        <div className="w-full max-w-[330px] xl:max-w-[360px] flex items-center gap-2">
           <button
             type="button"
             disabled={loadingAyahs || ayahs.length === 0 || isLoadingPreviewAudio}
             onClick={togglePreview}
-            className="min-h-[46px] px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D2220] text-xs font-semibold hover:bg-[#F9F8F4] dark:hover:bg-[#132E2B] disabled:opacity-50 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            className="min-h-[46px] px-3.5 inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D2220] text-xs font-semibold hover:bg-[#F9F8F4] dark:hover:bg-[#132E2B] disabled:opacity-50 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
             {isLoadingPreviewAudio ? (
               <Loader2 className="h-4 w-4 animate-spin text-[#E5C670]" />
@@ -517,6 +740,21 @@ export function StudioView({
               <Play className="h-4 w-4 fill-current" />
             )}
             <span>{isPreviewPlaying ? 'Jeda' : 'Pratinjau'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSafeZone((v) => !v)}
+            aria-pressed={showSafeZone}
+            aria-label="Tampilkan garis bantu area aman Reels/TikTok"
+            title="Area Aman Reels/TikTok"
+            className={`min-h-[46px] min-w-[44px] px-2.5 inline-flex items-center justify-center rounded-xl border text-xs font-medium transition-colors cursor-pointer shrink-0 ${
+              showSafeZone
+                ? 'border-[#E5C670] bg-[#E5C670]/18 text-[#8A6623] dark:text-[#E5C670]'
+                : 'border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D2220] opacity-80 hover:opacity-100'
+            }`}
+          >
+            <LayoutGrid className="h-4 w-4" />
           </button>
 
           <button
@@ -536,6 +774,7 @@ export function StudioView({
         <p className="text-[11px] text-[#14201D]/60 dark:text-[#F3EFE6]/60 text-center tabular-nums">
           9:16 ({config.quality}) · {surahMeta.nameLatin} {config.startAyah}
           {config.endAyah !== config.startAyah ? `–${config.endAyah}` : ''}
+          {config.ayahRepeatCount > 1 ? ` ×${config.ayahRepeatCount}` : ''}
           {estimatedDurationSec > 0 ? ` · ~${estimatedDurationSec} dtk` : ''} · {selectedReciter.name}
         </p>
       </section>
@@ -817,6 +1056,83 @@ export function StudioView({
                     onChange={(v) => onChangeConfig({ autoMatchTheme: v })}
                   />
                 </div>
+              </div>
+
+              {/* Saved Favorite Style Presets */}
+              <div className="surface-card rounded-2xl bg-white dark:bg-[#0D201E] border border-[#14201D]/10 dark:border-white/10 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Bookmark className="h-4 w-4 text-[#9A7426] dark:text-[#E5C670]" />
+                    <p className="text-xs font-semibold">Preset Tampilan Favorit</p>
+                  </div>
+                  <span className="text-[11px] opacity-55 tabular-nums">
+                    {stylePresets.length} tersimpan
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={presetNameInput}
+                    onChange={(e) => setPresetNameInput(e.target.value)}
+                    placeholder="Nama preset (mis. Konten Pagi)..."
+                    className="flex-1 min-h-[40px] rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/12 dark:border-white/12 px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSavePreset}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-[#E5C670]/20 hover:bg-[#E5C670]/35 text-[#8A6623] dark:text-[#E5C670] text-xs font-semibold cursor-pointer shrink-0 transition-colors"
+                  >
+                    Simpan
+                  </button>
+                </div>
+                {stylePresets.length === 0 ? (
+                  <p className="text-[11px] opacity-60">
+                    Simpan kombinasi template, latar, qari, ukuran teks, ikon medsos, intro/outro untuk dipakai ulang 1 ketuk.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {stylePresets.map((preset) => {
+                      const pTpl = getTemplateById(preset.templateId);
+                      return (
+                        <div
+                          key={preset.id}
+                          className="flex items-center gap-2 rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/8 dark:border-white/8 px-3 py-2"
+                        >
+                          <span
+                            className="h-7 w-7 rounded-lg shrink-0 border border-white/15"
+                            style={{ background: pTpl.previewBg }}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleApplyPreset(preset)}
+                            className="flex-1 min-w-0 text-left cursor-pointer"
+                          >
+                            <p className="text-xs font-semibold truncate">{preset.name}</p>
+                            <p className="text-[10px] opacity-60 truncate">
+                              {pTpl.name} · {getReciterById(preset.reciterId).name.split(' ')[0]}
+                              {preset.showIntro || preset.showOutro ? ' · Intro/Outro' : ''}
+                            </p>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleApplyPreset(preset)}
+                            className="min-h-[30px] px-2.5 rounded-lg bg-[#E5C670]/18 text-[#8A6623] dark:text-[#E5C670] text-[11px] font-semibold cursor-pointer shrink-0"
+                          >
+                            Pakai
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePreset(preset.id)}
+                            aria-label={`Hapus preset ${preset.name}`}
+                            className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <p className="text-xs text-[#14201D]/65 dark:text-[#F3EFE6]/65">
@@ -1321,6 +1637,108 @@ export function StudioView({
                     ))}
                   </div>
                 </div>
+              </div>
+
+              {/* Calm Pause & Ayah Repeat */}
+              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold">Jeda Antar Ayat</span>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                    {(
+                      [
+                        { val: 0.3, label: '0,3d' },
+                        { val: 0.5, label: '0,5d' },
+                        { val: 1, label: '1d' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => onChangeConfig({ ayahPauseSec: opt.val })}
+                        className={`min-h-[36px] rounded-lg text-xs font-medium tabular-nums cursor-pointer ${
+                          config.ayahPauseSec === opt.val
+                            ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                            : 'opacity-65'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold">Ulang Tiap Ayat</span>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                    {([1, 2, 3] as const).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => onChangeConfig({ ayahRepeatCount: cnt })}
+                        className={`min-h-[36px] rounded-lg text-xs font-medium tabular-nums cursor-pointer ${
+                          config.ayahRepeatCount === cnt
+                            ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                            : 'opacity-65'
+                        }`}
+                      >
+                        {cnt}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Optional Intro & Outro Cards */}
+              <div className="space-y-2.5 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                    Pembuka (Intro) &amp; Penutup (Outro)
+                  </span>
+                  <span className="text-[11px] opacity-55">Opsional · ±2 dtk</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <SmallToggle
+                    label="Intro Basmalah"
+                    checked={config.showIntro}
+                    onChange={(v) => {
+                      onChangeConfig({ showIntro: v });
+                      if (v) {
+                        stopPreview();
+                        setPreviewPhase('intro');
+                      }
+                    }}
+                  />
+                  <SmallToggle
+                    label="Outro Penutup"
+                    checked={config.showOutro}
+                    onChange={(v) => {
+                      onChangeConfig({ showOutro: v });
+                      if (v) {
+                        stopPreview();
+                        setPreviewPhase('outro');
+                      }
+                    }}
+                  />
+                </div>
+                {config.showOutro && (
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="outro-text-input"
+                      className="text-[11px] font-medium opacity-70"
+                    >
+                      Kalimat penutup outro
+                    </label>
+                    <input
+                      id="outro-text-input"
+                      type="text"
+                      value={config.outroText}
+                      onChange={(e) => onChangeConfig({ outroText: e.target.value })}
+                      placeholder="Semoga bermanfaat"
+                      maxLength={60}
+                      className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           )}

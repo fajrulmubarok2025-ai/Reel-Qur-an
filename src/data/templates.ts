@@ -237,10 +237,10 @@ const SURAH_THEME_GROUPS: Array<{
     rec: {
       themeLabel: 'Rahmat, Keluarga & Kasih Sayang',
       templateId: 'marjan-hangat',
-      backdropId: 4,
+      backdropId: 6,
       gradientId: 'marjan',
       scrimOpacity: 0.64,
-      reason: 'Nuansa marjan hangat selaras dengan pesan rahmat, keluarga, dan kelembutan kasih.',
+      reason: 'Nuansa marjan hangat & lentera senja selaras dengan pesan rahmat, keluarga, dan kelembutan kasih.',
     },
   },
   {
@@ -248,10 +248,10 @@ const SURAH_THEME_GROUPS: Array<{
     rec: {
       themeLabel: 'Cahaya, Langit & Perlindungan',
       templateId: 'safir-langit',
-      backdropId: 0,
+      backdropId: 5,
       gradientId: 'safir',
-      scrimOpacity: 0.64,
-      reason: 'Palet biru safir dan perak halus menggambarkan cahaya, ketenangan malam, dan penjagaan Allah.',
+      scrimOpacity: 0.60,
+      reason: 'Palet biru safir & bintang malam menggambarkan cahaya, ketenangan, dan penjagaan Allah.',
     },
   },
   {
@@ -259,10 +259,10 @@ const SURAH_THEME_GROUPS: Array<{
     rec: {
       themeLabel: 'Syukur, Rezeki & Kelapangan',
       templateId: 'zaitun-teduh',
-      backdropId: 2,
+      backdropId: 7,
       gradientId: 'pinus',
-      scrimOpacity: 0.62,
-      reason: 'Hijau zaitun yang teduh cocok untuk tema nikmat, syukur, tawakal, dan keberkahan rezeki.',
+      scrimOpacity: 0.66,
+      reason: 'Hijau zaitun & kebun fajar yang teduh cocok untuk tema nikmat, syukur, dan keberkahan rezeki.',
     },
   },
   {
@@ -270,10 +270,10 @@ const SURAH_THEME_GROUPS: Array<{
     rec: {
       themeLabel: 'Harapan, Ilmu & Akhlak',
       templateId: 'fajar-emas',
-      backdropId: 3,
+      backdropId: 8,
       gradientId: 'fajar',
       scrimOpacity: 0.58,
-      reason: 'Cahaya fajar keemasan menghidupkan pesan kemudahan, semangat ilmu, dan keluhuran budi.',
+      reason: 'Sinar fajar keemasan menghidupkan pesan kemudahan, semangat ilmu, dan keluhuran budi.',
     },
   },
   {
@@ -281,10 +281,10 @@ const SURAH_THEME_GROUPS: Array<{
     rec: {
       themeLabel: 'Muhasabah, Pengingat & Akhirat',
       templateId: 'obsidian-perak',
-      backdropId: 1,
+      backdropId: 9,
       gradientId: 'batu',
-      scrimOpacity: 0.68,
-      reason: 'Kontras arang dan perak menonjolkan ketegasan pengingat, amal, dan renungan akhirat.',
+      scrimOpacity: 0.64,
+      reason: 'Ombak malam & kontras arang perak menonjolkan ketegasan pengingat dan renungan akhirat.',
     },
   },
   {
@@ -295,7 +295,7 @@ const SURAH_THEME_GROUPS: Array<{
       backdropId: 1,
       gradientId: 'perkamen',
       scrimOpacity: 0.84,
-      reason: 'Tampilan mushaf kertas hangat memberi kesan tenang untuk menyimak kisah dan hikmah sejarah.',
+      reason: 'Tampilan mushaf kertas hangat & senja gurun memberi kesan tenang untuk kisah dan hikmah sejarah.',
     },
   },
 ];

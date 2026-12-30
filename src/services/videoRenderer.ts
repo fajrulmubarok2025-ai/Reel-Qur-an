@@ -2,7 +2,12 @@ import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { REEL_BACKDROPS } from '../data/backdrops';
 import { getAudioUrl } from '../data/reciters';
 import { getGradientById, getTemplateById } from '../data/templates';
-import type { HighlightStyle, ReelAyah, StudioConfig } from '../types/quran';
+import type {
+  HighlightStyle,
+  ReelAyah,
+  SocialPlatformId,
+  StudioConfig,
+} from '../types/quran';
 import { getCachedAudioBlob, putCachedAudioBlob } from './mediaStore';
 
 export interface RenderFrameState {
@@ -267,30 +272,38 @@ export function drawReelFrame(
     ctx.restore();
   }
 
-  // 3. Template Frame Ornaments
+  // 3. Template Frame Ornaments (lifted slightly at bottom to make room for social footer bar)
+  const hasBottomFooter =
+    config.handlePosition !== 'top' &&
+    (config.accountHandle.trim().length > 0 || (config.socialPlatforms?.length ?? 0) > 0);
+  const frameBottomMargin = hasBottomFooter ? 132 : 94;
+
   ctx.save();
   if (tpl.frameStyle === 'thin') {
     const pad = 64 * scale;
+    const bottomPad = (hasBottomFooter ? 132 : 64) * scale;
     ctx.strokeStyle = tpl.isLightSurface ? 'rgba(154,116,38,0.28)' : 'rgba(229,198,112,0.32)';
     ctx.lineWidth = Math.max(1.5, 2.2 * scale);
-    ctx.strokeRect(pad, pad, canvasW - pad * 2, canvasH - pad * 2);
+    ctx.strokeRect(pad, pad, canvasW - pad * 2, canvasH - pad - bottomPad);
   } else if (tpl.frameStyle === 'editorial') {
     const padX = 76 * scale;
+    const bottomLineY = canvasH - (hasBottomFooter ? 134 : 118) * scale;
     ctx.strokeStyle = tpl.isLightSurface ? 'rgba(139,94,34,0.35)' : 'rgba(222,180,103,0.38)';
     ctx.lineWidth = Math.max(1.5, 2 * scale);
     ctx.beginPath();
     ctx.moveTo(padX, 118 * scale);
     ctx.lineTo(canvasW - padX, 118 * scale);
-    ctx.moveTo(padX, canvasH - 118 * scale);
-    ctx.lineTo(canvasW - padX, canvasH - 118 * scale);
+    ctx.moveTo(padX, bottomLineY);
+    ctx.lineTo(canvasW - padX, bottomLineY);
     ctx.stroke();
   } else if (tpl.frameStyle === 'mihrab') {
     // Signature Islamic pointed arch inspired by the official Reel Quran icon
     const padX = 74 * scale;
-    const archBottom = canvasH - 94 * scale;
+    const archBottom = canvasH - frameBottomMargin * scale;
     const archShoulderY = 390 * scale;
     const apexY = 128 * scale;
-    ctx.strokeStyle = 'rgba(232, 202, 114, 0.52)';
+    ctx.strokeStyle = tpl.accentColor;
+    ctx.globalAlpha = 0.52;
     ctx.lineWidth = Math.max(2, 5 * scale);
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -304,24 +317,23 @@ export function drawReelFrame(
   }
   ctx.restore();
 
-  // 4. Account Handle Watermark
+  // 4. Account Handle & Social Media Bar (anchored at very bottom or top safe area)
   const handleClean = config.accountHandle.trim();
   const handleText = handleClean
     ? handleClean.startsWith('@')
       ? handleClean
       : `@${handleClean}`
     : '';
-  if (handleText) {
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = tpl.mutedColor;
-    ctx.font = `500 ${26 * scale}px "Plus Jakarta Sans", sans-serif`;
-    const handleY =
-      config.handlePosition === 'top'
-        ? (tpl.frameStyle === 'mihrab' ? 286 : 168) * scale
-        : canvasH - (tpl.frameStyle === 'mihrab' ? 148 : 158) * scale;
-    ctx.fillText(handleText, canvasW / 2, handleY);
-    ctx.restore();
+  const platforms: SocialPlatformId[] = Array.isArray(config.socialPlatforms)
+    ? config.socialPlatforms
+    : [];
+
+  if (handleText || platforms.length > 0) {
+    drawSocialFooterBar(ctx, canvasW, canvasH, scale, tpl, {
+      handleText,
+      platforms,
+      position: config.handlePosition,
+    });
   }
 
   // 5. Animated content group (smooth fade + subtle vertical glide between ayahs)
@@ -523,15 +535,164 @@ export function drawReelFrame(
 
   ctx.restore();
 
-  // 6. Subtle progress hairline at bottom of video
+  // 6. Subtle progress hairline at the very bottom edge (beneath social handle bar)
   const totalProgress = (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
   ctx.fillStyle = tpl.isLightSurface ? 'rgba(23,40,36,0.14)' : 'rgba(255,255,255,0.16)';
-  const barY = canvasH - 42 * scale;
+  const barY = canvasH - 22 * scale;
   const barW = canvasW - 180 * scale;
   const barX = 90 * scale;
   ctx.fillRect(barX, barY, barW, 4 * scale);
   ctx.fillStyle = tpl.accentColor;
   ctx.fillRect(barX, barY, barW * Math.max(0, Math.min(1, totalProgress)), 4 * scale);
+}
+
+function drawSocialIcon(
+  ctx: CanvasRenderingContext2D,
+  id: SocialPlatformId,
+  cx: number,
+  cy: number,
+  size: number,
+  fgColor: string,
+  cutColor: string
+) {
+  ctx.save();
+  const r = size / 2;
+  ctx.strokeStyle = fgColor;
+  ctx.fillStyle = fgColor;
+  ctx.lineWidth = Math.max(1.2, size * 0.095);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (id === 'instagram') {
+    const s = size * 0.88;
+    drawRoundedRect(ctx, cx - s / 2, cy - s / 2, s, s, s * 0.28);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.22, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + s * 0.25, cy - s * 0.25, s * 0.06, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (id === 'facebook') {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = cutColor;
+    ctx.font = `700 ${size * 0.72}px "Plus Jakarta Sans", system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('f', cx + size * 0.03, cy + size * 0.06);
+  } else if (id === 'tiktok') {
+    const s = size * 0.84;
+    ctx.lineWidth = Math.max(1.4, size * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(cx + s * 0.08, cy - s * 0.36);
+    ctx.lineTo(cx + s * 0.08, cy + s * 0.18);
+    ctx.arc(cx - s * 0.1, cy + s * 0.18, s * 0.18, 0, Math.PI * 1.45, false);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + s * 0.08, cy - s * 0.36);
+    ctx.quadraticCurveTo(cx + s * 0.12, cy - s * 0.12, cx + s * 0.34, cy - s * 0.12);
+    ctx.stroke();
+  } else if (id === 'youtube') {
+    const w = size * 0.98;
+    const h = size * 0.68;
+    drawRoundedRect(ctx, cx - w / 2, cy - h / 2, w, h, h * 0.28);
+    ctx.fill();
+    ctx.fillStyle = cutColor;
+    ctx.beginPath();
+    ctx.moveTo(cx - w * 0.12, cy - h * 0.22);
+    ctx.lineTo(cx + w * 0.20, cy);
+    ctx.lineTo(cx - w * 0.12, cy + h * 0.22);
+    ctx.closePath();
+    ctx.fill();
+  } else if (id === 'whatsapp') {
+    const rr = r * 0.82;
+    ctx.beginPath();
+    ctx.arc(cx, cy - rr * 0.06, rr, 0.28 * Math.PI, 2.08 * Math.PI);
+    ctx.lineTo(cx - rr * 0.82, cy + rr * 0.94);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, cy - rr * 0.06, rr * 0.30, 0.25 * Math.PI, 1.3 * Math.PI);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawSocialFooterBar(
+  ctx: CanvasRenderingContext2D,
+  canvasW: number,
+  canvasH: number,
+  scale: number,
+  tpl: ReturnType<typeof getTemplateById>,
+  opts: { handleText: string; platforms: SocialPlatformId[]; position: 'top' | 'bottom' }
+) {
+  ctx.save();
+  ctx.direction = 'ltr';
+  const fontPx = 24 * scale;
+  ctx.font = `600 ${fontPx}px "Plus Jakarta Sans", sans-serif`;
+
+  const iconSize = 26 * scale;
+  const iconGap = 14 * scale;
+  const iconsTotalW =
+    opts.platforms.length > 0
+      ? opts.platforms.length * iconSize + (opts.platforms.length - 1) * iconGap
+      : 0;
+  const handleW = opts.handleText ? ctx.measureText(opts.handleText).width : 0;
+  const sepW = iconsTotalW > 0 && handleW > 0 ? 28 * scale : 0;
+
+  const contentW = iconsTotalW + sepW + handleW;
+  const padX = 28 * scale;
+  const pillW = Math.min(canvasW - 120 * scale, contentW + padX * 2);
+  const pillH = 54 * scale;
+  const pillX = (canvasW - pillW) / 2;
+  const centerY =
+    opts.position === 'top' ? 66 * scale : canvasH - 72 * scale;
+  const pillY = centerY - pillH / 2;
+
+  // Sleek translucent pill backdrop for maximum readability at bottom edge
+  const pillBg = tpl.isLightSurface
+    ? 'rgba(255, 252, 245, 0.80)'
+    : 'rgba(4, 14, 13, 0.56)';
+  const pillBorder = tpl.isLightSurface
+    ? 'rgba(139, 94, 34, 0.30)'
+    : 'rgba(232, 202, 114, 0.30)';
+  const iconCutColor = tpl.isLightSurface ? '#FFFDF8' : '#081413';
+
+  drawRoundedRect(ctx, pillX, pillY, pillW, pillH, pillH / 2);
+  ctx.fillStyle = pillBg;
+  ctx.fill();
+  ctx.lineWidth = Math.max(1, 1.8 * scale);
+  ctx.strokeStyle = pillBorder;
+  ctx.stroke();
+
+  let cursorX = (canvasW - contentW) / 2;
+
+  if (opts.platforms.length > 0) {
+    for (let i = 0; i < opts.platforms.length; i++) {
+      const cx = cursorX + iconSize / 2;
+      drawSocialIcon(ctx, opts.platforms[i], cx, centerY, iconSize, tpl.accentColor, iconCutColor);
+      cursorX += iconSize + (i < opts.platforms.length - 1 ? iconGap : 0);
+    }
+  }
+
+  if (sepW > 0) {
+    ctx.fillStyle = tpl.mutedColor;
+    ctx.beginPath();
+    ctx.arc(cursorX + sepW / 2, centerY, 2.8 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    cursorX += sepW;
+  }
+
+  if (opts.handleText) {
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = tpl.isLightSurface ? tpl.textColor : '#F7F3EA';
+    ctx.fillText(opts.handleText, cursorX, centerY + 1 * scale);
+  }
+
+  ctx.restore();
 }
 
 function drawWordHighlight(

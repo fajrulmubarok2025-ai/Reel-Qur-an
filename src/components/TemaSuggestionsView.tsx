@@ -141,7 +141,7 @@ export function TemaSuggestionsView({ onUseAyahInStudio }: TemaSuggestionsViewPr
                           onUseAyahInStudio(
                             ayah.surahNumber,
                             ayah.ayahNumber,
-                            ayah.backdropIndex ?? themeRec.backdropId,
+                            themeRec.backdropId,
                             themeRec.templateId,
                             themeRec.scrimOpacity
                           )

@@ -14,7 +14,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
-import { REEL_BACKDROPS } from '../data/backdrops';
+import { REEL_BACKDROPS, SOCIAL_PLATFORM_OPTIONS } from '../data/backdrops';
 import { getReciterById, RECITERS } from '../data/reciters';
 import { getSurahMeta, matchesSurahQuery, SURAHS } from '../data/surahs';
 import {
@@ -28,6 +28,7 @@ import type {
   HighlightStyle,
   LanguageMode,
   ReelAyah,
+  SocialPlatformId,
   StudioConfig,
   VideoQuality,
 } from '../types/quran';
@@ -105,22 +106,46 @@ export function StudioView({
     () => getTemplateById(surahThemeRec.templateId),
     [surahThemeRec.templateId]
   );
-  const isUsingRecommendedTheme = config.templateId === surahThemeRec.templateId;
+  const isUsingRecommendedTheme =
+    config.templateId === surahThemeRec.templateId &&
+    config.background.kind === 'preset' &&
+    config.background.presetId === surahThemeRec.backdropId;
   const applySurahTheme = useCallback(() => {
+    const recBackdrop =
+      REEL_BACKDROPS.find((b) => b.id === surahThemeRec.backdropId) ?? REEL_BACKDROPS[0];
     onChangeConfig({
       templateId: surahThemeRec.templateId,
       scrimOpacity: surahThemeRec.scrimOpacity,
       background: {
         ...config.background,
-        kind: config.background.kind === 'video' || config.background.kind === 'photo'
-          ? config.background.kind
-          : 'gradient',
+        kind:
+          config.background.kind === 'video' || config.background.kind === 'photo'
+            ? config.background.kind
+            : 'preset',
         gradientId: surahThemeRec.gradientId,
-        presetId: surahThemeRec.backdropId,
+        presetId: recBackdrop.id,
       },
     });
-    onNotify(`Template ${recommendedTemplate.name} diterapkan sesuai tema ${surahMeta.nameLatin}`);
-  }, [config.background, onChangeConfig, onNotify, recommendedTemplate.name, surahMeta.nameLatin, surahThemeRec]);
+    onNotify(
+      `Template ${recommendedTemplate.name} & latar ${recBackdrop.label} diterapkan`
+    );
+  }, [
+    config.background,
+    onChangeConfig,
+    onNotify,
+    recommendedTemplate.name,
+    surahThemeRec,
+  ]);
+  const toggleSocialPlatform = useCallback(
+    (id: SocialPlatformId) => {
+      const current = Array.isArray(config.socialPlatforms) ? config.socialPlatforms : [];
+      const next = current.includes(id)
+        ? current.filter((p) => p !== id)
+        : [...current, id];
+      onChangeConfig({ socialPlatforms: next });
+    },
+    [config.socialPlatforms, onChangeConfig]
+  );
   const filteredSurahs = useMemo(() => {
     const q = surahQuery.trim();
     if (!q) return SURAHS;
@@ -391,13 +416,36 @@ export function StudioView({
     onNotify('Video latar siap diputar berulang');
   };
 
-  const handleSurahChange = (surahNumber: number) => {
+  const handleSurahChange = (surahNumber: number, startAyah?: number, endAyah?: number) => {
     const meta = getSurahMeta(surahNumber);
-    onChangeConfig({
-      surahNumber,
-      startAyah: 1,
-      endAyah: Math.min(meta.ayahCount, 1),
-    });
+    const nextStart = startAyah ?? 1;
+    const nextEnd = endAyah ?? Math.min(meta.ayahCount, 1);
+    if (config.autoMatchTheme !== false) {
+      const rec = getSurahThemeRecommendation(surahNumber);
+      const isCustomMedia =
+        config.background.kind === 'photo' || config.background.kind === 'video';
+      onChangeConfig({
+        surahNumber,
+        startAyah: nextStart,
+        endAyah: nextEnd,
+        templateId: rec.templateId,
+        scrimOpacity: rec.scrimOpacity,
+        background: isCustomMedia
+          ? config.background
+          : {
+              ...config.background,
+              kind: 'preset',
+              presetId: rec.backdropId,
+              gradientId: rec.gradientId,
+            },
+      });
+    } else {
+      onChangeConfig({
+        surahNumber,
+        startAyah: nextStart,
+        endAyah: nextEnd,
+      });
+    }
   };
 
   const handleStartAyahChange = (start: number) => {
@@ -685,13 +733,7 @@ export function StudioView({
                     <button
                       key={q.label}
                       type="button"
-                      onClick={() =>
-                        onChangeConfig({
-                          surahNumber: q.surah,
-                          startAyah: q.start,
-                          endAyah: q.end,
-                        })
-                      }
+                      onClick={() => handleSurahChange(q.surah, q.start, q.end)}
                       className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#0D201E] border border-[#14201D]/10 dark:border-white/10 text-xs font-medium hover:border-[#E5C670] transition-colors cursor-pointer"
                     >
                       {q.label}
@@ -765,9 +807,16 @@ export function StudioView({
                   className="w-full min-h-[40px] rounded-xl btn-gold-primary text-xs font-semibold cursor-pointer"
                 >
                   {isUsingRecommendedTheme
-                    ? `Terapkan Ulang Latar ${recommendedTemplate.name}`
-                    : `Terapkan Template ${recommendedTemplate.name}`}
+                    ? `Sedang Dipakai: ${recommendedTemplate.name}`
+                    : `Terapkan ${recommendedTemplate.name} + Latar Tema`}
                 </button>
+                <div className="pt-2 border-t border-[#14201D]/8 dark:border-white/8">
+                  <SmallToggle
+                    label="Otomatis sesuaikan saat ganti surah"
+                    checked={config.autoMatchTheme !== false}
+                    onChange={(v) => onChangeConfig({ autoMatchTheme: v })}
+                  />
+                </div>
               </div>
 
               <p className="text-xs text-[#14201D]/65 dark:text-[#F3EFE6]/65">
@@ -907,14 +956,18 @@ export function StudioView({
 
               {/* Built-in Vertical Photos */}
               <div className="space-y-2 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
-                <p className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
-                  Foto Latar Bawaan
-                </p>
-                <div className="grid grid-cols-5 gap-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                    Foto Latar Tema ({REEL_BACKDROPS.length})
+                  </p>
+                  <span className="text-[11px] opacity-55">Rasio 9:16 siap pakai</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   {REEL_BACKDROPS.map((b) => {
                     const selected =
                       config.background.kind === 'preset' &&
                       config.background.presetId === b.id;
+                    const isRec = b.id === surahThemeRec.backdropId;
                     return (
                       <button
                         key={b.id}
@@ -928,9 +981,11 @@ export function StudioView({
                             },
                           })
                         }
-                        aria-label={b.label}
-                        className={`relative aspect-[9/16] rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
-                          selected ? 'border-[#E5C670] scale-[1.03]' : 'border-transparent opacity-80 hover:opacity-100'
+                        aria-label={`${b.label} — ${b.themeHint}`}
+                        className={`group relative aspect-[9/16] rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                          selected
+                            ? 'border-[#E5C670] ring-2 ring-[#E5C670]/30 scale-[1.02]'
+                            : 'border-transparent opacity-85 hover:opacity-100'
                         }`}
                         style={{ background: b.fallbackGradient }}
                       >
@@ -940,6 +995,14 @@ export function StudioView({
                           referrerPolicy="no-referrer"
                           className="h-full w-full object-cover"
                         />
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-1.5 pt-5 pb-1.5 text-left">
+                          <p className="text-[10px] font-semibold text-white leading-tight truncate">
+                            {b.label}
+                          </p>
+                          <p className="text-[9px] text-[#E5C670] leading-tight truncate">
+                            {isRec ? 'Cocok surah ini' : b.themeHint}
+                          </p>
+                        </div>
                       </button>
                     );
                   })}
@@ -1058,14 +1121,19 @@ export function StudioView({
                 </div>
               </div>
 
-              {/* Account Handle Watermark */}
-              <div className="space-y-2 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
-                <label
-                  htmlFor="account-handle"
-                  className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
-                >
-                  Nama Akun di Video
-                </label>
+              {/* Account Handle & Social Footer Bar */}
+              <div className="space-y-2.5 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="account-handle"
+                    className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+                  >
+                    Nama Akun &amp; Ikon Medsos
+                  </label>
+                  <span className="text-[11px] opacity-55">
+                    {config.handlePosition === 'top' ? 'Di atas video' : 'Paling bawah video'}
+                  </span>
+                </div>
                 <div className="flex gap-2">
                   <input
                     id="account-handle"
@@ -1078,8 +1146,19 @@ export function StudioView({
                   <div className="flex p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8 shrink-0">
                     <button
                       type="button"
+                      onClick={() => onChangeConfig({ handlePosition: 'bottom' })}
+                      className={`px-2.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
+                        config.handlePosition !== 'top'
+                          ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                          : 'opacity-65'
+                      }`}
+                    >
+                      Bawah
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => onChangeConfig({ handlePosition: 'top' })}
-                      className={`px-3 rounded-lg text-xs font-medium cursor-pointer ${
+                      className={`px-2.5 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap ${
                         config.handlePosition === 'top'
                           ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
                           : 'opacity-65'
@@ -1087,17 +1166,31 @@ export function StudioView({
                     >
                       Atas
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeConfig({ handlePosition: 'bottom' })}
-                      className={`px-3 rounded-lg text-xs font-medium cursor-pointer ${
-                        config.handlePosition === 'bottom'
-                          ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
-                          : 'opacity-65'
-                      }`}
-                    >
-                      Bawah
-                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-[11px] opacity-60">
+                    Tampilkan ikon platform di sebelah nama akun:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SOCIAL_PLATFORM_OPTIONS.map((p) => {
+                      const active = (config.socialPlatforms ?? []).includes(p.id);
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => toggleSocialPlatform(p.id)}
+                          aria-pressed={active}
+                          className={`min-h-[34px] px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#E5C670]/20 border-[#E5C670] text-[#8A6623] dark:text-[#E5C670]'
+                              : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12 opacity-65 hover:opacity-100'
+                          }`}
+                        >
+                          {p.short}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>

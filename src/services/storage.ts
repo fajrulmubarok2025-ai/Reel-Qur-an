@@ -42,6 +42,8 @@ export function createDefaultStudioConfig(settings: AppSettings): StudioConfig {
     highlightStyle: 'gold',
     accountHandle: settings.defaultAccountHandle || '',
     handlePosition: 'bottom',
+    socialPlatforms: ['instagram', 'tiktok', 'facebook'],
+    autoMatchTheme: true,
     playbackRate: 1,
     quality: '720p',
   };
@@ -91,6 +93,12 @@ export function loadStudioDraft(settings: AppSettings): StudioConfig {
     };
     if (merged.reciterId?.startsWith('ar.')) {
       merged.reciterId = 'Alafasy_128kbps';
+    }
+    if (!Array.isArray(merged.socialPlatforms)) {
+      merged.socialPlatforms = ['instagram', 'tiktok', 'facebook'];
+    }
+    if (typeof merged.autoMatchTheme !== 'boolean') {
+      merged.autoMatchTheme = true;
     }
     // Avoid stale blob URLs across page reloads
     if (merged.background.kind === 'video') {

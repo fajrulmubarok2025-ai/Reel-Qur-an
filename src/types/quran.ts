@@ -39,6 +39,8 @@ export type VideoQuality = '720p' | '1080p';
 
 export type CaptionPlatform = 'instagram' | 'tiktok' | 'shorts' | 'whatsapp';
 
+export type SocialPlatformId = 'instagram' | 'tiktok' | 'facebook' | 'youtube' | 'whatsapp';
+
 export interface BackgroundConfig {
   kind: 'preset' | 'gradient' | 'photo' | 'video';
   presetId: number;
@@ -66,6 +68,8 @@ export interface StudioConfig {
   highlightStyle: HighlightStyle;
   accountHandle: string;
   handlePosition: 'top' | 'bottom';
+  socialPlatforms: SocialPlatformId[];
+  autoMatchTheme: boolean;
   playbackRate: number; // 0.85 | 1 | 1.15 | 1.25
   quality: VideoQuality;
 }

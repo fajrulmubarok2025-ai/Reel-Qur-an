@@ -115,19 +115,18 @@ jobs:
           APP_VERSION: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
-          # Copy high-res app icons into Android mipmap resources if ImageMagick exists
-          if command -v convert >/dev/null 2>&1 && [ -f "public/pwa-512x512.png" ]; then
-            declare -A SIZES=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
-            for density in "${!SIZES[@]}"; do
-              sz="${SIZES[$density]}"
-              dir="android/app/src/main/res/mipmap-${density}"
-              mkdir -p "$dir"
-              convert public/pwa-512x512.png -resize "${sz}x${sz}" "$dir/ic_launcher.png"
-              convert public/pwa-512x512.png -resize "${sz}x${sz}" -alpha set \( +clone -threshold -1 -negate -fill white -draw "circle $((sz/2)),$((sz/2)) $((sz/2)),0" \) -alpha off -compose copy_opacity -composite "$dir/ic_launcher_round.png"
-              if [ -f "public/pwa-maskable-512x512.png" ]; then
-                convert public/pwa-maskable-512x512.png -resize "${sz}x${sz}" "$dir/ic_launcher_foreground.png"
-              fi
-            done
+          # Install pre-generated Reel Quran launcher icons (adaptive API 26+, monochrome API 33+, round, and legacy)
+          if [ -d "android-icons" ]; then
+            echo "Copying custom Reel Quran APK icons from android-icons/..."
+            # Remove conflicting Capacitor default launcher vector drawables if present
+            rm -f android/app/src/main/res/drawable/ic_launcher_foreground.xml
+            rm -f android/app/src/main/res/drawable-v24/ic_launcher_foreground.xml
+            rm -f android/app/src/main/res/drawable/ic_launcher_background.xml
+            rm -f android/app/src/main/res/mipmap-*/ic_launcher.webp
+            rm -f android/app/src/main/res/mipmap-*/ic_launcher_round.webp
+            rm -f android/app/src/main/res/mipmap-*/ic_launcher_foreground.webp
+            cp -rf android-icons/* android/app/src/main/res/
+            echo "Custom Reel Quran APK icons installed!"
           fi
 
           # Ensure AndroidManifest allows backup (preserves videos/drafts/settings on in-place update)

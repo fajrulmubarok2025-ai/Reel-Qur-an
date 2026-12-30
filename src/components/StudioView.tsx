@@ -1,0 +1,1104 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Film,
+  Image as ImageIcon,
+  Loader2,
+  Pause,
+  Play,
+  SlidersHorizontal,
+  Square,
+  Type,
+  Upload,
+  Video,
+} from 'lucide-react';
+import { REEL_BACKDROPS } from '../data/backdrops';
+import { getReciterById, RECITERS } from '../data/reciters';
+import { getSurahMeta, SURAHS } from '../data/surahs';
+import {
+  getTemplateById,
+  GRADIENT_BACKGROUNDS,
+  VIDEO_TEMPLATES,
+} from '../data/templates';
+import { fetchAndCacheAudioBlob, drawReelFrame } from '../services/videoRenderer';
+import type {
+  HighlightStyle,
+  LanguageMode,
+  ReelAyah,
+  StudioConfig,
+  VideoQuality,
+} from '../types/quran';
+
+type StudioTab = 'ayat' | 'template' | 'latar' | 'teks';
+
+interface StudioViewProps {
+  config: StudioConfig;
+  onChangeConfig: (patch: Partial<StudioConfig>) => void;
+  ayahs: ReelAyah[];
+  loadingAyahs: boolean;
+  ayahsError: string | null;
+  onRetryLoadAyahs: () => void;
+  onGenerateVideo: () => void;
+  onNotify: (msg: string) => void;
+}
+
+const QUICK_PICKS = [
+  { label: 'Al-Insyirah 5–6', surah: 94, start: 5, end: 6 },
+  { label: "Ar-Ra'd 28", surah: 13, start: 28, end: 28 },
+  { label: 'Al-Baqarah 286', surah: 2, start: 286, end: 286 },
+  { label: 'Az-Zumar 53', surah: 39, start: 53, end: 53 },
+  { label: 'Al-Fatihah 1–7', surah: 1, start: 1, end: 7 },
+];
+
+const HIGHLIGHT_OPTIONS: { id: HighlightStyle; label: string }[] = [
+  { id: 'gold', label: 'Emas' },
+  { id: 'underline', label: 'Garis' },
+  { id: 'bright', label: 'Terang' },
+  { id: 'none', label: 'Mati' },
+];
+
+export function StudioView({
+  config,
+  onChangeConfig,
+  ayahs,
+  loadingAyahs,
+  ayahsError,
+  onRetryLoadAyahs,
+  onGenerateVideo,
+  onNotify,
+}: StudioViewProps) {
+  const [editorTab, setEditorTab] = useState<StudioTab>('ayat');
+  const [previewIdx, setPreviewIdx] = useState(0);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
+  const [isLoadingPreviewAudio, setIsLoadingPreviewAudio] = useState(false);
+  const [previewProgress, setPreviewProgress] = useState(0.28);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bgMediaRef = useRef<HTMLImageElement | HTMLVideoElement | null>(null);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const audioBlobUrlRef = useRef<string | null>(null);
+  const rafRef = useRef<number>(0);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const previewIdxRef = useRef(0);
+  const ayahsRef = useRef<ReelAyah[]>(ayahs);
+  const isPlayingRef = useRef(false);
+  const configRef = useRef<StudioConfig>(config);
+  const customVideoUrlRef = useRef<string | null>(null);
+
+  ayahsRef.current = ayahs;
+  previewIdxRef.current = previewIdx;
+  isPlayingRef.current = isPreviewPlaying;
+  configRef.current = config;
+
+  const surahMeta = useMemo(() => getSurahMeta(config.surahNumber), [config.surahNumber]);
+  const selectedReciter = useMemo(() => getReciterById(config.reciterId), [config.reciterId]);
+
+  const stopPreview = useCallback(() => {
+    cancelAnimationFrame(rafRef.current);
+    const el = audioElRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+    }
+    if (bgMediaRef.current instanceof HTMLVideoElement) {
+      bgMediaRef.current.pause();
+    }
+    setIsPreviewPlaying(false);
+    setIsLoadingPreviewAudio(false);
+    setPreviewProgress(0.28);
+  }, []);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      cancelAnimationFrame(rafRef.current);
+      audioElRef.current?.pause();
+      if (audioBlobUrlRef.current) URL.revokeObjectURL(audioBlobUrlRef.current);
+      if (customVideoUrlRef.current) URL.revokeObjectURL(customVideoUrlRef.current);
+    };
+  }, []);
+
+  // Sync playbackRate live if user adjusts speed while previewing
+  useEffect(() => {
+    if (audioElRef.current) {
+      audioElRef.current.playbackRate = config.playbackRate || 1;
+    }
+  }, [config.playbackRate]);
+
+  // Reset preview index when ayah range changes
+  useEffect(() => {
+    stopPreview();
+    setPreviewIdx(0);
+  }, [config.surahNumber, config.startAyah, config.endAyah, config.reciterId, stopPreview]);
+
+  // Draw current canvas frame helper (reads latest configRef so RAF preview stays reactive)
+  const renderCurrentCanvasFrame = useCallback((progressVal: number, idxVal: number) => {
+    const canvas = canvasRef.current;
+    const list = ayahsRef.current;
+    if (!canvas || list.length === 0) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const safeIdx = Math.max(0, Math.min(list.length - 1, idxVal));
+    drawReelFrame(ctx, canvas.width, canvas.height, configRef.current, {
+      ayah: list[safeIdx],
+      ayahIndex: safeIdx,
+      totalAyahs: list.length,
+      progress: progressVal,
+      fadeAlpha: 1,
+      bgMedia: bgMediaRef.current,
+    });
+  }, []);
+
+  // Load background image or video element whenever background config changes
+  useEffect(() => {
+    let cancelled = false;
+
+    const finishLoad = (media: HTMLImageElement | HTMLVideoElement | null) => {
+      if (cancelled) return;
+      if (bgMediaRef.current instanceof HTMLVideoElement) {
+        bgMediaRef.current.pause();
+      }
+      bgMediaRef.current = media;
+      renderCurrentCanvasFrame(previewProgress, previewIdx);
+    };
+
+    if (config.background.kind === 'gradient') {
+      finishLoad(null);
+      return;
+    }
+
+    if (config.background.kind === 'photo' && config.background.customUrl) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => finishLoad(img);
+      img.onerror = () => finishLoad(null);
+      img.src = config.background.customUrl;
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (config.background.kind === 'video' && config.background.customUrl) {
+      const video = document.createElement('video');
+      video.crossOrigin = 'anonymous';
+      video.loop = true;
+      video.muted = config.background.customVideoMuted !== false;
+      video.playsInline = true;
+      video.preload = 'auto';
+      video.onloadeddata = () => {
+        video.currentTime = 0.05;
+        if (isPlayingRef.current) void video.play().catch(() => {});
+        finishLoad(video);
+      };
+      video.onerror = () => finishLoad(null);
+      video.src = config.background.customUrl;
+      return () => {
+        cancelled = true;
+        video.pause();
+      };
+    }
+
+    const preset =
+      REEL_BACKDROPS[config.background.presetId % REEL_BACKDROPS.length] ?? REEL_BACKDROPS[0];
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => finishLoad(img);
+    img.onerror = () => finishLoad(null);
+    img.src = preset.src;
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    config.background.kind,
+    config.background.presetId,
+    config.background.gradientId,
+    config.background.customUrl,
+    config.background.customVideoMuted,
+  ]);
+
+  // Re-render preview frame instantly on any setting change or font ready
+  useEffect(() => {
+    renderCurrentCanvasFrame(previewProgress, previewIdx);
+    document.fonts?.ready
+      .then(() => {
+        renderCurrentCanvasFrame(previewProgress, previewIdx);
+      })
+      .catch(() => {});
+  }, [renderCurrentCanvasFrame, previewProgress, previewIdx, ayahs, config]);
+
+  // Play a specific ayah inside preview with real cached audio & live word highlight animation
+  const playPreviewSegment = useCallback(
+    async (index: number) => {
+      const list = ayahsRef.current;
+      const target = list[index];
+      if (!target) {
+        stopPreview();
+        return;
+      }
+
+      setPreviewIdx(index);
+      setIsLoadingPreviewAudio(true);
+
+      try {
+        const blob = await fetchAndCacheAudioBlob(
+          config.reciterId,
+          target.surahNumber,
+          target.ayahNumber
+        );
+        if (audioBlobUrlRef.current) {
+          URL.revokeObjectURL(audioBlobUrlRef.current);
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        audioBlobUrlRef.current = blobUrl;
+
+        let el = audioElRef.current;
+        if (!el) {
+          el = new Audio();
+          el.preload = 'auto';
+          audioElRef.current = el;
+        }
+        el.src = blobUrl;
+        el.playbackRate = config.playbackRate || 1;
+
+        el.onended = () => {
+          if (previewIdxRef.current < ayahsRef.current.length - 1) {
+            void playPreviewSegment(previewIdxRef.current + 1);
+          } else {
+            stopPreview();
+          }
+        };
+
+        if (bgMediaRef.current instanceof HTMLVideoElement) {
+          void bgMediaRef.current.play().catch(() => {});
+        }
+
+        await el.play();
+        setIsLoadingPreviewAudio(false);
+        setIsPreviewPlaying(true);
+
+        const loop = () => {
+          const audioEl = audioElRef.current;
+          if (!audioEl || audioEl.paused) return;
+          const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : 1;
+          const prog = Math.max(0, Math.min(1, audioEl.currentTime / dur));
+          setPreviewProgress(prog);
+          renderCurrentCanvasFrame(prog, previewIdxRef.current);
+          rafRef.current = requestAnimationFrame(loop);
+        };
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = requestAnimationFrame(loop);
+      } catch {
+        setIsLoadingPreviewAudio(false);
+        setIsPreviewPlaying(false);
+        onNotify('Gagal memuat audio qari. Periksa koneksi internet untuk audio baru.');
+      }
+    },
+    [config.reciterId, config.playbackRate, onNotify, renderCurrentCanvasFrame, stopPreview]
+  );
+
+  const togglePreview = () => {
+    if (isPreviewPlaying) {
+      stopPreview();
+    } else if (ayahs.length > 0) {
+      void playPreviewSegment(previewIdx);
+    }
+  };
+
+  const handleUploadPhoto = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onNotify('Pilih file gambar (JPG, PNG, atau WebP).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        onChangeConfig({
+          background: {
+            ...config.background,
+            kind: 'photo',
+            customUrl: reader.result,
+            customName: file.name,
+          },
+        });
+        onNotify('Foto latar siap digunakan');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleUploadVideo = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('video/')) {
+      onNotify('Pilih file video (MP4 atau WebM).');
+      return;
+    }
+    if (customVideoUrlRef.current) {
+      URL.revokeObjectURL(customVideoUrlRef.current);
+    }
+    const url = URL.createObjectURL(file);
+    customVideoUrlRef.current = url;
+    onChangeConfig({
+      background: {
+        ...config.background,
+        kind: 'video',
+        customUrl: url,
+        customName: file.name,
+        customVideoMuted: true,
+      },
+    });
+    onNotify('Video latar siap diputar berulang');
+  };
+
+  const handleSurahChange = (surahNumber: number) => {
+    const meta = getSurahMeta(surahNumber);
+    onChangeConfig({
+      surahNumber,
+      startAyah: 1,
+      endAyah: Math.min(meta.ayahCount, 1),
+    });
+  };
+
+  const handleStartAyahChange = (start: number) => {
+    const maxAyah = surahMeta.ayahCount;
+    const clampedStart = Math.max(1, Math.min(maxAyah, start));
+    const maxEnd = Math.min(maxAyah, clampedStart + 6);
+    onChangeConfig({
+      startAyah: clampedStart,
+      endAyah: Math.max(clampedStart, Math.min(maxEnd, config.endAyah)),
+    });
+  };
+
+  const handleEndAyahChange = (end: number) => {
+    const maxAyah = surahMeta.ayahCount;
+    const maxAllowed = Math.min(maxAyah, config.startAyah + 6);
+    onChangeConfig({
+      endAyah: Math.max(config.startAyah, Math.min(maxAllowed, end)),
+    });
+  };
+
+  const rangeCount = config.endAyah - config.startAyah + 1;
+
+  return (
+    <div className="h-full flex flex-col lg:flex-row bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] overflow-y-auto lg:overflow-hidden">
+      {/* Left / Top: Live 9:16 Preview Stage */}
+      <section className="shrink-0 lg:flex-1 flex flex-col items-center justify-center px-4 pt-4 pb-3 lg:p-6 gap-3.5 bg-[#ECEAE2]/70 dark:bg-[#040E0D] border-b lg:border-b-0 lg:border-r border-[#14201D]/10 dark:border-white/8">
+        <div className="relative w-full max-w-[235px] sm:max-w-[270px] lg:max-w-[330px] xl:max-w-[360px] aspect-[9/16] rounded-2xl overflow-hidden bg-[#031B1A] shadow-2xl border border-black/15 dark:border-white/12">
+          <canvas
+            ref={canvasRef}
+            width={540}
+            height={960}
+            className="h-full w-full block"
+          />
+
+          {loadingAyahs && (
+            <div className="absolute inset-0 bg-black/55 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-white">
+              <Loader2 className="h-6 w-6 animate-spin text-[#E5C670]" />
+              <span className="text-xs">Memuat ayat...</span>
+            </div>
+          )}
+
+          {!loadingAyahs && ayahsError && (
+            <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center p-5 text-center text-white gap-3">
+              <p className="text-xs leading-relaxed text-amber-200">{ayahsError}</p>
+              <button
+                type="button"
+                onClick={onRetryLoadAyahs}
+                className="min-h-[38px] px-4 rounded-lg bg-[#E5C670] text-[#051B19] text-xs font-semibold cursor-pointer"
+              >
+                Coba Lagi
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Preview Controls + Primary Create Video CTA */}
+        <div className="w-full max-w-[330px] xl:max-w-[360px] flex items-center gap-2.5">
+          <button
+            type="button"
+            disabled={loadingAyahs || ayahs.length === 0 || isLoadingPreviewAudio}
+            onClick={togglePreview}
+            className="min-h-[46px] px-4 inline-flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D2220] text-xs font-semibold hover:bg-[#F9F8F4] dark:hover:bg-[#132E2B] disabled:opacity-50 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            {isLoadingPreviewAudio ? (
+              <Loader2 className="h-4 w-4 animate-spin text-[#E5C670]" />
+            ) : isPreviewPlaying ? (
+              <Pause className="h-4 w-4 fill-current" />
+            ) : (
+              <Play className="h-4 w-4 fill-current" />
+            )}
+            <span>{isPreviewPlaying ? 'Jeda' : 'Pratinjau'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={loadingAyahs || ayahs.length === 0}
+            onClick={() => {
+              stopPreview();
+              onGenerateVideo();
+            }}
+            className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#E5C670] text-[#041C1A] text-sm font-semibold hover:bg-[#EED588] disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+          >
+            <Film className="h-4 w-4 shrink-0" />
+            <span>Buat video</span>
+          </button>
+        </div>
+
+        <p className="text-[11px] text-[#14201D]/60 dark:text-[#F3EFE6]/60 text-center tabular-nums">
+          9:16 ({config.quality}) · {surahMeta.nameLatin} {config.startAyah}
+          {config.endAyah !== config.startAyah ? `–${config.endAyah}` : ''} · {selectedReciter.name}
+        </p>
+      </section>
+
+      {/* Right / Bottom: Editor Controls */}
+      <section className="flex-1 lg:max-w-[480px] xl:max-w-[520px] flex flex-col lg:h-full lg:overflow-hidden bg-[#F6F4EF] dark:bg-[#081615]">
+        {/* Editor Tab Bar */}
+        <div className="shrink-0 grid grid-cols-4 border-b border-[#14201D]/10 dark:border-white/8 bg-[#F6F4EF] dark:bg-[#081615] px-2 pt-2">
+          {(
+            [
+              { id: 'ayat', label: 'Ayat', icon: Square },
+              { id: 'template', label: 'Template', icon: SlidersHorizontal },
+              { id: 'latar', label: 'Latar', icon: ImageIcon },
+              { id: 'teks', label: 'Teks & Suara', icon: Type },
+            ] as { id: StudioTab; label: string; icon: typeof Square }[]
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = editorTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setEditorTab(t.id)}
+                className={`min-h-[46px] flex flex-col items-center justify-center gap-1 text-[11px] font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'border-[#E5C670] text-[#9A7426] dark:text-[#E5C670] font-semibold'
+                    : 'border-transparent text-[#14201D]/60 dark:text-[#F3EFE6]/60 hover:text-[#14201D] dark:hover:text-white'
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Active Panel Content */}
+        <div className="flex-1 lg:overflow-y-auto p-4 sm:p-6 pb-24 lg:pb-8 space-y-5">
+          {editorTab === 'ayat' && (
+            <>
+              <div className="space-y-2">
+                <label
+                  htmlFor="studio-surah-select"
+                  className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+                >
+                  Pilih Surah
+                </label>
+                <select
+                  id="studio-surah-select"
+                  value={config.surahNumber}
+                  onChange={(e) => handleSurahChange(Number(e.target.value))}
+                  className="w-full min-h-[46px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                >
+                  {SURAHS.map((s) => (
+                    <option key={s.number} value={s.number}>
+                      {s.number}. {s.nameLatin} — {s.meaningId} ({s.ayahCount} ayat)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="start-ayah-input"
+                    className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+                  >
+                    Ayat Mulai
+                  </label>
+                  <input
+                    id="start-ayah-input"
+                    type="number"
+                    min={1}
+                    max={surahMeta.ayahCount}
+                    value={config.startAyah}
+                    onChange={(e) => handleStartAyahChange(Number(e.target.value) || 1)}
+                    className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="end-ayah-input"
+                    className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+                  >
+                    Ayat Selesai
+                  </label>
+                  <input
+                    id="end-ayah-input"
+                    type="number"
+                    min={config.startAyah}
+                    max={Math.min(surahMeta.ayahCount, config.startAyah + 6)}
+                    value={config.endAyah}
+                    onChange={(e) => handleEndAyahChange(Number(e.target.value) || config.startAyah)}
+                    className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                  />
+                </div>
+              </div>
+              <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 tabular-nums -mt-2">
+                {rangeCount} ayat dipilih (maksimal 7 ayat berurutan agar video ringkas untuk Reels/Shorts).
+              </p>
+
+              {/* Quick Picks */}
+              <div className="space-y-2 pt-2 border-t border-[#14201D]/8 dark:border-white/8">
+                <p className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                  Pilihan Populer
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_PICKS.map((q) => (
+                    <button
+                      key={q.label}
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({
+                          surahNumber: q.surah,
+                          startAyah: q.start,
+                          endAyah: q.end,
+                        })
+                      }
+                      className="min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#0D201E] border border-[#14201D]/10 dark:border-white/10 text-xs font-medium hover:border-[#E5C670] transition-colors cursor-pointer"
+                    >
+                      {q.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Preview of selected ayahs list */}
+              {ayahs.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-[#14201D]/8 dark:border-white/8">
+                  <p className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                    Urutan Ayat di Video
+                  </p>
+                  <div className="divide-y divide-[#14201D]/8 dark:divide-white/8 rounded-2xl border border-[#14201D]/10 dark:border-white/10 bg-white dark:bg-[#0D201E] overflow-hidden">
+                    {ayahs.map((a, idx) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() => {
+                          setPreviewIdx(idx);
+                          renderCurrentCanvasFrame(0.28, idx);
+                        }}
+                        className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
+                          previewIdx === idx
+                            ? 'bg-[#E5C670]/14'
+                            : 'hover:bg-[#14201D]/3 dark:hover:bg-white/4'
+                        }`}
+                      >
+                        <p className="text-xs font-semibold text-[#9A7426] dark:text-[#E5C670] tabular-nums">
+                          {a.surahNameLatin} : {a.ayahNumber}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed opacity-80 line-clamp-2">
+                          {a.translationId}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {editorTab === 'template' && (
+            <div className="space-y-4">
+              <p className="text-xs text-[#14201D]/65 dark:text-[#F3EFE6]/65">
+                Pilih gaya visual untuk seluruh ayat dalam video Anda.
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {VIDEO_TEMPLATES.map((tpl) => {
+                  const selected = config.templateId === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() =>
+                        onChangeConfig({
+                          templateId: tpl.id,
+                          scrimOpacity: tpl.defaultScrim,
+                        })
+                      }
+                      className={`text-left rounded-2xl p-2 border transition-all cursor-pointer ${
+                        selected
+                          ? 'border-[#E5C670] ring-2 ring-[#E5C670]/35 bg-white dark:bg-[#0D201E]'
+                          : 'border-[#14201D]/10 dark:border-white/10 bg-white/70 dark:bg-[#0C1D1B]'
+                      }`}
+                    >
+                      <div
+                        className="h-24 w-full rounded-xl flex flex-col items-center justify-center p-2 text-center relative overflow-hidden"
+                        style={{ background: tpl.previewBg }}
+                      >
+                        {tpl.frameStyle === 'mihrab' && (
+                          <div
+                            className="absolute inset-2.5 rounded-t-full border-2 pointer-events-none"
+                            style={{ borderColor: tpl.accentColor, opacity: 0.55 }}
+                          />
+                        )}
+                        <span
+                          className="font-arabic text-base"
+                          style={{ color: tpl.arabicColor }}
+                        >
+                          بِسْمِ اللَّهِ
+                        </span>
+                        <span
+                          className="text-[10px] mt-1"
+                          style={{ color: tpl.accentColor }}
+                        >
+                          Al-Fatihah
+                        </span>
+                      </div>
+                      <p className="mt-2 text-xs font-semibold">{tpl.name}</p>
+                      <p className="text-[11px] opacity-60 line-clamp-2 leading-snug">
+                        {tpl.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {editorTab === 'latar' && (
+            <div className="space-y-5">
+              {/* Custom Upload Photo or Video */}
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                  Latar dari Galeri HP / Komputer
+                </p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      handleUploadPhoto(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <input
+                    ref={videoInputRef}
+                    type="file"
+                    accept="video/mp4,video/webm,video/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      handleUploadVideo(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    className="min-h-[46px] flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D201E] text-xs font-medium hover:border-[#E5C670] cursor-pointer"
+                  >
+                    <Upload className="h-4 w-4 text-[#9A7426] dark:text-[#E5C670]" />
+                    <span>Unggah Foto</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="min-h-[46px] flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D201E] text-xs font-medium hover:border-[#E5C670] cursor-pointer"
+                  >
+                    <Video className="h-4 w-4 text-[#9A7426] dark:text-[#E5C670]" />
+                    <span>Unggah Video</span>
+                  </button>
+                </div>
+                {(config.background.kind === 'photo' || config.background.kind === 'video') &&
+                  config.background.customName && (
+                    <div className="flex items-center justify-between text-xs text-[#9A7426] dark:text-[#E5C670] pt-1">
+                      <span className="truncate">Aktif: {config.background.customName}</span>
+                      {config.background.kind === 'video' && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onChangeConfig({
+                              background: {
+                                ...config.background,
+                                customVideoMuted: !config.background.customVideoMuted,
+                              },
+                            })
+                          }
+                          className="underline shrink-0 ml-2 cursor-pointer"
+                        >
+                          {config.background.customVideoMuted !== false
+                            ? 'Suara latar: Mati'
+                            : 'Suara latar: Aktif'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+              </div>
+
+              {/* Built-in Vertical Photos */}
+              <div className="space-y-2 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <p className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                  Foto Latar Bawaan
+                </p>
+                <div className="grid grid-cols-5 gap-2">
+                  {REEL_BACKDROPS.map((b) => {
+                    const selected =
+                      config.background.kind === 'preset' &&
+                      config.background.presetId === b.id;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeConfig({
+                            background: {
+                              ...config.background,
+                              kind: 'preset',
+                              presetId: b.id,
+                            },
+                          })
+                        }
+                        aria-label={b.label}
+                        className={`relative aspect-[9/16] rounded-xl overflow-hidden border-2 transition-all cursor-pointer ${
+                          selected ? 'border-[#E5C670] scale-[1.03]' : 'border-transparent opacity-80 hover:opacity-100'
+                        }`}
+                        style={{ background: b.fallbackGradient }}
+                      >
+                        <img
+                          src={b.src}
+                          alt={b.label}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover"
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Curated Gradients */}
+              <div className="space-y-2 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <p className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                  Warna Gradasi Polos
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {GRADIENT_BACKGROUNDS.map((g) => {
+                    const selected =
+                      config.background.kind === 'gradient' &&
+                      config.background.gradientId === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeConfig({
+                            background: {
+                              ...config.background,
+                              kind: 'gradient',
+                              gradientId: g.id,
+                            },
+                          })
+                        }
+                        className={`h-14 rounded-xl border-2 text-[11px] font-medium flex items-end p-2 transition-all cursor-pointer ${
+                          selected ? 'border-[#E5C670]' : 'border-transparent'
+                        } ${g.id === 'perkamen' ? 'text-[#2B2218]' : 'text-white'}`}
+                        style={{
+                          background: `linear-gradient(180deg, ${g.stops[0]} 0%, ${g.stops[1]} 55%, ${g.stops[2]} 100%)`,
+                        }}
+                      >
+                        {g.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Scrim opacity slider */}
+              <div className="space-y-2 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold">
+                    {getTemplateById(config.templateId).isLightSurface
+                      ? 'Ketebalan Lapisan Terang'
+                      : 'Kegelapan Lapisan Latar'}
+                  </span>
+                  <span className="tabular-nums opacity-70">
+                    {Math.round(config.scrimOpacity * 100)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.25}
+                  max={0.9}
+                  step={0.05}
+                  value={config.scrimOpacity}
+                  onChange={(e) => onChangeConfig({ scrimOpacity: Number(e.target.value) })}
+                  className="w-full accent-[#E5C670] cursor-pointer"
+                />
+              </div>
+            </div>
+          )}
+
+          {editorTab === 'teks' && (
+            <div className="space-y-5">
+              {/* Qari */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="studio-reciter"
+                  className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+                >
+                  Suara Qari
+                </label>
+                <select
+                  id="studio-reciter"
+                  value={config.reciterId}
+                  onChange={(e) => onChangeConfig({ reciterId: e.target.value })}
+                  className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                >
+                  {RECITERS.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} ({r.style})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Word Highlight (Perkiraan) */}
+              <div className="space-y-2 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                    Sorot kata (perkiraan)
+                  </span>
+                  <span className="text-[11px] opacity-55">Mengikuti durasi suara</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                  {HIGHLIGHT_OPTIONS.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => onChangeConfig({ highlightStyle: h.id })}
+                      className={`min-h-[38px] rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                        config.highlightStyle === h.id
+                          ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670] shadow-xs'
+                          : 'text-[#14201D]/65 dark:text-[#F3EFE6]/65'
+                      }`}
+                    >
+                      {h.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Account Handle Watermark */}
+              <div className="space-y-2 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <label
+                  htmlFor="account-handle"
+                  className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+                >
+                  Nama Akun di Video
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="account-handle"
+                    type="text"
+                    value={config.accountHandle}
+                    onChange={(e) => onChangeConfig({ accountHandle: e.target.value })}
+                    placeholder="@namaakun"
+                    className="flex-1 min-h-[42px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                  />
+                  <div className="flex p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onChangeConfig({ handlePosition: 'top' })}
+                      className={`px-3 rounded-lg text-xs font-medium cursor-pointer ${
+                        config.handlePosition === 'top'
+                          ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                          : 'opacity-65'
+                      }`}
+                    >
+                      Atas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeConfig({ handlePosition: 'bottom' })}
+                      className={`px-3 rounded-lg text-xs font-medium cursor-pointer ${
+                        config.handlePosition === 'bottom'
+                          ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                          : 'opacity-65'
+                      }`}
+                    >
+                      Bawah
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Language & Visibility Toggles */}
+              <div className="space-y-3 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">Bahasa Terjemahan</span>
+                  <div className="flex p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                    {(
+                      [
+                        { id: 'id', label: 'ID' },
+                        { id: 'en', label: 'EN' },
+                        { id: 'both', label: 'ID+EN' },
+                      ] as { id: LanguageMode; label: string }[]
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => onChangeConfig({ languageMode: m.id })}
+                        className={`min-h-[34px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
+                          config.languageMode === m.id
+                            ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                            : 'opacity-65'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <SmallToggle
+                    label="Teks Arab"
+                    checked={config.showArabic}
+                    onChange={(v) => onChangeConfig({ showArabic: v })}
+                  />
+                  <SmallToggle
+                    label="Terjemahan"
+                    checked={config.showTranslation}
+                    onChange={(v) => onChangeConfig({ showTranslation: v })}
+                  />
+                  <SmallToggle
+                    label="Transliterasi"
+                    checked={config.showTransliteration}
+                    onChange={(v) => onChangeConfig({ showTransliteration: v })}
+                  />
+                  <SmallToggle
+                    label="Nama Surah"
+                    checked={config.showReference}
+                    onChange={(v) => onChangeConfig({ showReference: v })}
+                  />
+                </div>
+              </div>
+
+              {/* Font Sizes */}
+              <div className="grid grid-cols-2 gap-4 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-medium">Ukuran Arab</span>
+                    <span className="tabular-nums opacity-65">{config.arabicSize}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={46}
+                    max={92}
+                    step={2}
+                    value={config.arabicSize}
+                    onChange={(e) => onChangeConfig({ arabicSize: Number(e.target.value) })}
+                    className="w-full accent-[#E5C670] cursor-pointer"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-medium">Ukuran Arti</span>
+                    <span className="tabular-nums opacity-65">{config.translationSize}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={24}
+                    max={44}
+                    step={2}
+                    value={config.translationSize}
+                    onChange={(e) => onChangeConfig({ translationSize: Number(e.target.value) })}
+                    className="w-full accent-[#E5C670] cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Quality & Speed */}
+              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold">Resolusi Video</span>
+                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                    {(['720p', '1080p'] as VideoQuality[]).map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => onChangeConfig({ quality: q })}
+                        className={`min-h-[36px] rounded-lg text-xs font-medium tabular-nums cursor-pointer ${
+                          config.quality === q
+                            ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                            : 'opacity-65'
+                        }`}
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold">Kecepatan Bacaan</span>
+                  <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                    {[0.9, 1, 1.15].map((r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => onChangeConfig({ playbackRate: r })}
+                        className={`min-h-[36px] rounded-lg text-xs font-medium tabular-nums cursor-pointer ${
+                          config.playbackRate === r
+                            ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                            : 'opacity-65'
+                        }`}
+                      >
+                        {r}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function SmallToggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="min-h-[42px] px-3 flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/10 dark:border-white/10 text-xs font-medium cursor-pointer"
+    >
+      <span>{label}</span>
+      <span
+        className={`h-4 w-7 rounded-full relative transition-colors ${
+          checked ? 'bg-[#E5C670]' : 'bg-[#14201D]/20 dark:bg-white/20'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-3 w-3 rounded-full bg-white transition-transform ${
+            checked ? 'translate-x-3.5' : 'translate-x-0.5'
+          }`}
+        />
+      </span>
+    </button>
+  );
+}

@@ -1,0 +1,563 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { StatusBar, Style } from '@capacitor/status-bar';
+import {
+  Compass,
+  Download,
+  Film,
+  History,
+  Moon,
+  Settings,
+  Sun,
+  WifiOff,
+} from 'lucide-react';
+import { HistoryView } from './components/HistoryView';
+import { RenderModal } from './components/RenderModal';
+import { SettingsView } from './components/SettingsView';
+import { StudioView } from './components/StudioView';
+import { TemaSuggestionsView } from './components/TemaSuggestionsView';
+import { CURATED_REELS } from './data/curatedReels';
+import { getReciterById } from './data/reciters';
+import { getSurahMeta } from './data/surahs';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { buildAutoCaption } from './services/captionBuilder';
+import {
+  deleteRenderHistoryItem,
+  listRenderHistory,
+  saveRenderHistoryItem,
+} from './services/mediaStore';
+import { fetchSurahReels } from './services/quranApi';
+import {
+  loadSettings,
+  loadStudioDraft,
+  saveSettings,
+  saveStudioDraft,
+} from './services/storage';
+import {
+  APP_VERSION,
+  APP_VERSION_CODE,
+  checkForAppUpdate,
+  openExternalDownload,
+} from './services/updateService';
+import {
+  renderReelVideo,
+  type RenderProgress,
+  type RenderResult,
+} from './services/videoRenderer';
+import type {
+  AppSettings,
+  ReelAyah,
+  RenderHistoryItem,
+  StudioConfig,
+  TabId,
+  UpdateInfo,
+} from './types/quran';
+
+export default function App() {
+  const isOnline = useOnlineStatus();
+
+  const [tab, setTab] = useState<TabId>('studio');
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [config, setConfig] = useState<StudioConfig>(() => loadStudioDraft(loadSettings()));
+
+  const [surahAyahs, setSurahAyahs] = useState<ReelAyah[]>([]);
+  const [loadingAyahs, setLoadingAyahs] = useState(false);
+  const [ayahsError, setAyahsError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  const [historyItems, setHistoryItems] = useState<RenderHistoryItem[]>([]);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
+  const [dismissUpdateBanner, setDismissUpdateBanner] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Video render modal state
+  const [renderOpen, setRenderOpen] = useState(false);
+  const [isRendering, setIsRendering] = useState(false);
+  const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
+  const [renderError, setRenderError] = useState<string | null>(null);
+  const [renderResult, setRenderResult] = useState<RenderResult | null>(null);
+  const renderAbortRef = useRef<AbortController | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const notify = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+
+  const updateConfig = useCallback((patch: Partial<StudioConfig>) => {
+    setConfig((prev) => {
+      const next = { ...prev, ...patch };
+      saveStudioDraft(next);
+      return next;
+    });
+  }, []);
+
+  // Load render history from IndexedDB
+  const refreshHistory = useCallback(() => {
+    listRenderHistory()
+      .then(setHistoryItems)
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshHistory();
+  }, [refreshHistory]);
+
+  // Sync theme & Android StatusBar
+  useEffect(() => {
+    const isDark = settings.theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', isDark ? '#042624' : '#F6F4EF');
+    }
+
+    if (Capacitor.isNativePlatform()) {
+      StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
+      StatusBar.setBackgroundColor({ color: isDark ? '#042624' : '#F6F4EF' }).catch(() => {});
+    }
+  }, [settings.theme]);
+
+  // Silent background check for APK updates when repo configured
+  useEffect(() => {
+    if (!settings.githubRepo || !isOnline) return;
+    const timer = window.setTimeout(() => {
+      checkForAppUpdate(settings.githubRepo)
+        .then(setUpdateInfo)
+        .catch(() => {});
+    }, 1800);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settings.githubRepo, isOnline]);
+
+  // Fetch active surah ayahs (with instant curated fallback so first load is immediate!)
+  useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+
+    const curatedMatches = CURATED_REELS.filter(
+      (a) => a.surahNumber === config.surahNumber
+    );
+    if (curatedMatches.length > 0) {
+      setSurahAyahs((prev) =>
+        prev.length > 0 && prev[0].surahNumber === config.surahNumber ? prev : curatedMatches
+      );
+    }
+
+    setLoadingAyahs(curatedMatches.length === 0);
+    setAyahsError(null);
+
+    fetchSurahReels(config.surahNumber, { signal: controller.signal })
+      .then(({ ayahs }) => {
+        if (!cancelled) {
+          setSurahAyahs(ayahs);
+          setLoadingAyahs(false);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setLoadingAyahs(false);
+          if (curatedMatches.length === 0) {
+            setAyahsError(
+              err instanceof Error
+                ? err.message
+                : 'Tidak dapat memuat ayat. Periksa koneksi internet untuk mengambil ayat baru.'
+            );
+          }
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [config.surahNumber, reloadNonce]);
+
+  // Slice the exact chosen ayah range
+  const activeAyahs = useMemo<ReelAyah[]>(() => {
+    const start = Math.max(1, config.startAyah);
+    const end = Math.max(start, config.endAyah);
+    const inRange = surahAyahs.filter(
+      (a) => a.ayahNumber >= start && a.ayahNumber <= end
+    );
+    if (inRange.length > 0) return inRange;
+    const curatedInRange = CURATED_REELS.filter(
+      (a) => a.surahNumber === config.surahNumber && a.ayahNumber >= start && a.ayahNumber <= end
+    );
+    return curatedInRange;
+  }, [surahAyahs, config.surahNumber, config.startAyah, config.endAyah]);
+
+  const handleGenerateVideo = useCallback(async () => {
+    if (activeAyahs.length === 0) {
+      notify('Ayat belum tersedia. Tunggu selesai memuat atau periksa internet.');
+      return;
+    }
+
+    renderAbortRef.current?.abort();
+    const controller = new AbortController();
+    renderAbortRef.current = controller;
+
+    setRenderOpen(true);
+    setIsRendering(true);
+    setRenderError(null);
+    setRenderResult(null);
+    setRenderProgress({ stage: 'preparing', label: 'Menyiapkan proyek video...', percent: 4 });
+
+    try {
+      const result = await renderReelVideo({
+        ayahs: activeAyahs,
+        config,
+        signal: controller.signal,
+        onProgress: setRenderProgress,
+      });
+      setRenderResult(result);
+      setIsRendering(false);
+
+      const reciter = getReciterById(config.reciterId);
+      const surahMeta = getSurahMeta(config.surahNumber);
+      const caption = buildAutoCaption({
+        ayahs: activeAyahs,
+        reciterName: reciter.name,
+        accountHandle: config.accountHandle,
+        platform: 'instagram',
+        languageMode: config.languageMode,
+      });
+
+      const historyItem: RenderHistoryItem = {
+        id: `rq-${Date.now()}`,
+        createdAt: new Date().toISOString(),
+        surahNumber: config.surahNumber,
+        startAyah: activeAyahs[0].ayahNumber,
+        endAyah: activeAyahs[activeAyahs.length - 1].ayahNumber,
+        surahNameLatin: surahMeta.nameLatin,
+        surahNameArabic: surahMeta.nameArabic,
+        templateId: config.templateId,
+        reciterId: config.reciterId,
+        reciterName: reciter.name,
+        accountHandle: config.accountHandle,
+        caption,
+        durationSec: result.durationSec,
+        mimeType: result.mimeType,
+        fileSizeBytes: result.blob.size,
+        thumbnailDataUrl: result.thumbnailDataUrl,
+        hasVideoBlob: true,
+        configSnapshot: {
+          ...config,
+          background: {
+            kind: config.background.kind === 'video' ? 'preset' : config.background.kind,
+            presetId: config.background.presetId,
+            gradientId: config.background.gradientId,
+            customName: config.background.customName,
+            customVideoMuted: config.background.customVideoMuted,
+          },
+        },
+      };
+
+      await saveRenderHistoryItem(historyItem, result.blob);
+      refreshHistory();
+      notify('Video selesai dibuat dan tersimpan di Riwayat');
+    } catch (err) {
+      setIsRendering(false);
+      const msg = err instanceof Error ? err.message : 'Gagal membuat video.';
+      if (msg.toLowerCase().includes('dibatalkan')) {
+        setRenderOpen(false);
+        notify('Pembuatan video dibatalkan');
+      } else {
+        setRenderError(msg);
+      }
+    }
+  }, [activeAyahs, config, notify, refreshHistory]);
+
+  const handleCancelRender = useCallback(() => {
+    renderAbortRef.current?.abort();
+  }, []);
+
+  const handleUseSuggestion = useCallback(
+    (surahNumber: number, ayahNumber: number, presetId?: number) => {
+      updateConfig({
+        surahNumber,
+        startAyah: ayahNumber,
+        endAyah: ayahNumber,
+        ...(typeof presetId === 'number'
+          ? {
+              background: {
+                ...config.background,
+                kind: 'preset',
+                presetId,
+              },
+            }
+          : {}),
+      });
+      setTab('studio');
+      notify(`Ayat dimuat ke Studio`);
+    },
+    [config.background, notify, updateConfig]
+  );
+
+  const handleReopenHistory = useCallback(
+    (item: RenderHistoryItem) => {
+      const snap = item.configSnapshot;
+      updateConfig({
+        ...snap,
+        background: {
+          ...snap.background,
+        },
+      });
+      setTab('studio');
+      notify(`Proyek ${item.surahNameLatin} dibuka kembali di Studio`);
+    },
+    [notify, updateConfig]
+  );
+
+  const handleDeleteHistory = useCallback(
+    async (id: string) => {
+      await deleteRenderHistoryItem(id);
+      refreshHistory();
+      notify('Video dihapus dari riwayat');
+    },
+    [notify, refreshHistory]
+  );
+
+  const navItems: { id: TabId; label: string; icon: typeof Film }[] = [
+    { id: 'studio', label: 'Buat', icon: Film },
+    { id: 'tema', label: 'Tema', icon: Compass },
+    { id: 'riwayat', label: 'Riwayat', icon: History },
+    { id: 'setelan', label: 'Setelan', icon: Settings },
+  ];
+
+  const activeReciter = getReciterById(config.reciterId);
+
+  return (
+    <div className="h-[100dvh] w-full flex flex-col lg:flex-row bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] overflow-hidden">
+      {/* Desktop Left Navigation Rail */}
+      <aside className="hidden lg:flex flex-col justify-between w-60 xl:w-64 shrink-0 border-r border-[#14201D]/10 dark:border-white/8 bg-[#FBF9F5] dark:bg-[#041D1B] px-4 py-6">
+        <div className="space-y-8">
+          <div className="flex items-center gap-3 px-2">
+            <img
+              src="/assets/aistudio/icon-reel-quran_e8ac6831.png"
+              alt="Reel Quran"
+              className="h-9 w-9 rounded-xl shrink-0"
+            />
+            <span className="font-display text-xl font-semibold tracking-tight whitespace-nowrap">
+              Reel Quran
+            </span>
+          </div>
+
+          <nav className="space-y-1" aria-label="Navigasi utama">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`w-full min-h-[46px] flex items-center gap-3 px-3.5 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#E5C670]/18 text-[#8A6623] dark:text-[#E5C670] font-semibold'
+                      : 'text-[#14201D]/70 dark:text-[#F3EFE6]/70 hover:bg-[#14201D]/5 dark:hover:bg-white/6 hover:text-[#14201D] dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-5 w-5 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-3 pt-4 border-t border-[#14201D]/10 dark:border-white/8 px-2">
+          <p className="text-[11px] leading-relaxed text-[#14201D]/55 dark:text-[#F3EFE6]/55">
+            Video 9:16 tanpa AI generatif. Teks &amp; suara dari sumber Al-Qur&apos;an daring.
+          </p>
+          <div className="flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => setTab('setelan')}
+              className="text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55 hover:text-[#9A7426] dark:hover:text-[#E5C670] tabular-nums cursor-pointer"
+            >
+              v{APP_VERSION} · b{APP_VERSION_CODE}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+              }
+              aria-label="Ganti tema"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg hover:bg-[#14201D]/6 dark:hover:bg-white/8 cursor-pointer"
+            >
+              {settings.theme === 'dark' ? (
+                <Sun className="h-4 w-4 text-[#E5C670]" />
+              ) : (
+                <Moon className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile Compact Header (< 8% height) */}
+      <header className="lg:hidden shrink-0 h-[52px] pt-safe px-4 flex items-center justify-between bg-[#042422] text-[#F3EFE6] border-b border-white/10">
+        <div className="flex items-center gap-2.5">
+          <img
+            src="/assets/aistudio/icon-reel-quran_e8ac6831.png"
+            alt="Reel Quran"
+            className="h-7 w-7 rounded-lg shrink-0"
+          />
+          <span className="font-display text-base font-semibold tracking-tight whitespace-nowrap">
+            Reel Quran
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+          }
+          aria-label="Ganti tema"
+          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg hover:bg-white/10 cursor-pointer"
+        >
+          {settings.theme === 'dark' ? (
+            <Sun className="h-4 w-4 text-[#E5C670]" />
+          ) : (
+            <Moon className="h-4 w-4 text-[#F3EFE6]" />
+          )}
+        </button>
+      </header>
+
+      {/* Main Content Area */}
+      <main className="relative flex-1 min-h-0 overflow-hidden">
+        {updateInfo?.available && !dismissUpdateBanner && (
+          <div className="fixed top-14 lg:top-4 left-3 right-3 lg:left-auto lg:right-5 z-40 lg:max-w-sm rounded-2xl bg-[#042624] border border-[#E5C670]/45 text-[#F3EFE6] p-3.5 shadow-2xl flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-[#E5C670] tabular-nums">
+                Pembaruan v{updateInfo.latestVersion} Tersedia
+              </p>
+              <p className="text-[11px] text-[#F3EFE6]/75 truncate">
+                Update langsung tanpa uninstall.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => void openExternalDownload(updateInfo.apkUrl)}
+                className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg bg-[#E5C670] text-[#041C1A] text-xs font-semibold cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Update</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissUpdateBanner(true)}
+                className="min-h-[36px] px-2 text-xs text-[#F3EFE6]/60 hover:text-white cursor-pointer"
+              >
+                Nanti
+              </button>
+            </div>
+          </div>
+        )}
+
+        {tab === 'studio' && (
+          <StudioView
+            config={config}
+            onChangeConfig={updateConfig}
+            ayahs={activeAyahs}
+            loadingAyahs={loadingAyahs}
+            ayahsError={ayahsError}
+            onRetryLoadAyahs={() => setReloadNonce((n) => n + 1)}
+            onGenerateVideo={() => void handleGenerateVideo()}
+            onNotify={notify}
+          />
+        )}
+
+        {tab === 'tema' && (
+          <TemaSuggestionsView onUseAyahInStudio={handleUseSuggestion} />
+        )}
+
+        {tab === 'riwayat' && (
+          <HistoryView
+            items={historyItems}
+            onReopenInStudio={handleReopenHistory}
+            onDeleteItem={(id) => void handleDeleteHistory(id)}
+            onNotify={notify}
+          />
+        )}
+
+        {tab === 'setelan' && (
+          <SettingsView
+            settings={settings}
+            onUpdateSettings={updateSettings}
+            updateInfo={updateInfo}
+            onUpdateInfo={setUpdateInfo}
+            onHistoryCleared={refreshHistory}
+            onNotify={notify}
+          />
+        )}
+
+        {!isOnline && (
+          <div className="fixed bottom-[70px] lg:bottom-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 rounded-xl bg-amber-600/95 text-white px-3.5 py-2 text-xs font-medium shadow-lg whitespace-nowrap">
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+            <span>Offline — Ayat &amp; suara yang sudah diunduh tetap tersedia</span>
+          </div>
+        )}
+
+        {toast && (
+          <div className="fixed bottom-[74px] lg:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-[#042422] dark:bg-[#F3EFE6] text-[#F3EFE6] dark:text-[#041C1A] px-4 py-2.5 text-xs font-medium shadow-xl whitespace-nowrap animate-subtle-fade">
+            {toast}
+          </div>
+        )}
+      </main>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Navigasi bawah"
+        className="lg:hidden shrink-0 z-30 grid grid-cols-4 items-center h-[58px] pb-safe bg-[#042422] backdrop-blur-md border-t border-white/10"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
+                active ? 'text-[#E5C670]' : 'text-[#F3EFE6]/60 hover:text-[#F3EFE6]'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              <span className="text-[10px] font-medium tracking-tight leading-none">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Video Render Progress & Export Modal */}
+      <RenderModal
+        open={renderOpen}
+        isRendering={isRendering}
+        progress={renderProgress}
+        error={renderError}
+        result={renderResult}
+        ayahs={activeAyahs}
+        config={config}
+        reciterName={activeReciter.name}
+        onCancel={handleCancelRender}
+        onRetry={() => void handleGenerateVideo()}
+        onClose={() => setRenderOpen(false)}
+        onNotify={notify}
+      />
+    </div>
+  );
+}

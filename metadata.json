@@ -1,0 +1,6 @@
+{
+  "name": "Reel Quran",
+  "description": "Pembuat video pendek vertikal (9:16) dari ayat Al-Qur'an berisi teks Arab, terjemahan, suara qari, sorot kata perkiraan, caption otomatis, dan riwayat lokal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

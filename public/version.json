@@ -1,0 +1,16 @@
+{
+  "appId": "id.reelquran.app",
+  "version": "1.1.0",
+  "versionCode": 10002,
+  "releaseDate": "2026-12-30",
+  "channel": "stable",
+  "minSupportedVersionCode": 10001,
+  "apkUrl": "",
+  "releaseNotes": [
+    "Studio pembuat video pendek vertikal (9:16) dari ayat Al-Qur'an dengan ekspor MP4/WebM dan suara qari.",
+    "6 template visual (termasuk Klasik Mihrab sesuai ikon resmi), latar foto/video galeri, dan gradasi.",
+    "Sorot kata perkiraan mengikuti durasi bacaan, nama akun, caption otomatis per platform, dan riwayat lokal.",
+    "Penyimpanan offline ayat dan suara qari di perangkat menggunakan IndexedDB.",
+    "Catatan: tidak memakai AI generatif dan APK belum teruji di perangkat HP asli."
+  ]
+}

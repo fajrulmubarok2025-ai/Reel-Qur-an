@@ -1,0 +1,903 @@
+import { REEL_BACKDROPS } from '../data/backdrops';
+import { getAudioUrl } from '../data/reciters';
+import { getGradientById, getTemplateById } from '../data/templates';
+import type { HighlightStyle, ReelAyah, StudioConfig } from '../types/quran';
+import { getCachedAudioBlob, putCachedAudioBlob } from './mediaStore';
+
+export interface RenderFrameState {
+  ayah: ReelAyah;
+  ayahIndex: number;
+  totalAyahs: number;
+  progress: number; // 0..1 inside this ayah
+  fadeAlpha: number; // 0..1 transition opacity
+  bgMedia?: HTMLImageElement | HTMLVideoElement | null;
+}
+
+function stripArabicMarks(word: string): string {
+  return word.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '');
+}
+
+export function estimateActiveWordIndex(
+  arabicText: string,
+  progress: number
+): number {
+  const words = arabicText.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return -1;
+  if (progress <= 0) return 0;
+  if (progress >= 1) return words.length - 1;
+
+  // Weight each word by its base consonant length (excluding harakat) for natural cadence
+  const weights = words.map((w) => Math.max(2, stripArabicMarks(w).length));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+  const target = progress * totalWeight;
+
+  let acc = 0;
+  for (let i = 0; i < weights.length; i++) {
+    acc += weights[i];
+    if (target <= acc) return i;
+  }
+  return words.length - 1;
+}
+
+function wrapLtrLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || maxLines <= 0) return [];
+
+  const lines: string[] = [];
+  let current = '';
+  let truncated = false;
+
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    const test = current ? `${current} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && current) {
+      lines.push(current);
+      if (lines.length >= maxLines) {
+        truncated = true;
+        break;
+      }
+      current = word;
+    } else {
+      current = test;
+    }
+  }
+
+  if (!truncated && current) {
+    lines.push(current);
+  }
+
+  if (truncated && lines.length > 0) {
+    let last = lines[lines.length - 1];
+    while (last.length > 0 && ctx.measureText(`${last}…`).width > maxWidth) {
+      const spaceIdx = last.lastIndexOf(' ');
+      last = spaceIdx > 0 ? last.slice(0, spaceIdx) : last.slice(0, -1);
+    }
+    lines[lines.length - 1] = `${last.replace(/[.,;:\s]+$/, '')}…`;
+  }
+
+  return lines.slice(0, maxLines);
+}
+
+interface ArabicWordToken {
+  text: string;
+  index: number;
+  width: number;
+}
+
+function wrapArabicWords(
+  ctx: CanvasRenderingContext2D,
+  arabicText: string,
+  maxWidth: number,
+  spaceWidth: number
+): ArabicWordToken[][] {
+  const rawWords = arabicText.trim().split(/\s+/).filter(Boolean);
+  const lines: ArabicWordToken[][] = [];
+  let currentLine: ArabicWordToken[] = [];
+  let currentWidth = 0;
+
+  rawWords.forEach((word, index) => {
+    const w = ctx.measureText(word).width;
+    const needed = currentLine.length === 0 ? w : w + spaceWidth;
+    if (currentLine.length > 0 && currentWidth + needed > maxWidth) {
+      lines.push(currentLine);
+      currentLine = [{ text: word, index, width: w }];
+      currentWidth = w;
+    } else {
+      currentLine.push({ text: word, index, width: w });
+      currentWidth += needed;
+    }
+  });
+  if (currentLine.length > 0) lines.push(currentLine);
+  return lines;
+}
+
+function drawCoverMedia(
+  ctx: CanvasRenderingContext2D,
+  media: HTMLImageElement | HTMLVideoElement,
+  canvasW: number,
+  canvasH: number
+) {
+  const mediaW =
+    media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth || media.width;
+  const mediaH =
+    media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight || media.height;
+  if (!mediaW || !mediaH) return;
+
+  const mediaRatio = mediaW / mediaH;
+  const canvasRatio = canvasW / canvasH;
+  let drawW = canvasW;
+  let drawH = canvasH;
+  let ox = 0;
+  let oy = 0;
+
+  if (mediaRatio > canvasRatio) {
+    drawW = canvasH * mediaRatio;
+    ox = (canvasW - drawW) / 2;
+  } else {
+    drawH = canvasW / mediaRatio;
+    oy = (canvasH - drawH) / 2;
+  }
+  ctx.drawImage(media, ox, oy, drawW, drawH);
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+}
+
+export function drawReelFrame(
+  ctx: CanvasRenderingContext2D,
+  canvasW: number,
+  canvasH: number,
+  config: StudioConfig,
+  frame: RenderFrameState
+) {
+  const scale = canvasW / 1080;
+  const tpl = getTemplateById(config.templateId);
+  const { ayah } = frame;
+
+  // 1. Background
+  ctx.save();
+  if (config.background.kind === 'gradient') {
+    const gradDef = getGradientById(config.background.gradientId);
+    const grad = ctx.createLinearGradient(0, 0, 0, canvasH);
+    grad.addColorStop(0, gradDef.stops[0]);
+    grad.addColorStop(0.55, gradDef.stops[1]);
+    grad.addColorStop(1, gradDef.stops[2]);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+  } else if (frame.bgMedia) {
+    // Soft Ken Burns zoom on photos for gentle motion
+    const isPhoto = !(frame.bgMedia instanceof HTMLVideoElement);
+    if (isPhoto) {
+      const zoom = 1 + frame.progress * 0.04;
+      ctx.translate(canvasW / 2, canvasH / 2);
+      ctx.scale(zoom, zoom);
+      ctx.translate(-canvasW / 2, -canvasH / 2);
+    }
+    drawCoverMedia(ctx, frame.bgMedia, canvasW, canvasH);
+  } else {
+    const backdrop =
+      REEL_BACKDROPS[config.background.presetId % REEL_BACKDROPS.length] ?? REEL_BACKDROPS[0];
+    const grad = ctx.createLinearGradient(0, 0, 0, canvasH);
+    grad.addColorStop(0, backdrop.posterTint);
+    grad.addColorStop(1, '#050C0B');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+  }
+  ctx.restore();
+
+  // 2. Measured contrast scrim overlay
+  const scrimAlpha =
+    config.background.kind === 'gradient'
+      ? Math.min(0.45, config.scrimOpacity * 0.35)
+      : config.scrimOpacity;
+  const scrimGrad = ctx.createLinearGradient(0, 0, 0, canvasH);
+  scrimGrad.addColorStop(0, `rgba(${tpl.scrimColor}, ${Math.min(0.95, scrimAlpha + 0.14)})`);
+  scrimGrad.addColorStop(0.45, `rgba(${tpl.scrimColor}, ${scrimAlpha})`);
+  scrimGrad.addColorStop(1, `rgba(${tpl.scrimColor}, ${Math.min(0.96, scrimAlpha + 0.22)})`);
+  ctx.fillStyle = scrimGrad;
+  ctx.fillRect(0, 0, canvasW, canvasH);
+
+  // 3. Template Frame Ornaments
+  ctx.save();
+  if (tpl.frameStyle === 'thin') {
+    const pad = 64 * scale;
+    ctx.strokeStyle = tpl.isLightSurface ? 'rgba(154,116,38,0.28)' : 'rgba(229,198,112,0.32)';
+    ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+    ctx.strokeRect(pad, pad, canvasW - pad * 2, canvasH - pad * 2);
+  } else if (tpl.frameStyle === 'editorial') {
+    const padX = 76 * scale;
+    ctx.strokeStyle = tpl.isLightSurface ? 'rgba(139,94,34,0.35)' : 'rgba(222,180,103,0.38)';
+    ctx.lineWidth = Math.max(1.5, 2 * scale);
+    ctx.beginPath();
+    ctx.moveTo(padX, 118 * scale);
+    ctx.lineTo(canvasW - padX, 118 * scale);
+    ctx.moveTo(padX, canvasH - 118 * scale);
+    ctx.lineTo(canvasW - padX, canvasH - 118 * scale);
+    ctx.stroke();
+  } else if (tpl.frameStyle === 'mihrab') {
+    // Signature Islamic pointed arch inspired by the official Reel Quran icon
+    const padX = 74 * scale;
+    const archBottom = canvasH - 94 * scale;
+    const archShoulderY = 390 * scale;
+    const apexY = 128 * scale;
+    ctx.strokeStyle = 'rgba(232, 202, 114, 0.52)';
+    ctx.lineWidth = Math.max(2, 5 * scale);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(padX, archBottom);
+    ctx.lineTo(padX, archShoulderY);
+    ctx.quadraticCurveTo(padX, 222 * scale, canvasW / 2, apexY);
+    ctx.quadraticCurveTo(canvasW - padX, 222 * scale, canvasW - padX, archShoulderY);
+    ctx.lineTo(canvasW - padX, archBottom);
+    ctx.closePath();
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 4. Account Handle Watermark
+  const handleClean = config.accountHandle.trim();
+  const handleText = handleClean
+    ? handleClean.startsWith('@')
+      ? handleClean
+      : `@${handleClean}`
+    : '';
+  if (handleText) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = tpl.mutedColor;
+    ctx.font = `500 ${26 * scale}px "Plus Jakarta Sans", sans-serif`;
+    const handleY =
+      config.handlePosition === 'top'
+        ? (tpl.frameStyle === 'mihrab' ? 286 : 168) * scale
+        : canvasH - (tpl.frameStyle === 'mihrab' ? 148 : 158) * scale;
+    ctx.fillText(handleText, canvasW / 2, handleY);
+    ctx.restore();
+  }
+
+  // 5. Animated content group (subtle fade between ayahs)
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, frame.fadeAlpha));
+
+  const contentMaxW = (canvasW - 220 * scale);
+  const activeWordIdx =
+    config.highlightStyle === 'none'
+      ? -1
+      : estimateActiveWordIndex(ayah.arabic, frame.progress);
+
+  // Measure Arabic block
+  const baseArabicPx = config.arabicSize * scale;
+  const adaptiveArabicPx =
+    ayah.arabic.length > 220
+      ? baseArabicPx * 0.72
+      : ayah.arabic.length > 130
+        ? baseArabicPx * 0.85
+        : baseArabicPx;
+  const arabicLineH = adaptiveArabicPx * 1.92;
+  let arabicLines: ArabicWordToken[][] = [];
+  let arabicSpaceW = 0;
+
+  if (config.showArabic) {
+    ctx.font = `400 ${adaptiveArabicPx}px "Amiri Quran", "Scheherazade New", serif`;
+    arabicSpaceW = Math.max(14 * scale, ctx.measureText(' ').width * 1.35);
+    arabicLines = wrapArabicWords(ctx, ayah.arabic, contentMaxW, arabicSpaceW);
+  }
+
+  // Measure Transliteration block
+  const transPx = Math.max(20, config.translationSize - 4) * scale;
+  const transLineH = transPx * 1.55;
+  let transLines: string[] = [];
+  if (config.showTransliteration && ayah.transliteration) {
+    ctx.font = `italic 400 ${transPx}px "Plus Jakarta Sans", sans-serif`;
+    transLines = wrapLtrLines(ctx, ayah.transliteration, contentMaxW, 4);
+  }
+
+  // Measure Translation block(s)
+  const trPx = config.translationSize * scale;
+  const trLineH = trPx * 1.58;
+  let trIdLines: string[] = [];
+  let trEnLines: string[] = [];
+  if (config.showTranslation) {
+    ctx.font = `400 ${trPx}px "Plus Jakarta Sans", sans-serif`;
+    if (config.languageMode === 'id' || config.languageMode === 'both') {
+      trIdLines = wrapLtrLines(ctx, ayah.translationId, contentMaxW, 6);
+    }
+    if ((config.languageMode === 'en' || config.languageMode === 'both') && ayah.translationEn) {
+      trEnLines = wrapLtrLines(ctx, ayah.translationEn, contentMaxW, 5);
+    }
+  }
+
+  // Total vertical height to center harmoniously inside safe zone
+  const refHeight = config.showReference ? 76 * scale : 0;
+  const arabicHeight = arabicLines.length * arabicLineH;
+  const dividerHeight =
+    config.showArabic && (transLines.length > 0 || trIdLines.length > 0 || trEnLines.length > 0)
+      ? 72 * scale
+      : 0;
+  const transHeight = transLines.length > 0 ? transLines.length * transLineH + 28 * scale : 0;
+  const trIdHeight = trIdLines.length > 0 ? trIdLines.length * trLineH : 0;
+  const trEnHeight = trEnLines.length > 0 ? trEnLines.length * trLineH + (trIdLines.length > 0 ? 22 * scale : 0) : 0;
+
+  const totalH = refHeight + arabicHeight + dividerHeight + transHeight + trIdHeight + trEnHeight;
+  let cursorY = Math.max(320 * scale, (canvasH - totalH) / 2);
+
+  // Reference Header
+  if (config.showReference) {
+    ctx.direction = 'ltr';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = tpl.accentColor;
+    ctx.font = `600 ${30 * scale}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillText(
+      `QS. ${ayah.surahNameLatin}  ·  ${ayah.surahNumber}:${ayah.ayahNumber}`,
+      canvasW / 2,
+      cursorY + 26 * scale
+    );
+    cursorY += refHeight;
+  }
+
+  // Arabic Text with Estimated Word Highlighting (RTL word-by-word)
+  if (config.showArabic && arabicLines.length > 0) {
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+    ctx.font = `400 ${adaptiveArabicPx}px "Amiri Quran", "Scheherazade New", serif`;
+
+    for (const line of arabicLines) {
+      const lineTotalW =
+        line.reduce((acc, tok) => acc + tok.width, 0) +
+        Math.max(0, line.length - 1) * arabicSpaceW;
+      let rightX = canvasW / 2 + lineTotalW / 2;
+      const baselineY = cursorY + adaptiveArabicPx * 1.15;
+
+      for (const tok of line) {
+        const isActive = tok.index === activeWordIdx;
+        const wordLeft = rightX - tok.width;
+
+        if (isActive) {
+          drawWordHighlight(
+            ctx,
+            config.highlightStyle,
+            wordLeft,
+            baselineY,
+            tok.width,
+            adaptiveArabicPx,
+            scale,
+            tpl.highlightBg,
+            tpl.accentColor
+          );
+        }
+
+        ctx.fillStyle = isActive && config.highlightStyle !== 'none'
+          ? tpl.highlightText
+          : tpl.arabicColor;
+        ctx.fillText(tok.text, rightX, baselineY);
+        rightX -= tok.width + arabicSpaceW;
+      }
+
+      cursorY += arabicLineH;
+    }
+  }
+
+  // Ornamental Divider
+  if (dividerHeight > 0) {
+    ctx.direction = 'ltr';
+    const midY = cursorY + dividerHeight / 2;
+    ctx.strokeStyle = tpl.accentColor;
+    ctx.globalAlpha = Math.max(0, Math.min(1, frame.fadeAlpha)) * 0.55;
+    ctx.lineWidth = Math.max(1.5, 2.5 * scale);
+    ctx.beginPath();
+    ctx.moveTo(canvasW / 2 - 58 * scale, midY);
+    ctx.lineTo(canvasW / 2 + 58 * scale, midY);
+    ctx.stroke();
+    ctx.globalAlpha = Math.max(0, Math.min(1, frame.fadeAlpha));
+    cursorY += dividerHeight;
+  }
+
+  // Transliteration
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'center';
+  if (transLines.length > 0) {
+    ctx.fillStyle = tpl.accentColor;
+    ctx.font = `italic 400 ${transPx}px "Plus Jakarta Sans", sans-serif`;
+    for (const line of transLines) {
+      ctx.fillText(line, canvasW / 2, cursorY + transPx);
+      cursorY += transLineH;
+    }
+    cursorY += 28 * scale;
+  }
+
+  // Indonesian Translation
+  if (trIdLines.length > 0) {
+    ctx.fillStyle = tpl.textColor;
+    ctx.font = `400 ${trPx}px "Plus Jakarta Sans", sans-serif`;
+    for (const line of trIdLines) {
+      ctx.fillText(line, canvasW / 2, cursorY + trPx);
+      cursorY += trLineH;
+    }
+  }
+
+  // English Translation
+  if (trEnLines.length > 0) {
+    if (trIdLines.length > 0) cursorY += 22 * scale;
+    ctx.fillStyle = tpl.mutedColor;
+    ctx.font = `400 ${trPx * 0.94}px "Plus Jakarta Sans", sans-serif`;
+    for (const line of trEnLines) {
+      ctx.fillText(line, canvasW / 2, cursorY + trPx);
+      cursorY += trLineH;
+    }
+  }
+
+  ctx.restore();
+
+  // 6. Subtle progress hairline at bottom of video
+  const totalProgress =
+    (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
+  ctx.fillStyle = tpl.isLightSurface ? 'rgba(23,40,36,0.14)' : 'rgba(255,255,255,0.16)';
+  const barY = canvasH - 42 * scale;
+  const barW = canvasW - 180 * scale;
+  const barX = 90 * scale;
+  ctx.fillRect(barX, barY, barW, 4 * scale);
+  ctx.fillStyle = tpl.accentColor;
+  ctx.fillRect(barX, barY, barW * Math.max(0, Math.min(1, totalProgress)), 4 * scale);
+}
+
+function drawWordHighlight(
+  ctx: CanvasRenderingContext2D,
+  style: HighlightStyle,
+  left: number,
+  baselineY: number,
+  width: number,
+  fontSize: number,
+  scale: number,
+  highlightBg: string,
+  accentColor: string
+) {
+  if (style === 'gold') {
+    ctx.save();
+    ctx.fillStyle = highlightBg;
+    drawRoundedRect(
+      ctx,
+      left - 12 * scale,
+      baselineY - fontSize * 1.05,
+      width + 24 * scale,
+      fontSize * 1.48,
+      14 * scale
+    );
+    ctx.fill();
+    ctx.restore();
+  } else if (style === 'underline') {
+    ctx.save();
+    ctx.fillStyle = accentColor;
+    drawRoundedRect(
+      ctx,
+      left - 4 * scale,
+      baselineY + fontSize * 0.34,
+      width + 8 * scale,
+      Math.max(3, 5 * scale),
+      4 * scale
+    );
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+export async function fetchAndCacheAudioBlob(
+  reciterId: string,
+  surahNumber: number,
+  ayahNumber: number,
+  signal?: AbortSignal
+): Promise<Blob> {
+  const cacheId = surahNumber * 1000 + ayahNumber;
+  const cached = await getCachedAudioBlob(reciterId, cacheId);
+  if (cached) return cached;
+
+  const url = getAudioUrl(reciterId, surahNumber, ayahNumber);
+  const res = await fetch(url, { signal, mode: 'cors' });
+  if (!res.ok) {
+    throw new Error(`Gagal mengunduh audio QS. ${surahNumber}:${ayahNumber}`);
+  }
+  const blob = await res.blob();
+  await putCachedAudioBlob(reciterId, cacheId, blob);
+  return blob;
+}
+
+function pickSupportedMimeType(): string {
+  const candidates = [
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+  ];
+  if (typeof MediaRecorder === 'undefined') return '';
+  for (const mime of candidates) {
+    if (MediaRecorder.isTypeSupported(mime)) {
+      return mime;
+    }
+  }
+  return '';
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function loadVideoElement(src: string, muted: boolean): Promise<HTMLVideoElement | null> {
+  return new Promise((resolve) => {
+    const video = document.createElement('video');
+    video.crossOrigin = 'anonymous';
+    video.loop = true;
+    video.muted = muted;
+    video.playsInline = true;
+    video.preload = 'auto';
+    const onReady = () => {
+      video.removeEventListener('loadeddata', onReady);
+      resolve(video);
+    };
+    const onErr = () => resolve(null);
+    video.addEventListener('loadeddata', onReady);
+    video.addEventListener('error', onErr);
+    video.src = src;
+  });
+}
+
+export interface RenderProgress {
+  stage: 'preparing' | 'audio' | 'recording' | 'finalizing';
+  label: string;
+  percent: number; // 0..100
+}
+
+export interface RenderResult {
+  blob: Blob;
+  mimeType: string;
+  durationSec: number;
+  thumbnailDataUrl: string;
+}
+
+export async function renderReelVideo(params: {
+  ayahs: ReelAyah[];
+  config: StudioConfig;
+  signal?: AbortSignal;
+  onProgress?: (p: RenderProgress) => void;
+}): Promise<RenderResult> {
+  const { ayahs, config, signal, onProgress } = params;
+  if (ayahs.length === 0) {
+    throw new Error('Pilih minimal satu ayat untuk dibuat menjadi video.');
+  }
+
+  if (typeof MediaRecorder === 'undefined') {
+    throw new Error('Perangkat/browser ini belum mendukung perekaman video otomatis.');
+  }
+
+  onProgress?.({ stage: 'preparing', label: 'Menyiapkan huruf Arab & latar...', percent: 5 });
+  try {
+    await document.fonts?.ready;
+  } catch {
+    // Continue safely
+  }
+
+  // Load background media (photo, video, or preset)
+  let bgMedia: HTMLImageElement | HTMLVideoElement | null = null;
+  if (config.background.kind === 'photo' && config.background.customUrl) {
+    bgMedia = await loadImageElement(config.background.customUrl);
+  } else if (config.background.kind === 'video' && config.background.customUrl) {
+    bgMedia = await loadVideoElement(
+      config.background.customUrl,
+      config.background.customVideoMuted !== false
+    );
+  } else if (config.background.kind === 'preset') {
+    const preset =
+      REEL_BACKDROPS[config.background.presetId % REEL_BACKDROPS.length] ?? REEL_BACKDROPS[0];
+    bgMedia = await loadImageElement(preset.src);
+  }
+
+  if (signal?.aborted) throw new Error('Pembuatan video dibatalkan.');
+
+  // Download & decode real Qari audio buffers (cached in IndexedDB for offline reuse!)
+  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const audioCtx = new AudioCtx();
+  if (audioCtx.state === 'suspended') {
+    await audioCtx.resume().catch(() => {});
+  }
+
+  const buffers: AudioBuffer[] = [];
+  for (let i = 0; i < ayahs.length; i++) {
+    if (signal?.aborted) {
+      void audioCtx.close();
+      throw new Error('Pembuatan video dibatalkan.');
+    }
+    const ayah = ayahs[i];
+    onProgress?.({
+      stage: 'audio',
+      label: `Mengunduh suara qari (${i + 1}/${ayahs.length})...`,
+      percent: 10 + Math.round((i / ayahs.length) * 25),
+    });
+    const blob = await fetchAndCacheAudioBlob(
+      config.reciterId,
+      ayah.surahNumber,
+      ayah.ayahNumber,
+      signal
+    );
+    const arrayBuf = await blob.arrayBuffer();
+    const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
+    buffers.push(decoded);
+  }
+
+  // Calculate timeline with gentle pause between consecutive ayahs
+  const gapSec = 0.3;
+  const leadInSec = 0.25;
+  const tailOutSec = 0.45;
+  const rate = Math.max(0.75, Math.min(1.5, config.playbackRate || 1));
+
+  const segments: Array<{
+    ayah: ReelAyah;
+    buffer: AudioBuffer;
+    startSec: number;
+    endSec: number;
+    durationSec: number;
+  }> = [];
+
+  let cursor = leadInSec;
+  for (let i = 0; i < ayahs.length; i++) {
+    const dur = buffers[i].duration / rate;
+    segments.push({
+      ayah: ayahs[i],
+      buffer: buffers[i],
+      startSec: cursor,
+      endSec: cursor + dur,
+      durationSec: dur,
+    });
+    cursor += dur + gapSec;
+  }
+  const totalDurationSec = cursor - gapSec + tailOutSec;
+
+  // Prepare offscreen canvas at target 9:16 resolution
+  const canvasW = config.quality === '1080p' ? 1080 : 720;
+  const canvasH = config.quality === '1080p' ? 1920 : 1280;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvasW;
+  canvas.height = canvasH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    void audioCtx.close();
+    throw new Error('Tidak dapat menyiapkan kanvas video.');
+  }
+
+  // Render first frame & capture thumbnail snapshot
+  drawReelFrame(ctx, canvasW, canvasH, config, {
+    ayah: ayahs[0],
+    ayahIndex: 0,
+    totalAyahs: ayahs.length,
+    progress: 0.25,
+    fadeAlpha: 1,
+    bgMedia,
+  });
+
+  const thumbCanvas = document.createElement('canvas');
+  thumbCanvas.width = 270;
+  thumbCanvas.height = 480;
+  const tCtx = thumbCanvas.getContext('2d');
+  tCtx?.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
+  const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.78);
+
+  // Wire audio destination + canvas stream into MediaRecorder
+  const audioDest = audioCtx.createMediaStreamDestination();
+  const canvasStream = canvas.captureStream(30);
+  const combinedStream = new MediaStream([
+    ...canvasStream.getVideoTracks(),
+    ...audioDest.stream.getAudioTracks(),
+  ]);
+
+  const mimeType = pickSupportedMimeType();
+  const recorderOptions: MediaRecorderOptions = mimeType
+    ? {
+        mimeType,
+        videoBitsPerSecond: config.quality === '1080p' ? 5_000_000 : 2_800_000,
+        audioBitsPerSecond: 128_000,
+      }
+    : {
+        videoBitsPerSecond: 2_800_000,
+        audioBitsPerSecond: 128_000,
+      };
+
+  const recorder = new MediaRecorder(combinedStream, recorderOptions);
+  const chunks: BlobPart[] = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) chunks.push(e.data);
+  };
+
+  // Optional: mix unmuted background video audio gently so it never drowns out the Qari
+  let bgVideoGain: GainNode | null = null;
+  let bgVideoSource: MediaElementAudioSourceNode | null = null;
+  if (bgMedia instanceof HTMLVideoElement) {
+    bgMedia.currentTime = 0;
+    const includeBgAudio = config.background.customVideoMuted === false;
+    if (includeBgAudio) {
+      try {
+        bgMedia.muted = false;
+        bgVideoSource = audioCtx.createMediaElementSource(bgMedia);
+        bgVideoGain = audioCtx.createGain();
+        bgVideoGain.gain.value = 0.25;
+        bgVideoSource.connect(bgVideoGain);
+        bgVideoGain.connect(audioDest);
+      } catch {
+        bgMedia.muted = true;
+      }
+    } else {
+      bgMedia.muted = true;
+    }
+    await bgMedia.play().catch(() => {});
+  }
+
+  // Schedule all ayah audio buffers precisely on the AudioContext timeline
+  const audioStartCtxTime = audioCtx.currentTime + 0.08;
+  const activeSources: AudioBufferSourceNode[] = [];
+  for (const seg of segments) {
+    const src = audioCtx.createBufferSource();
+    src.buffer = seg.buffer;
+    src.playbackRate.value = rate;
+    src.connect(audioDest);
+    src.start(audioStartCtxTime + seg.startSec);
+    activeSources.push(src);
+  }
+
+  onProgress?.({ stage: 'recording', label: 'Merekam video 9:16...', percent: 38 });
+
+  const finalMime = recorder.mimeType || mimeType || 'video/webm';
+
+  const resultBlob = await new Promise<Blob>((resolve, reject) => {
+    let rafId = 0;
+    let finished = false;
+
+    const cleanup = () => {
+      cancelAnimationFrame(rafId);
+      for (const s of activeSources) {
+        try {
+          s.stop();
+        } catch {
+          // Ignore
+        }
+      }
+      if (bgVideoSource) {
+        try {
+          bgVideoSource.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      if (bgVideoGain) {
+        try {
+          bgVideoGain.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      if (bgMedia instanceof HTMLVideoElement) {
+        bgMedia.pause();
+      }
+      combinedStream.getTracks().forEach((t) => t.stop());
+      void audioCtx.close();
+    };
+
+    const onAbort = () => {
+      if (finished) return;
+      finished = true;
+      try {
+        recorder.stop();
+      } catch {
+        // Ignore
+      }
+      cleanup();
+      reject(new Error('Pembuatan video dibatalkan.'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    recorder.onstop = () => {
+      signal?.removeEventListener('abort', onAbort);
+      if (finished) return;
+      finished = true;
+      onProgress?.({ stage: 'finalizing', label: 'Menyelesaikan file video...', percent: 98 });
+      const blob = new Blob(chunks, { type: finalMime });
+      cleanup();
+      resolve(blob);
+    };
+
+    recorder.onerror = () => {
+      signal?.removeEventListener('abort', onAbort);
+      if (finished) return;
+      finished = true;
+      cleanup();
+      reject(new Error('Terjadi kesalahan saat merekam video.'));
+    };
+
+    recorder.start(250);
+
+    const tick = () => {
+      if (finished) return;
+      const elapsed = Math.max(0, audioCtx.currentTime - audioStartCtxTime);
+
+      // Find active segment
+      let activeIdx = 0;
+      for (let i = 0; i < segments.length; i++) {
+        if (elapsed >= segments[i].startSec - 0.1) {
+          activeIdx = i;
+        }
+      }
+      const seg = segments[activeIdx];
+      const segProgress = Math.max(
+        0,
+        Math.min(1, (elapsed - seg.startSec) / Math.max(0.1, seg.durationSec))
+      );
+
+      // Gentle fade in/out between consecutive ayahs
+      let fadeAlpha = 1;
+      if (elapsed < seg.startSec) {
+        fadeAlpha = Math.max(0.25, 1 - (seg.startSec - elapsed) / 0.28);
+      } else if (seg.endSec - elapsed < 0.2 && activeIdx < segments.length - 1) {
+        fadeAlpha = Math.max(0.35, (seg.endSec - elapsed) / 0.2);
+      }
+
+      drawReelFrame(ctx, canvasW, canvasH, config, {
+        ayah: seg.ayah,
+        ayahIndex: activeIdx,
+        totalAyahs: segments.length,
+        progress: segProgress,
+        fadeAlpha,
+        bgMedia,
+      });
+
+      const pct = 38 + Math.min(58, Math.round((elapsed / totalDurationSec) * 58));
+      onProgress?.({
+        stage: 'recording',
+        label: `Merekam ayat ${activeIdx + 1}/${segments.length} (${Math.min(
+          Math.ceil(elapsed),
+          Math.ceil(totalDurationSec)
+        )}d / ${Math.ceil(totalDurationSec)}d)`,
+        percent: pct,
+      });
+
+      if (elapsed >= totalDurationSec) {
+        recorder.stop();
+        return;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+  });
+
+  return {
+    blob: resultBlob,
+    mimeType: finalMime,
+    durationSec: Math.round(totalDurationSec * 10) / 10,
+    thumbnailDataUrl,
+  };
+}

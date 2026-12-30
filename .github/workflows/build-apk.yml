@@ -1,0 +1,242 @@
+name: Build & Release Signed Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Catatan rilis (opsional)"
+        required: false
+        default: "Pembaruan performa, fitur, dan perbaikan bug Reel Quran."
+      version_bump:
+        description: "Jenis kenaikan versi (patch / minor / major / none)"
+        required: false
+        default: "none"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-apk:
+    name: Build Signed ReelQuran APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compute versionName and monotonic versionCode
+        id: version
+        shell: bash
+        run: |
+          BASE_VERSION=$(node -p "require('./public/version.json').version || '1.0.0'")
+          BASE_CODE=$(node -p "Number(require('./public/version.json').versionCode || 10001)")
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            APP_VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            APP_VERSION="${BASE_VERSION}"
+          fi
+          # Monotonically increasing versionCode so Android ALWAYS upgrades in-place without uninstalling
+          VERSION_CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+          echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${APP_VERSION}-b${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Building Reel Quran v${APP_VERSION} (versionCode=${VERSION_CODE})"
+
+          node -e "
+            const fs = require('fs');
+            const v = JSON.parse(fs.readFileSync('public/version.json', 'utf8'));
+            v.version = '${APP_VERSION}';
+            v.versionCode = ${VERSION_CODE};
+            v.releaseDate = new Date().toISOString().slice(0, 10);
+            v.apkUrl = 'https://github.com/${{ github.repository }}/releases/latest/download/ReelQuran.apk';
+            if ('${{ github.event.inputs.release_notes }}') {
+              v.releaseNotes = ['${{ github.event.inputs.release_notes }}'.replace(/'/g, '')];
+            }
+            fs.writeFileSync('public/version.json', JSON.stringify(v, null, 2) + '\n');
+          "
+
+      - name: Build web bundle (dist/)
+        run: npm run build
+
+      - name: Initialize & sync Capacitor Android project
+        shell: bash
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configure persistent applicationId, permissions & icon
+        shell: bash
+        run: |
+          APP_VERSION="${{ steps.version.outputs.version }}"
+          VERSION_CODE="${{ steps.version.outputs.version_code }}"
+
+          # Copy high-res app icons into Android mipmap resources if ImageMagick exists
+          if command -v convert >/dev/null 2>&1 && [ -f "public/pwa-512x512.png" ]; then
+            declare -A SIZES=( ["mdpi"]=48 ["hdpi"]=72 ["xhdpi"]=96 ["xxhdpi"]=144 ["xxxhdpi"]=192 )
+            for density in "${!SIZES[@]}"; do
+              sz="${SIZES[$density]}"
+              dir="android/app/src/main/res/mipmap-${density}"
+              mkdir -p "$dir"
+              convert public/pwa-512x512.png -resize "${sz}x${sz}" "$dir/ic_launcher.png"
+              convert public/pwa-512x512.png -resize "${sz}x${sz}" -alpha set \( +clone -threshold -1 -negate -fill white -draw "circle $((sz/2)),$((sz/2)) $((sz/2)),0" \) -alpha off -compose copy_opacity -composite "$dir/ic_launcher_round.png"
+              convert public/pwa-maskable-512x512.png -resize "${sz}x${sz}" "$dir/ic_launcher_foreground.png"
+            done
+          fi
+
+          # Ensure AndroidManifest allows backup (preserves bookmarks/history on in-place update)
+          # and allows in-app APK update installation prompt when user taps Update
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "REQUEST_INSTALL_PACKAGES" "$MANIFEST"; then
+            sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />|' "$MANIFEST"
+          fi
+          if grep -q 'android:allowBackup="false"' "$MANIFEST"; then
+            sed -i 's|android:allowBackup="false"|android:allowBackup="true"|g' "$MANIFEST"
+          fi
+
+          # Patch versionCode and versionName in android/app/build.gradle (Groovy) or build.gradle.kts (Kotlin)
+          node -e "
+            const fs = require('fs');
+            const groovy = 'android/app/build.gradle';
+            const kts = 'android/app/build.gradle.kts';
+            const p = fs.existsSync(kts) ? kts : groovy;
+            let g = fs.readFileSync(p, 'utf8');
+            if (p.endsWith('.kts')) {
+              g = g.replace(/applicationId\s*=\s*\"[^\"]+\"/, 'applicationId = \"id.reelquran.app\"');
+              g = g.replace(/versionCode\s*=\s*\d+/, 'versionCode = ${VERSION_CODE}');
+              g = g.replace(/versionName\s*=\s*\"[^\"]+\"/, 'versionName = \"${APP_VERSION}\"');
+            } else {
+              g = g.replace(/applicationId\s+\"[^\"]+\"/, 'applicationId \"id.reelquran.app\"');
+              g = g.replace(/versionCode\s+\d+/, 'versionCode ${VERSION_CODE}');
+              g = g.replace(/versionName\s+\"[^\"]+\"/, 'versionName \"${APP_VERSION}\"');
+            }
+            fs.writeFileSync(p, g);
+            console.log('Patched ' + p + ' -> id.reelquran.app v${APP_VERSION} (${VERSION_CODE})');
+          "
+
+      - name: Configure persistent signing keystore (required for update without uninstall)
+        id: signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+            if [ -f "android/app/build.gradle.kts" ]; then
+              node -e "
+                const fs = require('fs');
+                const p = 'android/app/build.gradle.kts';
+                let g = fs.readFileSync(p, 'utf8');
+                if (!g.includes('signingConfigs')) {
+                  g = g.replace(/buildTypes\s*\{/, \`signingConfigs {
+                    create(\"release\") {
+                        storeFile = file(\"release.keystore\")
+                        storePassword = System.getenv(\"KEYSTORE_PASSWORD\")
+                        keyAlias = System.getenv(\"KEY_ALIAS\")
+                        keyPassword = System.getenv(\"KEY_PASSWORD\")
+                    }
+                }
+                buildTypes {\`);
+                }
+                g = g.replace(/getByName\(\"release\"\)\s*\{/, 'getByName(\"release\") {\n            signingConfig = signingConfigs.getByName(\"release\")');
+                fs.writeFileSync(p, g);
+              "
+            else
+              node -e "
+                const fs = require('fs');
+                const p = 'android/app/build.gradle';
+                let g = fs.readFileSync(p, 'utf8');
+                if (!g.includes('signingConfigs')) {
+                  g = g.replace(/buildTypes\s*\{/, \`signingConfigs {
+                    release {
+                        storeFile file(\"release.keystore\")
+                        storePassword System.getenv(\"KEYSTORE_PASSWORD\")
+                        keyAlias System.getenv(\"KEY_ALIAS\")
+                        keyPassword System.getenv(\"KEY_PASSWORD\")
+                    }
+                }
+                buildTypes {\`);
+                }
+                g = g.replace(/release\s*\{/, 'release {\n            signingConfig signingConfigs.release');
+                fs.writeFileSync(p, g);
+              "
+            fi
+            echo "signed_release=true" >> "$GITHUB_OUTPUT"
+            echo "Using persistent GitHub Secrets keystore — APK updates cleanly WITHOUT uninstall!"
+          else
+            echo "::warning::KEYSTORE secrets belum diisi. Menggunakan build debug sementara. Tambahkan KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD agar APK selalu bisa update tanpa uninstall."
+            echo "signed_release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android APK with Gradle
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          if [ "${{ steps.signing.outputs.signed_release }}" = "true" ]; then
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk ../ReelQuran.apk
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../ReelQuran.apk
+          fi
+          cp ReelQuran.apk "../ReelQuran-v${{ steps.version.outputs.version }}.apk" || true
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReelQuran-APK
+          path: |
+            ReelQuran.apk
+            public/version.json
+          retention-days: 90
+
+      - name: Publish GitHub Release (enables direct in-app update download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "Reel Quran v${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.version_code }})"
+          body: |
+            ## Reel Quran v${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.version_code }})
+
+            **Cara Update Tanpa Uninstall:**
+            Cukup unduh dan instal **ReelQuran.apk** langsung di atas aplikasi lama Anda.
+            Semua riwayat video, draf studio, setelan, serta cache ayat dan suara qari tetap tersimpan aman.
+
+            - `applicationId`: `id.reelquran.app`
+            - `versionCode`: `${{ steps.version.outputs.version_code }}`
+            - `signing`: `${{ steps.signing.outputs.signed_release == 'true' && 'Persistent Release Keystore' || 'Debug Fallback (tambahkan Secrets untuk release)' }}`
+          files: |
+            ReelQuran.apk
+            public/version.json
+          make_latest: "true"

@@ -143,10 +143,16 @@ jobs:
             if (!m.includes("android.permission.WAKE_LOCK")) {
               extras.push("    <uses-permission android:name=\"android.permission.WAKE_LOCK\" />");
             }
+            if (!m.includes("android.permission.WRITE_EXTERNAL_STORAGE")) {
+              extras.push("    <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"29\" />");
+            }
             if (extras.length > 0) {
               m = m.replace(/<uses-permission\s+android:name="android\.permission\.INTERNET"\s*\/>/, (match) => `${match}\n${extras.join("\n")}`);
             }
             m = m.replace(/android:allowBackup="false"/g, "android:allowBackup=\"true\"");
+            if (!m.includes("android:requestLegacyExternalStorage")) {
+              m = m.replace(/<application\b/, "<application\n        android:requestLegacyExternalStorage=\"true\"");
+            }
             fs.writeFileSync(manifestPath, m);
           '
 

@@ -123,6 +123,7 @@ export default function App() {
     }
 
     if (Capacitor.isNativePlatform()) {
+      StatusBar.setOverlaysWebView({ overlay: false }).catch(() => {});
       StatusBar.setStyle({ style: isDark ? Style.Dark : Style.Light }).catch(() => {});
       StatusBar.setBackgroundColor({ color: isDark ? '#042624' : '#F6F4EF' }).catch(() => {});
     }
@@ -338,7 +339,7 @@ export default function App() {
   const activeReciter = getReciterById(config.reciterId);
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col lg:flex-row bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] overflow-hidden">
+    <div className="fixed inset-0 w-full flex flex-col lg:flex-row bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] overflow-hidden">
       {/* Desktop Left Navigation Rail */}
       <aside className="hidden lg:flex flex-col justify-between w-60 xl:w-64 shrink-0 border-r border-[#14201D]/10 dark:border-white/8 bg-[#FBF9F5] dark:bg-[#041D1B] px-4 py-6">
         <div className="space-y-8">
@@ -406,8 +407,8 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Mobile Compact Header (< 8% height) */}
-      <header className="lg:hidden shrink-0 h-[52px] pt-safe px-4 flex items-center justify-between bg-[#042422] text-[#F3EFE6] border-b border-white/10">
+      {/* Mobile Compact Header (< 8% height, safe-area aware) */}
+      <header className="lg:hidden shrink-0 min-h-[52px] pt-safe pb-2 px-4 flex items-center justify-between bg-[#042422] text-[#F3EFE6] border-b border-white/10">
         <div className="flex items-center gap-2.5">
           <img
             src="/assets/aistudio/icon-reel-quran_e8ac6831.png"
@@ -504,14 +505,14 @@ export default function App() {
         )}
 
         {!isOnline && (
-          <div className="fixed bottom-[70px] lg:bottom-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 rounded-xl bg-amber-600/95 text-white px-3.5 py-2 text-xs font-medium shadow-lg whitespace-nowrap">
+          <div className="fixed bottom-[82px] lg:bottom-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-center gap-2 rounded-xl bg-amber-600/95 text-white px-3.5 py-2 text-xs font-medium shadow-lg whitespace-nowrap">
             <WifiOff className="h-3.5 w-3.5 shrink-0" />
             <span>Offline — Ayat &amp; suara yang sudah diunduh tetap tersedia</span>
           </div>
         )}
 
         {toast && (
-          <div className="fixed bottom-[74px] lg:bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-xl bg-[#042422] dark:bg-[#F3EFE6] text-[#F3EFE6] dark:text-[#041C1A] px-4 py-2.5 text-xs font-medium shadow-xl whitespace-nowrap animate-subtle-fade">
+          <div className="fixed bottom-[86px] lg:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] rounded-xl bg-[#042422] dark:bg-[#F3EFE6] text-[#F3EFE6] dark:text-[#041C1A] px-4 py-2.5 text-xs font-medium shadow-xl text-center animate-subtle-fade">
             {toast}
           </div>
         )}
@@ -520,7 +521,7 @@ export default function App() {
       {/* Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Navigasi bawah"
-        className="lg:hidden shrink-0 z-30 grid grid-cols-4 items-center h-[58px] pb-safe bg-[#042422] backdrop-blur-md border-t border-white/10"
+        className="lg:hidden shrink-0 relative z-30 grid grid-cols-4 items-stretch min-h-[60px] pt-1.5 pb-safe bg-[#042422] border-t border-white/12 shadow-[0_-6px_20px_rgba(0,0,0,0.28)]"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -530,12 +531,12 @@ export default function App() {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`min-h-[46px] flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer ${
-                active ? 'text-[#E5C670]' : 'text-[#F3EFE6]/60 hover:text-[#F3EFE6]'
+              className={`min-h-[50px] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer touch-manipulation select-none ${
+                active ? 'text-[#E5C670]' : 'text-[#F3EFE6]/65 hover:text-[#F3EFE6]'
               }`}
             >
-              <Icon className="h-5 w-5" />
-              <span className="text-[10px] font-medium tracking-tight leading-none">
+              <Icon className="h-5 w-5 shrink-0" />
+              <span className="text-[11px] font-medium tracking-tight leading-none">
                 {item.label}
               </span>
             </button>

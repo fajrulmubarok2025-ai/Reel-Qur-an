@@ -19,6 +19,20 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+function triggerWebDownload(blobOrDataUrl: Blob | string, fileName: string): void {
+  const url =
+    typeof blobOrDataUrl === 'string' ? blobOrDataUrl : URL.createObjectURL(blobOrDataUrl);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  if (typeof blobOrDataUrl !== 'string') {
+    window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+}
+
 export type ShareOutcome = 'native-shared' | 'web-shared' | 'cancelled' | 'fallback-download';
 
 export async function shareVideoFile(params: {
@@ -71,6 +85,131 @@ export async function shareVideoFile(params: {
     }
   }
 
-  // 3. Fallback: download directly so user can upload to Reels/TikTok/Shorts/WhatsApp manually
+  // 3. Fallback: save directly to device
   return 'fallback-download';
+}
+
+export interface SaveFileResult {
+  ok: boolean;
+  method: 'documents' | 'share-fallback' | 'web-download' | 'cancelled' | 'error';
+  message: string;
+}
+
+export async function saveVideoToDevice(params: {
+  blob: Blob;
+  fileName: string;
+  mimeType: string;
+  caption?: string;
+}): Promise<SaveFileResult> {
+  const { blob, fileName, caption } = params;
+
+  if (Capacitor.isNativePlatform()) {
+    let base64Data = '';
+    try {
+      base64Data = await blobToBase64(blob);
+    } catch {
+      return { ok: false, method: 'error', message: 'Gagal membaca data video.' };
+    }
+
+    // Primary on Android: Documents/ReelQuran/<fileName> (accessible in File Manager on Android 10–16)
+    try {
+      await Filesystem.writeFile({
+        path: `ReelQuran/${fileName}`,
+        data: base64Data,
+        directory: Directory.Documents,
+        recursive: true,
+      });
+      return {
+        ok: true,
+        method: 'documents',
+        message: `Tersimpan di File Saya → Dokumen → ReelQuran/${fileName}`,
+      };
+    } catch {
+      // Fallback: write to Cache and open native Share Sheet so user can Save to Files / Gallery
+      try {
+        const cached = await Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: Directory.Cache,
+        });
+        await Share.share({
+          title: fileName,
+          text: caption || 'Simpan video Reel Quran',
+          files: [cached.uri],
+          dialogTitle: 'Simpan Video ke Galeri / File',
+        });
+        return {
+          ok: true,
+          method: 'share-fallback',
+          message: 'Pilih aplikasi File/Galeri untuk menyimpan video.',
+        };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message.toLowerCase() : '';
+        if (msg.includes('cancel')) {
+          return { ok: false, method: 'cancelled', message: 'Penyimpanan dibatalkan.' };
+        }
+        return {
+          ok: false,
+          method: 'error',
+          message: 'Gagal menyimpan video di perangkat.',
+        };
+      }
+    }
+  }
+
+  // Standard web browser download
+  triggerWebDownload(blob, fileName);
+  return {
+    ok: true,
+    method: 'web-download',
+    message: `Video diunduh sebagai ${fileName}`,
+  };
+}
+
+export async function saveImageDataUrlToDevice(params: {
+  dataUrl: string;
+  fileName: string;
+}): Promise<SaveFileResult> {
+  const { dataUrl, fileName } = params;
+
+  if (Capacitor.isNativePlatform()) {
+    const commaIdx = dataUrl.indexOf(',');
+    const base64Data = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+    try {
+      await Filesystem.writeFile({
+        path: `ReelQuran/${fileName}`,
+        data: base64Data,
+        directory: Directory.Documents,
+        recursive: true,
+      });
+      return {
+        ok: true,
+        method: 'documents',
+        message: `Sampul tersimpan di Dokumen/ReelQuran/${fileName}`,
+      };
+    } catch {
+      try {
+        const cached = await Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: Directory.Cache,
+        });
+        await Share.share({
+          title: fileName,
+          files: [cached.uri],
+          dialogTitle: 'Simpan Sampul Reel Quran',
+        });
+        return {
+          ok: true,
+          method: 'share-fallback',
+          message: 'Pilih Galeri/File untuk menyimpan sampul.',
+        };
+      } catch {
+        return { ok: false, method: 'error', message: 'Gagal menyimpan gambar sampul.' };
+      }
+    }
+  }
+
+  triggerWebDownload(dataUrl, fileName);
+  return { ok: true, method: 'web-download', message: 'Gambar sampul tersimpan' };
 }

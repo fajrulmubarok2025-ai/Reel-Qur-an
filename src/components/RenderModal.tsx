@@ -9,7 +9,11 @@ import {
   X,
 } from 'lucide-react';
 import { buildAutoCaption } from '../services/captionBuilder';
-import { shareVideoFile } from '../services/nativeShare';
+import {
+  saveImageDataUrlToDevice,
+  saveVideoToDevice,
+  shareVideoFile,
+} from '../services/nativeShare';
 import type { RenderProgress, RenderResult } from '../services/videoRenderer';
 import type { CaptionPlatform, ReelAyah, StudioConfig } from '../types/quran';
 
@@ -52,6 +56,7 @@ export function RenderModal({
   const [platform, setPlatform] = useState<CaptionPlatform>('instagram');
   const [captionText, setCaptionText] = useState('');
   const [copied, setCopied] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const videoUrl = useMemo(() => {
     if (!result) return '';
@@ -90,15 +95,20 @@ export function RenderModal({
     : `reel-quran.${ext}`;
   const sizeMB = result ? Math.max(0.1, result.blob.size / (1024 * 1024)).toFixed(1) : '0.0';
 
-  const handleDownload = () => {
-    if (!result || !videoUrl) return;
-    const a = document.createElement('a');
-    a.href = videoUrl;
-    a.download = fileName;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    onNotify(`Video disimpan sebagai ${fileName}`);
+  const handleDownload = async () => {
+    if (!result || saving) return;
+    setSaving(true);
+    try {
+      const saved = await saveVideoToDevice({
+        blob: result.blob,
+        fileName,
+        mimeType: result.mimeType || `video/${ext}`,
+        caption: captionText,
+      });
+      onNotify(saved.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleShare = async () => {
@@ -119,30 +129,33 @@ export function RenderModal({
       caption: captionText,
     });
     if (outcome === 'fallback-download') {
-      handleDownload();
+      await handleDownload();
       onNotify(
         copiedBackup
-          ? 'Video diunduh & caption disalin — unggah manual ke Reels/TikTok/Shorts/WA.'
-          : 'Browser ini belum mendukung kirim video langsung — file diunduh untuk diunggah manual.'
+          ? 'Video disimpan & caption disalin — unggah ke Reels/TikTok/Shorts/WA.'
+          : 'File disimpan untuk diunggah manual.'
       );
     } else if (outcome === 'native-shared' || outcome === 'web-shared') {
       onNotify(
         copiedBackup
-          ? 'Menu bagikan dibuka — caption ikut dikirim & disalin sebagai cadangan.'
+          ? 'Menu bagikan dibuka — caption lengkap ikut dikirim & disalin.'
           : 'Menu bagikan dibuka — caption ikut disiapkan.'
       );
     }
   };
 
-  const handleDownloadThumb = () => {
-    if (!result?.thumbnailDataUrl) return;
-    const a = document.createElement('a');
-    a.href = result.thumbnailDataUrl;
-    a.download = fileName.replace(/\.(mp4|webm)$/i, '-cover.jpg');
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    onNotify('Gambar sampul tersimpan');
+  const handleDownloadThumb = async () => {
+    if (!result?.thumbnailDataUrl || saving) return;
+    setSaving(true);
+    try {
+      const saved = await saveImageDataUrlToDevice({
+        dataUrl: result.thumbnailDataUrl,
+        fileName: fileName.replace(/\.(mp4|webm)$/i, '-cover.jpg'),
+      });
+      onNotify(saved.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleCopyCaption = async () => {
@@ -167,7 +180,7 @@ export function RenderModal({
       }}
     >
       <div
-        className="w-full md:max-w-3xl max-h-[92dvh] flex flex-col rounded-t-3xl md:rounded-2xl bg-[#F6F4EF] dark:bg-[#0D1A18] border border-[#14201D]/10 dark:border-white/10 text-[#14201D] dark:text-[#F3EFE6] shadow-2xl overflow-hidden animate-subtle-fade"
+        className="w-full md:max-w-3xl max-h-[92%] flex flex-col rounded-t-3xl md:rounded-2xl bg-[#F6F4EF] dark:bg-[#0D1A18] border border-[#14201D]/10 dark:border-white/10 text-[#14201D] dark:text-[#F3EFE6] shadow-2xl overflow-hidden animate-subtle-fade"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -284,16 +297,22 @@ export function RenderModal({
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      onClick={handleDownload}
-                      className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-semibold hover:bg-[#14201D]/5 dark:hover:bg-white/6 transition-colors cursor-pointer"
+                      disabled={saving}
+                      onClick={() => void handleDownload()}
+                      className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-semibold hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-60 transition-colors cursor-pointer"
                     >
-                      <Download className="h-4 w-4" />
-                      <span>Unduh {ext.toUpperCase()}</span>
+                      {saving ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Download className="h-4 w-4" />
+                      )}
+                      <span>{saving ? 'Menyimpan...' : `Unduh ${ext.toUpperCase()}`}</span>
                     </button>
                     <button
                       type="button"
-                      onClick={handleDownloadThumb}
-                      className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium hover:bg-[#14201D]/5 dark:hover:bg-white/6 transition-colors cursor-pointer"
+                      disabled={saving}
+                      onClick={() => void handleDownloadThumb()}
+                      className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-60 transition-colors cursor-pointer"
                     >
                       <ImageIcon className="h-4 w-4" />
                       <span>Sampul JPG</span>

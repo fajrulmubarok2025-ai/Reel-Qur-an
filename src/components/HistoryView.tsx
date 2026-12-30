@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { getTemplateById } from '../data/templates';
 import { getRenderVideoBlob } from '../services/mediaStore';
-import { shareVideoFile } from '../services/nativeShare';
+import { saveVideoToDevice, shareVideoFile } from '../services/nativeShare';
 import type { RenderHistoryItem } from '../types/quran';
 
 interface HistoryViewProps {
@@ -33,6 +33,8 @@ export function HistoryView({
     url: string;
   } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [previewCaption, setPreviewCaption] = useState('');
 
   const openVideo = async (item: RenderHistoryItem, downloadAfter = false) => {
     const blob = await getRenderVideoBlob(item.id);
@@ -40,55 +42,67 @@ export function HistoryView({
       onNotify('File video sudah tidak tersimpan lokal — buka ulang di Studio untuk membuat kembali.');
       return;
     }
-    const url = URL.createObjectURL(blob);
     if (downloadAfter) {
-      const ext = item.mimeType.includes('mp4') ? 'mp4' : 'webm';
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `reel-quran-${item.surahNumber}-${item.startAyah}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      onNotify('Video berhasil diunduh ulang');
+      if (savingId) return;
+      setSavingId(item.id);
+      try {
+        const ext = item.mimeType.includes('mp4') ? 'mp4' : 'webm';
+        const fileName = `reel-quran-${item.surahNumber}-${item.startAyah}${
+          item.endAyah !== item.startAyah ? `-${item.endAyah}` : ''
+        }.${ext}`;
+        const saved = await saveVideoToDevice({
+          blob,
+          fileName,
+          mimeType: item.mimeType || `video/${ext}`,
+          caption: item.caption,
+        });
+        onNotify(saved.message);
+      } finally {
+        setSavingId(null);
+      }
       return;
     }
+    const url = URL.createObjectURL(blob);
     if (previewItem?.url) URL.revokeObjectURL(previewItem.url);
+    setPreviewCaption(item.caption);
     setPreviewItem({ item, url });
   };
 
-  const shareHistoryVideo = async (item: RenderHistoryItem) => {
+  const shareHistoryVideo = async (item: RenderHistoryItem, customCaption?: string) => {
     const blob = await getRenderVideoBlob(item.id);
     if (!blob) {
       onNotify('File video sudah tidak tersimpan lokal — buka ulang di Studio.');
       return;
     }
+    const captionToUse = customCaption ?? item.caption;
     let copiedBackup = false;
-    if (item.caption.trim() && navigator.clipboard?.writeText) {
+    if (captionToUse.trim() && navigator.clipboard?.writeText) {
       try {
-        await navigator.clipboard.writeText(item.caption);
+        await navigator.clipboard.writeText(captionToUse);
         copiedBackup = true;
       } catch {
         // Ignore clipboard errors
       }
     }
     const ext = item.mimeType.includes('mp4') ? 'mp4' : 'webm';
-    const fileName = `reel-quran-${item.surahNumber}-${item.startAyah}.${ext}`;
+    const fileName = `reel-quran-${item.surahNumber}-${item.startAyah}${
+      item.endAyah !== item.startAyah ? `-${item.endAyah}` : ''
+    }.${ext}`;
     const outcome = await shareVideoFile({
       blob,
       fileName,
       mimeType: item.mimeType || `video/${ext}`,
-      caption: item.caption,
+      caption: captionToUse,
     });
     if (outcome === 'fallback-download') {
-      void openVideo(item, true);
+      await openVideo(item, true);
       if (copiedBackup) {
-        onNotify('Video diunduh & caption disalin untuk ditempel di medsos.');
+        onNotify('Video disimpan & caption disalin untuk ditempel di medsos.');
       }
     } else if (outcome === 'native-shared' || outcome === 'web-shared') {
       onNotify(
         copiedBackup
-          ? 'Menu bagikan dibuka — caption ikut dikirim & disalin.'
+          ? 'Menu bagikan dibuka — caption lengkap ikut dikirim & disalin.'
           : 'Menu bagikan dibuka.'
       );
     }
@@ -99,11 +113,11 @@ export function HistoryView({
     setPreviewItem(null);
   };
 
-  const copyCaption = async (item: RenderHistoryItem) => {
+  const copyCaption = async (item: RenderHistoryItem, customCaption?: string) => {
     try {
-      await navigator.clipboard.writeText(item.caption);
+      await navigator.clipboard.writeText(customCaption ?? item.caption);
       setCopiedId(item.id);
-      onNotify('Caption tersalin');
+      onNotify('Caption lengkap tersalin');
       window.setTimeout(() => setCopiedId(null), 1600);
     } catch {
       onNotify('Gagal menyalin caption');
@@ -194,11 +208,12 @@ export function HistoryView({
                       </button>
                       <button
                         type="button"
+                        disabled={savingId === item.id}
                         onClick={() => void openVideo(item, true)}
-                        className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg border border-[#14201D]/12 dark:border-white/12 text-xs font-medium cursor-pointer"
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg border border-[#14201D]/12 dark:border-white/12 text-xs font-medium disabled:opacity-55 cursor-pointer"
                       >
                         <Download className="h-3.5 w-3.5" />
-                        <span>Unduh</span>
+                        <span>{savingId === item.id ? 'Menyimpan...' : 'Unduh'}</span>
                       </button>
                       <button
                         type="button"
@@ -237,19 +252,19 @@ export function HistoryView({
         )}
       </div>
 
-      {/* Inline Video Playback Modal */}
+      {/* Inline Video Playback & Caption Modal */}
       {previewItem && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 backdrop-blur-xs p-4"
           onClick={closePreview}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="w-full max-w-xs space-y-3"
+            className="w-full max-w-sm max-h-[90%] overflow-y-auto rounded-2xl bg-[#0D1A18] border border-white/12 p-4 space-y-3 text-white"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between text-white">
+            <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-semibold truncate">
                 {previewItem.item.surahNameLatin} · {previewItem.item.startAyah}
                 {previewItem.item.endAyah !== previewItem.item.startAyah
@@ -260,12 +275,12 @@ export function HistoryView({
                 type="button"
                 onClick={closePreview}
                 aria-label="Tutup pratinjau"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 cursor-pointer shrink-0"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="aspect-[9/16] w-full rounded-2xl overflow-hidden bg-black shadow-2xl">
+            <div className="aspect-[9/16] max-h-[44dvh] mx-auto rounded-xl overflow-hidden bg-black shadow-2xl">
               <video
                 src={previewItem.url}
                 controls
@@ -274,10 +289,25 @@ export function HistoryView({
                 className="h-full w-full object-contain"
               />
             </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor="history-caption-edit"
+                className="block text-[11px] font-medium text-white/70"
+              >
+                Caption Lengkap (bisa diedit sebelum dibagikan)
+              </label>
+              <textarea
+                id="history-caption-edit"
+                rows={4}
+                value={previewCaption}
+                onChange={(e) => setPreviewCaption(e.target.value)}
+                className="w-full rounded-xl bg-black/40 border border-white/15 p-2.5 text-xs leading-relaxed text-white focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50 resize-none"
+              />
+            </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => void shareHistoryVideo(previewItem.item)}
+                onClick={() => void shareHistoryVideo(previewItem.item, previewCaption)}
                 className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#E5C670] text-[#041C1A] text-xs font-semibold cursor-pointer"
               >
                 <Share2 className="h-4 w-4" />
@@ -285,7 +315,15 @@ export function HistoryView({
               </button>
               <button
                 type="button"
-                onClick={() => void copyCaption(previewItem.item)}
+                onClick={() => void openVideo(previewItem.item, true)}
+                aria-label="Unduh video"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-white/12 text-white hover:bg-white/20 cursor-pointer"
+              >
+                <Download className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => void copyCaption(previewItem.item, previewCaption)}
                 aria-label="Salin caption"
                 className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-white/12 text-white hover:bg-white/20 cursor-pointer"
               >

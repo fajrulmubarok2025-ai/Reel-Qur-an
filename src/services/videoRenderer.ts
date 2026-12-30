@@ -1,3 +1,4 @@
+import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { REEL_BACKDROPS } from '../data/backdrops';
 import { getAudioUrl } from '../data/reciters';
 import { getGradientById, getTemplateById } from '../data/templates';
@@ -11,6 +12,14 @@ export interface RenderFrameState {
   progress: number; // 0..1 inside this ayah
   fadeAlpha: number; // 0..1 transition opacity
   bgMedia?: HTMLImageElement | HTMLVideoElement | null;
+}
+
+interface TimelineSegment {
+  ayah: ReelAyah;
+  buffer: AudioBuffer;
+  startSec: number;
+  endSec: number;
+  durationSec: number;
 }
 
 function stripArabicMarks(word: string): string {
@@ -282,7 +291,7 @@ export function drawReelFrame(
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(1, frame.fadeAlpha));
 
-  const contentMaxW = (canvasW - 220 * scale);
+  const contentMaxW = canvasW - 220 * scale;
   const activeWordIdx =
     config.highlightStyle === 'none'
       ? -1
@@ -339,7 +348,8 @@ export function drawReelFrame(
       : 0;
   const transHeight = transLines.length > 0 ? transLines.length * transLineH + 28 * scale : 0;
   const trIdHeight = trIdLines.length > 0 ? trIdLines.length * trLineH : 0;
-  const trEnHeight = trEnLines.length > 0 ? trEnLines.length * trLineH + (trIdLines.length > 0 ? 22 * scale : 0) : 0;
+  const trEnHeight =
+    trEnLines.length > 0 ? trEnLines.length * trLineH + (trIdLines.length > 0 ? 22 * scale : 0) : 0;
 
   const totalH = refHeight + arabicHeight + dividerHeight + transHeight + trIdHeight + trEnHeight;
   let cursorY = Math.max(320 * scale, (canvasH - totalH) / 2);
@@ -389,9 +399,8 @@ export function drawReelFrame(
           );
         }
 
-        ctx.fillStyle = isActive && config.highlightStyle !== 'none'
-          ? tpl.highlightText
-          : tpl.arabicColor;
+        ctx.fillStyle =
+          isActive && config.highlightStyle !== 'none' ? tpl.highlightText : tpl.arabicColor;
         ctx.fillText(tok.text, rightX, baselineY);
         rightX -= tok.width + arabicSpaceW;
       }
@@ -452,8 +461,7 @@ export function drawReelFrame(
   ctx.restore();
 
   // 6. Subtle progress hairline at bottom of video
-  const totalProgress =
-    (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
+  const totalProgress = (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
   ctx.fillStyle = tpl.isLightSurface ? 'rgba(23,40,36,0.14)' : 'rgba(255,255,255,0.16)';
   const barY = canvasH - 42 * scale;
   const barW = canvasW - 180 * scale;
@@ -501,6 +509,27 @@ function drawWordHighlight(
     ctx.fill();
     ctx.restore();
   }
+}
+
+function sampleTimelineFrame(segments: TimelineSegment[], elapsed: number) {
+  let activeIdx = 0;
+  for (let i = 0; i < segments.length; i++) {
+    if (elapsed >= segments[i].startSec - 0.1) {
+      activeIdx = i;
+    }
+  }
+  const seg = segments[activeIdx];
+  const progress = Math.max(
+    0,
+    Math.min(1, (elapsed - seg.startSec) / Math.max(0.1, seg.durationSec))
+  );
+  let fadeAlpha = 1;
+  if (elapsed < seg.startSec) {
+    fadeAlpha = Math.max(0.25, 1 - (seg.startSec - elapsed) / 0.28);
+  } else if (seg.endSec - elapsed < 0.2 && activeIdx < segments.length - 1) {
+    fadeAlpha = Math.max(0.35, (seg.endSec - elapsed) / 0.2);
+  }
+  return { activeIdx, seg, progress, fadeAlpha };
 }
 
 export async function fetchAndCacheAudioBlob(
@@ -569,6 +598,271 @@ function loadVideoElement(src: string, muted: boolean): Promise<HTMLVideoElement
   });
 }
 
+async function pickWebCodecsVideoConfig(
+  width: number,
+  height: number,
+  bitrate: number,
+  fps: number
+): Promise<VideoEncoderConfig | null> {
+  if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
+    return null;
+  }
+  const codecs = ['avc1.420028', 'avc1.4d0028', 'avc1.640028', 'avc1.42001f'];
+  for (const codec of codecs) {
+    const cfg: VideoEncoderConfig = {
+      codec,
+      width,
+      height,
+      bitrate,
+      framerate: fps,
+      latencyMode: 'quality',
+    };
+    try {
+      const check = await VideoEncoder.isConfigSupported(cfg);
+      if (check.supported) {
+        return check.config ?? cfg;
+      }
+    } catch {
+      // Try next codec profile
+    }
+  }
+  return null;
+}
+
+async function pickWebCodecsAudioConfig(): Promise<{
+  config: AudioEncoderConfig;
+  muxCodec: 'aac' | 'opus';
+} | null> {
+  if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') {
+    return null;
+  }
+  const sampleRate = 48000;
+  const numberOfChannels = 2;
+  const aacCfg: AudioEncoderConfig = {
+    codec: 'mp4a.40.2',
+    sampleRate,
+    numberOfChannels,
+    bitrate: 128_000,
+  };
+  try {
+    const check = await AudioEncoder.isConfigSupported(aacCfg);
+    if (check.supported) {
+      return { config: check.config ?? aacCfg, muxCodec: 'aac' };
+    }
+  } catch {
+    // AAC unsupported on this WebView
+  }
+  return null;
+}
+
+/**
+ * Primary path: Deterministic offline WebCodecs H.264/AAC MP4 via mp4-muxer.
+ * Produces a constant-30fps, fast-start MP4 with exact duration metadata so
+ * Instagram Reels, TikTok, YouTube Shorts, and WhatsApp never truncate the clip.
+ */
+async function renderWithWebCodecsMp4(params: {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  config: StudioConfig;
+  bgMedia: HTMLImageElement | null;
+  segments: TimelineSegment[];
+  totalDurationSec: number;
+  rate: number;
+  signal?: AbortSignal;
+  onProgress?: (p: RenderProgress) => void;
+}): Promise<Blob | null> {
+  const { canvas, ctx, config, bgMedia, segments, totalDurationSec, rate, signal, onProgress } =
+    params;
+
+  const fps = 30;
+  const bitrate = config.quality === '1080p' ? 5_000_000 : 2_800_000;
+  const videoCfg = await pickWebCodecsVideoConfig(canvas.width, canvas.height, bitrate, fps);
+  const audioChoice = await pickWebCodecsAudioConfig();
+
+  if (!videoCfg || !audioChoice) {
+    return null;
+  }
+
+  const sampleRate = audioChoice.config.sampleRate;
+  const numberOfChannels = audioChoice.config.numberOfChannels;
+  const totalSamples = Math.max(sampleRate, Math.ceil(totalDurationSec * sampleRate));
+
+  onProgress?.({ stage: 'recording', label: 'Menyusun trek audio jernih...', percent: 36 });
+
+  // Mix all Qari segments accurately into one gapless stereo PCM buffer
+  const offlineCtx = new OfflineAudioContext(numberOfChannels, totalSamples, sampleRate);
+  for (const seg of segments) {
+    const src = offlineCtx.createBufferSource();
+    src.buffer = seg.buffer;
+    src.playbackRate.value = rate;
+    src.connect(offlineCtx.destination);
+    src.start(seg.startSec);
+  }
+  const mixedAudio = await offlineCtx.startRendering();
+  if (signal?.aborted) throw new Error('Pembuatan video dibatalkan.');
+
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: {
+      codec: 'avc',
+      width: canvas.width,
+      height: canvas.height,
+      frameRate: fps,
+    },
+    audio: {
+      codec: audioChoice.muxCodec,
+      numberOfChannels,
+      sampleRate,
+    },
+    fastStart: 'in-memory',
+  });
+
+  let fatalError: Error | null = null;
+
+  const videoEncoder = new VideoEncoder({
+    output: (chunk, meta) => {
+      try {
+        muxer.addVideoChunk(chunk, meta);
+      } catch (e) {
+        fatalError = e instanceof Error ? e : new Error('Gagal menulis frame video.');
+      }
+    },
+    error: (err) => {
+      fatalError = err instanceof Error ? err : new Error('Encoder video gagal.');
+    },
+  });
+
+  const audioEncoder = new AudioEncoder({
+    output: (chunk, meta) => {
+      try {
+        muxer.addAudioChunk(chunk, meta);
+      } catch (e) {
+        fatalError = e instanceof Error ? e : new Error('Gagal menulis audio.');
+      }
+    },
+    error: (err) => {
+      fatalError = err instanceof Error ? err : new Error('Encoder audio gagal.');
+    },
+  });
+
+  try {
+    videoEncoder.configure(videoCfg);
+    audioEncoder.configure(audioChoice.config);
+
+    // 1. Encode full video timeline at EXACT constant 30fps
+    const totalFrames = Math.max(1, Math.ceil(totalDurationSec * fps));
+    const frameDurationUs = Math.round(1_000_000 / fps);
+
+    for (let i = 0; i < totalFrames; i++) {
+      if (signal?.aborted) throw new Error('Pembuatan video dibatalkan.');
+      if (fatalError) throw fatalError;
+
+      const elapsed = i / fps;
+      const { activeIdx, seg, progress, fadeAlpha } = sampleTimelineFrame(segments, elapsed);
+
+      drawReelFrame(ctx, canvas.width, canvas.height, config, {
+        ayah: seg.ayah,
+        ayahIndex: activeIdx,
+        totalAyahs: segments.length,
+        progress,
+        fadeAlpha,
+        bgMedia,
+      });
+
+      const frame = new VideoFrame(canvas, {
+        timestamp: i * frameDurationUs,
+        duration: frameDurationUs,
+      });
+      videoEncoder.encode(frame, { keyFrame: i % fps === 0 });
+      frame.close();
+
+      // Prevent memory spikes on Android devices
+      while (videoEncoder.encodeQueueSize > 8) {
+        if (fatalError) throw fatalError;
+        await new Promise((r) => window.setTimeout(r, 6));
+      }
+
+      if (i % 3 === 0 || i === totalFrames - 1) {
+        const pct = 38 + Math.round(((i + 1) / totalFrames) * 44);
+        onProgress?.({
+          stage: 'recording',
+          label: `Menyusun video MP4 (${i + 1}/${totalFrames} frame)...`,
+          percent: pct,
+        });
+        await new Promise((r) => window.setTimeout(r, 0));
+      }
+    }
+
+    await videoEncoder.flush();
+    if (fatalError) throw fatalError;
+
+    // 2. Encode complete continuous stereo PCM buffer into AAC
+    onProgress?.({ stage: 'finalizing', label: 'Menyelesaikan audio & MP4...', percent: 86 });
+    const leftCh = mixedAudio.getChannelData(0);
+    const rightCh = numberOfChannels > 1 ? mixedAudio.getChannelData(1) : leftCh;
+    const chunkSize = 1024;
+    let offset = 0;
+
+    while (offset < mixedAudio.length) {
+      if (signal?.aborted) throw new Error('Pembuatan video dibatalkan.');
+      if (fatalError) throw fatalError;
+
+      const frames = Math.min(chunkSize, mixedAudio.length - offset);
+      const planar = new Float32Array(frames * numberOfChannels);
+      planar.set(leftCh.subarray(offset, offset + frames), 0);
+      if (numberOfChannels > 1) {
+        planar.set(rightCh.subarray(offset, offset + frames), frames);
+      }
+
+      const audioData = new AudioData({
+        format: 'f32-planar',
+        sampleRate,
+        numberOfFrames: frames,
+        numberOfChannels,
+        timestamp: Math.round((offset / sampleRate) * 1_000_000),
+        data: planar,
+      });
+      audioEncoder.encode(audioData);
+      audioData.close();
+
+      offset += frames;
+      while (audioEncoder.encodeQueueSize > 16) {
+        if (fatalError) throw fatalError;
+        await new Promise((r) => window.setTimeout(r, 4));
+      }
+    }
+
+    await audioEncoder.flush();
+    if (fatalError) throw fatalError;
+
+    muxer.finalize();
+    if (target.buffer.byteLength < 1024) {
+      return null;
+    }
+
+    onProgress?.({ stage: 'finalizing', label: 'Video MP4 siap dibagikan', percent: 99 });
+    return new Blob([target.buffer], { type: 'video/mp4' });
+  } catch (err) {
+    if (err instanceof Error && err.message.toLowerCase().includes('dibatalkan')) {
+      throw err;
+    }
+    // Let caller gracefully fall back to MediaRecorder if hardware WebCodecs fails
+    return null;
+  } finally {
+    try {
+      if (videoEncoder.state !== 'closed') videoEncoder.close();
+    } catch {
+      // Ignore
+    }
+    try {
+      if (audioEncoder.state !== 'closed') audioEncoder.close();
+    } catch {
+      // Ignore
+    }
+  }
+}
+
 export interface RenderProgress {
   stage: 'preparing' | 'audio' | 'recording' | 'finalizing';
   label: string;
@@ -591,10 +885,6 @@ export async function renderReelVideo(params: {
   const { ayahs, config, signal, onProgress } = params;
   if (ayahs.length === 0) {
     throw new Error('Pilih minimal satu ayat untuk dibuat menjadi video.');
-  }
-
-  if (typeof MediaRecorder === 'undefined') {
-    throw new Error('Perangkat/browser ini belum mendukung perekaman video otomatis.');
   }
 
   onProgress?.({ stage: 'preparing', label: 'Menyiapkan huruf Arab & latar...', percent: 5 });
@@ -622,7 +912,9 @@ export async function renderReelVideo(params: {
   if (signal?.aborted) throw new Error('Pembuatan video dibatalkan.');
 
   // Download & decode real Qari audio buffers (cached in IndexedDB for offline reuse!)
-  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const audioCtx = new AudioCtx();
   if (audioCtx.state === 'suspended') {
     await audioCtx.resume().catch(() => {});
@@ -638,7 +930,7 @@ export async function renderReelVideo(params: {
     onProgress?.({
       stage: 'audio',
       label: `Mengunduh suara qari (${i + 1}/${ayahs.length})...`,
-      percent: 10 + Math.round((i / ayahs.length) * 25),
+      percent: 10 + Math.round((i / ayahs.length) * 24),
     });
     const blob = await fetchAndCacheAudioBlob(
       config.reciterId,
@@ -657,14 +949,7 @@ export async function renderReelVideo(params: {
   const tailOutSec = 0.45;
   const rate = Math.max(0.75, Math.min(1.5, config.playbackRate || 1));
 
-  const segments: Array<{
-    ayah: ReelAyah;
-    buffer: AudioBuffer;
-    startSec: number;
-    endSec: number;
-    durationSec: number;
-  }> = [];
-
+  const segments: TimelineSegment[] = [];
   let cursor = leadInSec;
   for (let i = 0; i < ayahs.length; i++) {
     const dur = buffers[i].duration / rate;
@@ -708,9 +993,44 @@ export async function renderReelVideo(params: {
   tCtx?.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
   const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.78);
 
-  // Wire audio destination + canvas stream into MediaRecorder
+  // Use deterministic WebCodecs + mp4-muxer for photo/gradient backgrounds (fixes IG 3s truncation!)
+  if (!(bgMedia instanceof HTMLVideoElement)) {
+    try {
+      const mp4Blob = await renderWithWebCodecsMp4({
+        canvas,
+        ctx,
+        config,
+        bgMedia,
+        segments,
+        totalDurationSec,
+        rate,
+        signal,
+        onProgress,
+      });
+      if (mp4Blob) {
+        void audioCtx.close();
+        return {
+          blob: mp4Blob,
+          mimeType: 'video/mp4',
+          durationSec: Math.round(totalDurationSec * 10) / 10,
+          thumbnailDataUrl,
+        };
+      }
+    } catch (err) {
+      void audioCtx.close();
+      throw err;
+    }
+  }
+
+  // Hardened fallback: single-pass MediaRecorder (no 250ms fragmentation!)
+  if (typeof MediaRecorder === 'undefined') {
+    void audioCtx.close();
+    throw new Error('Perangkat/browser ini belum mendukung perekaman video otomatis.');
+  }
+
   const audioDest = audioCtx.createMediaStreamDestination();
   const canvasStream = canvas.captureStream(30);
+  const videoTrack = canvasStream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack | undefined;
   const combinedStream = new MediaStream([
     ...canvasStream.getVideoTracks(),
     ...audioDest.stream.getAudioTracks(),
@@ -759,6 +1079,7 @@ export async function renderReelVideo(params: {
 
   // Schedule all ayah audio buffers precisely on the AudioContext timeline
   const audioStartCtxTime = audioCtx.currentTime + 0.08;
+  const wallStartMs = performance.now() + 80;
   const activeSources: AudioBufferSourceNode[] = [];
   for (const seg of segments) {
     const src = audioCtx.createBufferSource();
@@ -770,12 +1091,12 @@ export async function renderReelVideo(params: {
   }
 
   onProgress?.({ stage: 'recording', label: 'Merekam video 9:16...', percent: 38 });
-
   const finalMime = recorder.mimeType || mimeType || 'video/webm';
 
   const resultBlob = await new Promise<Blob>((resolve, reject) => {
     let rafId = 0;
     let finished = false;
+    let stopRequested = false;
 
     const cleanup = () => {
       cancelAnimationFrame(rafId);
@@ -838,41 +1159,32 @@ export async function renderReelVideo(params: {
       reject(new Error('Terjadi kesalahan saat merekam video.'));
     };
 
-    recorder.start(250);
+    // Single-pass start (NO timeslice fragmentation) for clean container metadata
+    recorder.start();
 
     const tick = () => {
       if (finished) return;
-      const elapsed = Math.max(0, audioCtx.currentTime - audioStartCtxTime);
+      const elapsedCtx = audioCtx.currentTime - audioStartCtxTime;
+      const elapsedWall = (performance.now() - wallStartMs) / 1000;
+      const elapsed = Math.max(0, Math.max(elapsedCtx, elapsedWall));
 
-      // Find active segment
-      let activeIdx = 0;
-      for (let i = 0; i < segments.length; i++) {
-        if (elapsed >= segments[i].startSec - 0.1) {
-          activeIdx = i;
-        }
-      }
-      const seg = segments[activeIdx];
-      const segProgress = Math.max(
-        0,
-        Math.min(1, (elapsed - seg.startSec) / Math.max(0.1, seg.durationSec))
-      );
-
-      // Gentle fade in/out between consecutive ayahs
-      let fadeAlpha = 1;
-      if (elapsed < seg.startSec) {
-        fadeAlpha = Math.max(0.25, 1 - (seg.startSec - elapsed) / 0.28);
-      } else if (seg.endSec - elapsed < 0.2 && activeIdx < segments.length - 1) {
-        fadeAlpha = Math.max(0.35, (seg.endSec - elapsed) / 0.2);
-      }
-
+      const { activeIdx, seg, progress, fadeAlpha } = sampleTimelineFrame(segments, elapsed);
       drawReelFrame(ctx, canvasW, canvasH, config, {
         ayah: seg.ayah,
         ayahIndex: activeIdx,
         totalAyahs: segments.length,
-        progress: segProgress,
+        progress,
         fadeAlpha,
         bgMedia,
       });
+
+      if (typeof videoTrack?.requestFrame === 'function') {
+        try {
+          videoTrack.requestFrame();
+        } catch {
+          // Ignore
+        }
+      }
 
       const pct = 38 + Math.min(58, Math.round((elapsed / totalDurationSec) * 58));
       onProgress?.({
@@ -884,8 +1196,13 @@ export async function renderReelVideo(params: {
         percent: pct,
       });
 
-      if (elapsed >= totalDurationSec) {
-        recorder.stop();
+      if (elapsed >= totalDurationSec + 0.15 && !stopRequested) {
+        stopRequested = true;
+        try {
+          recorder.stop();
+        } catch {
+          // Ignore
+        }
         return;
       }
       rafId = requestAnimationFrame(tick);
@@ -901,3 +1218,4 @@ export async function renderReelVideo(params: {
     thumbnailDataUrl,
   };
 }
+

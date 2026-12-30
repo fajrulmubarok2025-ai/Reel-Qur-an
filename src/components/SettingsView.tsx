@@ -357,9 +357,10 @@ export function SettingsView({
               Reel Quran tidak memakai AI generatif. Teks Arab dan terjemahan diambil dari sumber
               Al-Qur&apos;an daring (eQuran.id dan AlQuran.cloud), sedangkan suara qari diambil dari
               EveryAyah.com. Fitur sorot kata bersifat perkiraan berdasarkan panjang huruf dan
-              durasi audio. Video dibagikan melalui menu Share perangkat (bukan posting otomatis
-              tanpa membuka aplikasi medsos). Harap selalu periksa kembali teks dan suara sebelum
-              diunggah. APK ini juga belum teruji pada perangkat HP Android asli.
+              durasi audio. Video diekspor ke MP4 (H.264/AAC) dan dibagikan lewat menu Share
+              perangkat (bukan posting otomatis tanpa membuka aplikasi medsos). File yang diunduh
+              di APK disimpan di folder <strong>Dokumen/ReelQuran</strong>. Harap selalu periksa
+              kembali teks, suara, dan hasil video di perangkat Anda sebelum diunggah.
             </p>
           </div>
         </section>

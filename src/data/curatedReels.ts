@@ -1456,6 +1456,662 @@ const CURATED_SEEDS: CuratedSeed[] = [
     mood: 'pagi-petang',
     backdropIndex: 5,
   },
+
+  // ===== PELENGKAP PASANGAN & SURAH PENDEK (v1.7.1) =====
+  {
+    surahNumber: 94,
+    ayahNumber: 3,
+    juz: 30,
+    arabic: 'الَّذِي أَنقَضَ ظَهْرَكَ',
+    transliteration: 'Alladzi anqadha zhahrak.',
+    translationId: 'Yang memberatkan punggungmu.',
+    translationEn: 'Which had weighed upon your back.',
+    tafsirShortId: 'Allah selalu melihat betapa berat beban yang pernah engkau tanggung.',
+    mood: 'ketenangan',
+    backdropIndex: 3,
+  },
+  {
+    surahNumber: 89,
+    ayahNumber: 29,
+    juz: 30,
+    arabic: 'فَادْخُلِي فِي عِبَادِي',
+    transliteration: "Fadkhuli fi 'ibadi.",
+    translationId: 'Maka masuklah ke dalam golongan hamba-hamba-Ku.',
+    translationEn: 'And enter among My [righteous] servants.',
+    tafsirShortId: 'Kehormatan tertinggi bagi jiwa yang tenang: disatukan bersama hamba-hamba saleh.',
+    mood: 'ketenangan',
+    backdropIndex: 0,
+  },
+  {
+    surahNumber: 89,
+    ayahNumber: 30,
+    juz: 30,
+    arabic: 'وَادْخُلِي جَنَّتِي',
+    transliteration: 'Wadkhuli jannati.',
+    translationId: 'Dan masuklah ke dalam surga-Ku.',
+    translationEn: 'And enter My Paradise.',
+    tafsirShortId: 'Muara dari seluruh kesabaran dan ketenangan iman di dunia.',
+    mood: 'ketenangan',
+    backdropIndex: 4,
+  },
+  {
+    surahNumber: 108,
+    ayahNumber: 3,
+    juz: 30,
+    arabic: 'إِنَّ شَانِئَكَ هُوَ الْأَبْتَرُ',
+    transliteration: "Inna syani'aka huwal abtar.",
+    translationId: 'Sungguh, orang-orang yang membencimu dialah yang terputus (dari rahmat Allah).',
+    translationEn: 'Indeed, your enemy is the one cut off.',
+    tafsirShortId: 'Tetaplah fokus pada kebaikan dan syukur; pembelaan Allah pasti datang.',
+    mood: 'syukur',
+    backdropIndex: 7,
+  },
+  {
+    surahNumber: 92,
+    ayahNumber: 6,
+    juz: 30,
+    arabic: 'وَصَدَّقَ بِالْحُسْنَىٰ',
+    transliteration: 'Wa shaddaqa bil husna.',
+    translationId: 'Dan membenarkan (adanya pahala) yang terbaik (surga).',
+    translationEn: 'And believes in the best [reward].',
+    tafsirShortId: 'Keyakinan atas janji Allah membuat langkah terasa ringan.',
+    mood: 'rezeki',
+    backdropIndex: 4,
+  },
+  {
+    surahNumber: 92,
+    ayahNumber: 7,
+    juz: 30,
+    arabic: 'فَسَنُيَسِّرُهُ لِلْيُسْرَىٰ',
+    transliteration: 'Fasanuyassiruhu lil yusra.',
+    translationId: 'Maka akan Kami mudahkan baginya jalan menuju kemudahan (kebahagiaan).',
+    translationEn: 'We will ease him toward ease.',
+    tafsirShortId: 'Siapa yang ringan memberi dan bertakwa, Allah mudahkan jalan hidupnya.',
+    mood: 'rezeki',
+    backdropIndex: 7,
+  },
+  {
+    surahNumber: 113,
+    ayahNumber: 4,
+    juz: 30,
+    arabic: 'وَمِن شَرِّ النَّفَّاثَاتِ فِي الْعُقَدِ',
+    transliteration: "Wa min syarrin naffatsati fil 'uqad.",
+    translationId: 'Dan dari kejahatan (perempuan-perempuan) penyihir yang meniup pada buhul-buhul (talinya).',
+    translationEn: 'And from the evil of the blowers in knots.',
+    tafsirShortId: 'Zikir perlindungan yang selalu menenangkan hati pagi dan petang.',
+    mood: 'pagi-petang',
+    backdropIndex: 5,
+  },
+  {
+    surahNumber: 114,
+    ayahNumber: 4,
+    juz: 30,
+    arabic: 'مِن شَرِّ الْوَسْوَاسِ الْخَنَّاسِ',
+    transliteration: 'Min syarril waswasil khannas.',
+    translationId: 'Dari kejahatan (bisikan) setan yang bersembunyi.',
+    translationEn: 'From the evil of the retreating whisperer.',
+    tafsirShortId: 'Memohon keteguhan batin dari bisikan keraguan.',
+    mood: 'pagi-petang',
+    backdropIndex: 5,
+  },
+  {
+    surahNumber: 114,
+    ayahNumber: 5,
+    juz: 30,
+    arabic: 'الَّذِي يُوَسْوِسُ فِي صُدُورِ النَّاسِ',
+    transliteration: 'Alladzi yuwaswisu fi shudurin nas.',
+    translationId: 'Yang membisikkan (kejahatan) ke dalam dada manusia.',
+    translationEn: 'Who whispers [evil] into the breasts of mankind.',
+    tafsirShortId: 'Berlindung kepada Allah adalah penjaga hati paling kuat.',
+    mood: 'pagi-petang',
+    backdropIndex: 9,
+  },
+  {
+    surahNumber: 114,
+    ayahNumber: 6,
+    juz: 30,
+    arabic: 'مِنَ الْجِنَّةِ وَالنَّاسِ',
+    transliteration: 'Minal jinnati wan nas.',
+    translationId: 'Dari (golongan) jin dan manusia.',
+    translationEn: 'From among the jinn and mankind.',
+    tafsirShortId: 'Penutup Al-Qur’an yang mengajarkan manusia selalu bersandar hanya kepada Allah.',
+    mood: 'pagi-petang',
+    backdropIndex: 2,
+  },
+
+  // ===== 8 TEMA BARU YANG BERANEKA RAGAM (v1.7.1) =====
+
+  // Harapan & Optimis
+  {
+    surahNumber: 110,
+    ayahNumber: 1,
+    juz: 30,
+    arabic: 'إِذَا جَاءَ نَصْرُ اللَّهِ وَالْفَتْحُ',
+    transliteration: "Idza ja'a nashrullahi wal fath.",
+    translationId: 'Apabila telah datang pertolongan Allah dan kemenangan.',
+    translationEn: 'When the victory of Allah has come and the conquest.',
+    tafsirShortId: 'Yakinlah bahwa pertolongan Allah selalu tiba pada waktu terbaik-Nya.',
+    mood: 'harapan',
+    backdropIndex: 8,
+  },
+  {
+    surahNumber: 110,
+    ayahNumber: 2,
+    juz: 30,
+    arabic: 'وَرَأَيْتَ النَّاسَ يَدْخُلُونَ فِي دِينِ اللَّهِ أَفْوَاجًا',
+    transliteration: "Wa ra'aitan nasa yadkhuluna fi dinillahi afwaja.",
+    translationId: 'Dan engkau melihat manusia berbondong-bondong masuk agama Allah.',
+    translationEn: 'And you see the people entering into the religion of Allah in multitudes.',
+    tafsirShortId: 'Perjuangan yang tulus akan selalu membuahkan kebaikan yang meluas.',
+    mood: 'harapan',
+    backdropIndex: 0,
+  },
+  {
+    surahNumber: 110,
+    ayahNumber: 3,
+    juz: 30,
+    arabic: 'فَسَبِّحْ بِحَمْدِ رَبِّكَ وَاسْتَغْفِرْهُ ۚ إِنَّهُ كَانَ تَوَّابًا',
+    transliteration: 'Fasabbih bihamdi rabbika wastaghfirh, innahu kana tawwaba.',
+    translationId: 'Maka bertasbihlah dengan memuji Tuhanmu dan mohonlah ampunan kepada-Nya. Sungguh, Dia Maha Penerima tobat.',
+    translationEn: 'Then exalt [Him] with praise of your Lord and ask forgiveness of Him.',
+    tafsirShortId: 'Menyambut kemenangan dengan tasbih, syukur, dan istighfar.',
+    mood: 'harapan',
+    backdropIndex: 4,
+  },
+  {
+    surahNumber: 47,
+    ayahNumber: 7,
+    juz: 26,
+    arabic: 'يَا أَيُّهَا الَّذِينَ آمَنُوا إِن تَنصُرُوا اللَّهَ يَنصُرْكُمْ وَيُثَبِّتْ أَقْدَامَكُمْ',
+    transliteration: 'Ya ayyuhalladzina amanu in tanshuru llaha yanshurkum wa yutsabbit aqdamakum.',
+    translationId: 'Wahai orang-orang yang beriman! Jika kamu menolong (agama) Allah, niscaya Dia akan menolongmu dan meneguhkan kedudukanmu.',
+    translationEn: 'O you who have believed, if you support Allah, He will support you and plant firmly your feet.',
+    tafsirShortId: 'Menolong kebaikan membuka jalan pertolongan Allah dalam urusan kita.',
+    mood: 'harapan',
+    backdropIndex: 8,
+  },
+  {
+    surahNumber: 61,
+    ayahNumber: 13,
+    juz: 28,
+    arabic: 'وَأُخْرَىٰ تُحِبُّونَهَا ۖ نَصْرٌ مِّنَ اللَّهِ وَفَتْحٌ قَرِيبٌ ۗ وَبَشِّرِ الْمُؤْمِنِينَ',
+    transliteration: "Wa ukhra tuhibbunaha, nashrum minallahi wa fathun qarib, wa basysyiril mu'minin.",
+    translationId: 'Dan (ada lagi) karunia yang lain yang kamu sukai (yaitu) pertolongan dari Allah dan kemenangan yang dekat (waktunya). Dan sampaikanlah berita gembira kepada orang-orang mukmin.',
+    translationEn: 'Victory from Allah and an imminent conquest; and give good tidings to the believers.',
+    tafsirShortId: 'Kabar gembira agar selalu optimis menghadapi hari esok.',
+    mood: 'harapan',
+    backdropIndex: 2,
+  },
+
+  // Salat & Khusyuk
+  {
+    surahNumber: 20,
+    ayahNumber: 14,
+    juz: 16,
+    arabic: 'إِنَّنِي أَنَا اللَّهُ لَا إِلَٰهَ إِلَّا أَنَا فَاعْبُدْنِي وَأَقِمِ الصَّلَاةَ لِذِكْرِي',
+    transliteration: "Innani anallahu la ilaha illa ana fa'budni wa aqimish shalata lidzikri.",
+    translationId: 'Sungguh, Aku ini Allah, tidak ada tuhan selain Aku, maka sembahlah Aku dan laksanakanlah salat untuk mengingat-Ku.',
+    translationEn: 'Indeed, I am Allah. There is no deity except Me, so worship Me and establish prayer for My remembrance.',
+    tafsirShortId: 'Salat adalah ruang pulang untuk menenangkan pikiran dan mengingat Allah.',
+    mood: 'sholat',
+    backdropIndex: 0,
+  },
+  {
+    surahNumber: 23,
+    ayahNumber: 1,
+    juz: 18,
+    arabic: 'قَدْ أَفْلَحَ الْمُؤْمِنُونَ',
+    transliteration: "Qad aflahal mu'minun.",
+    translationId: 'Sungguh beruntung orang-orang yang beriman.',
+    translationEn: 'Certainly will the believers have succeeded.',
+    tafsirShortId: 'Keberuntungan sejati dimulai dari keimanan yang terawat.',
+    mood: 'sholat',
+    backdropIndex: 2,
+  },
+  {
+    surahNumber: 23,
+    ayahNumber: 2,
+    juz: 18,
+    arabic: 'الَّذِينَ هُمْ فِي صَلَاتِهِمْ خَاشِعُونَ',
+    transliteration: "Alladzina hum fi shalatihim khasyi'un.",
+    translationId: '(yaitu) orang yang khusyuk dalam salatnya.',
+    translationEn: 'They who are during their prayer humbly submissive.',
+    tafsirShortId: 'Ciri pertama orang beriman yang beruntung: hadirkan hati saat salat.',
+    mood: 'sholat',
+    backdropIndex: 3,
+  },
+  {
+    surahNumber: 96,
+    ayahNumber: 19,
+    juz: 30,
+    arabic: 'كَلَّا لَا تُطِعْهُ وَاسْجُدْ وَاقْتَرِب',
+    transliteration: "Kalla la tuthi'hu wasjud waqtarib.",
+    translationId: 'Sekali-kali tidak! Janganlah kamu patuh kepadanya; tetapi sujudlah dan dekatkanlah (dirimu kepada Allah).',
+    translationEn: 'No! Do not obey him. But prostrate and draw near [to Allah].',
+    tafsirShortId: 'Saat hati letih, sujud adalah cara paling dekat untuk kembali kepada-Nya.',
+    mood: 'sholat',
+    backdropIndex: 5,
+  },
+
+  // Sedekah & Berbagi
+  {
+    surahNumber: 3,
+    ayahNumber: 92,
+    juz: 4,
+    arabic: 'لَن تَنَالُوا الْبِرَّ حَتَّىٰ تُنفِقُوا مِمَّا تُحِبُّونَ ۚ وَمَا تُنفِقُوا مِن شَيْءٍ فَإِنَّ اللَّهَ بِهِ عَلِيمٌ',
+    transliteration: "Lan tanalul birra hatta tunfiqu mimma tuhibbun, wa ma tunfiqu min syai'in fa innallaha bihi 'alim.",
+    translationId: 'Kamu tidak akan memperoleh kebajikan, sebelum kamu menginfakkan sebagian harta yang kamu cintai. Dan apa pun yang kamu infakkan, tentang hal itu sungguh Allah Maha Mengetahui.',
+    translationEn: 'Never will you attain the good [reward] until you spend [in the way of Allah] from that which you love.',
+    tafsirShortId: 'Berbagi dari hal yang paling kita sukai melatih keikhlasan hati.',
+    mood: 'sedekah',
+    backdropIndex: 7,
+  },
+  {
+    surahNumber: 34,
+    ayahNumber: 39,
+    juz: 22,
+    arabic: 'قُلْ إِنَّ رَبِّي يَبْسُطُ الرِّزْقَ لِمَن يَشَاءُ مِنْ عِبَادِهِ وَيَقْدِرُ لَهُ ۚ وَمَا أَنفَقْتُم مِّن شَيْءٍ فَهُوَ يُخْلِفُهُ ۖ وَهُوَ خَيْرُ الرَّازِقِينَ',
+    transliteration: "Qul inna rabbi yabsuthur rizqa limay yasya'u min 'ibadihi wa yaqdiru lah, wa ma anfaqtum min syai'in fahuwa yukhlifuh, wa huwa khairur raziqin.",
+    translationId: 'Katakanlah, "Sungguh, Tuhanku melapangkan rezeki dan membatasinya bagi siapa yang Dia kehendaki di antara hamba-hamba-Nya." Dan apa saja yang kamu infakkan, Allah akan menggantinya dan Dialah pemberi rezeki yang terbaik.',
+    translationEn: 'And whatever thing you spend [in His cause] - He will compensate it.',
+    tafsirShortId: 'Harta yang disedekahkan tidak pernah berkurang; Allah menjamin ganti terbaik.',
+    mood: 'sedekah',
+    backdropIndex: 4,
+  },
+  {
+    surahNumber: 57,
+    ayahNumber: 18,
+    juz: 27,
+    arabic: 'إِنَّ الْمُصَّدِّقِينَ وَالْمُصَّدِّقَاتِ وَأَقْرَضُوا اللَّهَ قَرْضًا حَسَنًا يُضَاعَفُ لَهُمْ وَلَهُمْ أَجْرٌ كَرِيمٌ',
+    transliteration: "Innal mushshaddiqina wal mushshaddiqati wa aqradhullaha qardhan hasanay yudha'afu lahum wa lahum ajrun karim.",
+    translationId: 'Sesungguhnya orang-orang yang bersedekah baik laki-laki maupun perempuan dan meminjamkan kepada Allah dengan pinjaman yang baik, akan dilipatgandakan (balasannya) bagi mereka; dan mereka akan mendapat pahala yang mulia.',
+    translationEn: 'Indeed, the men who practice charity and the women who practice charity will have it multiplied.',
+    tafsirShortId: 'Sedekah adalah tabungan abadi yang berlipat ganda di sisi Allah.',
+    mood: 'sedekah',
+    backdropIndex: 7,
+  },
+  {
+    surahNumber: 92,
+    ayahNumber: 18,
+    juz: 30,
+    arabic: 'الَّذِي يُؤْتِي مَالَهُ يَتَزَكَّىٰ',
+    transliteration: "Alladzi yu'ti malahu yatazakka.",
+    translationId: 'Yang menginfakkan hartanya (di jalan Allah) untuk membersihkan (dirinya).',
+    translationEn: '[He] who gives [from] his wealth to purify himself.',
+    tafsirShortId: 'Sedekah membersihkan harta sekaligus menenangkan jiwa dari sifat kikir.',
+    mood: 'sedekah',
+    backdropIndex: 2,
+  },
+
+  // Jodoh & Pertemuan
+  {
+    surahNumber: 28,
+    ayahNumber: 24,
+    juz: 20,
+    arabic: 'فَسَقَىٰ لَهُمَا ثُمَّ تَوَلَّىٰ إِلَى الظِّلِّ فَقَالَ رَبِّ إِنِّي لِمَا أَنزَلْتَ إِلَيَّ مِنْ خَيْرٍ فَقِيرٌ',
+    transliteration: 'Fasaqa lahuma tsumma tawalla ilazh zhilli faqala rabbi inni lima anzalta ilayya min khairin faqir.',
+    translationId: 'Maka dia (Musa) memberi minum (ternak) kedua perempuan itu, kemudian dia kembali ke tempat yang teduh lalu berdoa, "Ya Tuhanku, sesungguhnya aku sangat memerlukan sesuatu kebaikan (makanan) yang Engkau turunkan kepadaku."',
+    translationEn: 'My Lord, indeed I am, for whatever good You would send down to me, in need.',
+    tafsirShortId: 'Doa Nabi Musa yang masyhur dalam memohon rezeki, kemudahan, dan pasangan terbaik.',
+    mood: 'jodoh',
+    backdropIndex: 6,
+  },
+  {
+    surahNumber: 53,
+    ayahNumber: 45,
+    juz: 27,
+    arabic: 'وَأَنَّهُ خَلَقَ الزَّوْجَيْنِ الذَّكَرَ وَالْأُنثَىٰ',
+    transliteration: 'Wa annahu khalaqaz zaujainidz dzakara wal untsa.',
+    translationId: 'Dan sesungguhnya Dialah yang menciptakan pasangan laki-laki dan perempuan.',
+    translationEn: 'And that He creates the two mates - the male and female.',
+    tafsirShortId: 'Setiap pasangan diciptakan dengan hikmah dan ketetapan yang sudah diatur Allah.',
+    mood: 'jodoh',
+    backdropIndex: 6,
+  },
+  {
+    surahNumber: 49,
+    ayahNumber: 13,
+    juz: 26,
+    arabic: 'يَا أَيُّهَا النَّاسُ إِنَّا خَلَقْنَاكُم مِّن ذَكَرٍ وَأُنثَىٰ وَجَعَلْنَاكُم شُعُوبًا وَقَبَائِلَ لِتَعَارَفُوا ۚ إِنَّ أَكْرَمَكُمْ عِندَ اللَّهِ أَتْقَاكُمْ ۚ إِنَّ اللَّهَ عَلِيمٌ خَبِيرٌ',
+    transliteration: "Ya ayyuhan nasu inna khalaqnakum min dzakariw wa untsa wa ja'alnakum syu'ubaw wa qaba'ila lita'arafu, inna akramakum 'indallahi atqakum, innallaha 'alimun khabir.",
+    translationId: 'Wahai manusia! Sungguh, Kami telah menciptakan kamu dari seorang laki-laki dan seorang perempuan, kemudian Kami jadikan kamu berbangsa-bangsa dan bersuku-suku agar kamu saling mengenal. Sungguh, yang paling mulia di antara kamu di sisi Allah ialah orang yang paling bertakwa.',
+    translationEn: 'Indeed, the most noble of you in the sight of Allah is the most righteous of you.',
+    tafsirShortId: 'Ukuran kemuliaan seorang manusia adalah ketakwaannya, bukan status duniawi.',
+    mood: 'jodoh',
+    backdropIndex: 8,
+  },
+
+  // Malam & Tahajud
+  {
+    surahNumber: 17,
+    ayahNumber: 79,
+    juz: 15,
+    arabic: 'وَمِنَ اللَّيْلِ فَتَهَجَّدْ بِهِ نَافِلَةً لَّكَ عَسَىٰ أَن يَبْعَثَكَ رَبُّكَ مَقَامًا مَّحْمُودًا',
+    transliteration: "Wa minal laili fatahajjad bihi nafilatal laka 'asa ay yab'atsaka rabbuka maqamam mahmuda.",
+    translationId: 'Dan pada sebagian malam, lakukanlah salat tahajud (sebagai suatu ibadah) tambahan bagimu: mudah-mudahan Tuhanmu mengangkatmu ke tempat yang terpuji.',
+    translationEn: 'And from [part of] the night, pray with it as additional [worship] for you.',
+    tafsirShortId: 'Keheningan malam adalah waktu paling jujur untuk mengadu kepada Allah.',
+    mood: 'malam',
+    backdropIndex: 5,
+  },
+  {
+    surahNumber: 73,
+    ayahNumber: 1,
+    juz: 29,
+    arabic: 'يَا أَيُّهَا الْمُزَّمِّلُ',
+    transliteration: 'Ya ayyuhal muzzammil.',
+    translationId: 'Wahai orang yang berselimut (Muhammad)!',
+    translationEn: 'O you who wraps himself [in clothing].',
+    tafsirShortId: 'Panggilan hangat untuk bangkit menyapa Rabb di kesunyian malam.',
+    mood: 'malam',
+    backdropIndex: 5,
+  },
+  {
+    surahNumber: 73,
+    ayahNumber: 2,
+    juz: 29,
+    arabic: 'قُمِ اللَّيْلَ إِلَّا قَلِيلًا',
+    transliteration: 'Qumil laila illa qalila.',
+    translationId: 'Bangunlah (untuk salat) pada malam hari, kecuali sebagian kecil.',
+    translationEn: 'Arise [to pray] the night, except for a little.',
+    tafsirShortId: 'Sedikit waktu malam bersama Allah menguatkan seluruh hari esok.',
+    mood: 'malam',
+    backdropIndex: 9,
+  },
+  {
+    surahNumber: 97,
+    ayahNumber: 2,
+    juz: 30,
+    arabic: 'وَمَا أَدْرَاكَ مَا لَيْلَةُ الْقَدْرِ',
+    transliteration: 'Wa ma adraka ma lailatul qadr.',
+    translationId: 'Dan tahukah kamu apakah malam kemuliaan itu?',
+    translationEn: 'And what can make you know what is the Night of Decree?',
+    tafsirShortId: 'Malam agung yang lebih berharga daripada panjangnya usia.',
+    mood: 'malam',
+    backdropIndex: 5,
+  },
+  {
+    surahNumber: 97,
+    ayahNumber: 3,
+    juz: 30,
+    arabic: 'لَيْلَةُ الْقَدْرِ خَيْرٌ مِّنْ أَلْفِ شَهْرٍ',
+    transliteration: 'Lailatul qadri khairum min alfi syahr.',
+    translationId: 'Malam kemuliaan itu lebih baik daripada seribu bulan.',
+    translationEn: 'The Night of Decree is better than a thousand months.',
+    tafsirShortId: 'Satu malam penuh ibadah bernilai lebih baik dari 83 tahun kebaikan.',
+    mood: 'malam',
+    backdropIndex: 9,
+  },
+  {
+    surahNumber: 97,
+    ayahNumber: 4,
+    juz: 30,
+    arabic: 'تَنَزَّلُ الْمَلَائِكَةُ وَالرُّوحُ فِيهَا بِإِذْنِ رَبِّهِم مِّن كُلِّ أَمْرٍ',
+    transliteration: "Tanazzalul mala'ikatu war ruhu fiha bi'idzni rabbihim min kulli amr.",
+    translationId: 'Pada malam itu turun para malaikat dan Ruh (Jibril) dengan izin Tuhannya untuk mengatur semua urusan.',
+    translationEn: 'The angels and the Spirit descend therein by permission of their Lord.',
+    tafsirShortId: 'Malam penuh rahmat dan ketenangan di setiap penjuru bumi.',
+    mood: 'malam',
+    backdropIndex: 5,
+  },
+  {
+    surahNumber: 97,
+    ayahNumber: 5,
+    juz: 30,
+    arabic: 'سَلَامٌ هِيَ حَتَّىٰ مَطْلَعِ الْفَجْرِ',
+    transliteration: "Salamun hiya hatta mathla'il fajr.",
+    translationId: 'Sejahteralah (malam itu) sampai terbit fajar.',
+    translationEn: 'Peace it is until the emergence of dawn.',
+    tafsirShortId: 'Salam kedamaian yang menyelimuti jiwa hingga cahaya subuh menyapa.',
+    mood: 'malam',
+    backdropIndex: 0,
+  },
+
+  // Jujur & Amanah
+  {
+    surahNumber: 9,
+    ayahNumber: 119,
+    juz: 11,
+    arabic: 'يَا أَيُّهَا الَّذِينَ آمَنُوا اتَّقُوا اللَّهَ وَكُونُوا مَعَ الصَّادِقِينَ',
+    transliteration: "Ya ayyuhalladzina amanuttaqullaha wa kunu ma'ash shadiqin.",
+    translationId: 'Wahai orang-orang yang beriman! Bertakwalah kepada Allah, dan bersamalah kamu dengan orang-orang yang benar.',
+    translationEn: 'O you who have believed, fear Allah and be with those who are true.',
+    tafsirShortId: 'Kejujuran dan lingkungan yang baik menjaga arah hidup tetap lurus.',
+    mood: 'kejujuran',
+    backdropIndex: 2,
+  },
+  {
+    surahNumber: 33,
+    ayahNumber: 70,
+    juz: 22,
+    arabic: 'يَا أَيُّهَا الَّذِينَ آمَنُوا اتَّقُوا اللَّهَ وَقُولُوا قَوْلًا سَدِيدًا',
+    transliteration: 'Ya ayyuhalladzina amanuttaqullaha wa qulu qaulan sadida.',
+    translationId: 'Wahai orang-orang yang beriman! Bertakwalah kamu kepada Allah dan ucapkanlah perkataan yang benar.',
+    translationEn: 'O you who have believed, fear Allah and speak words of appropriate justice.',
+    tafsirShortId: 'Perkataan yang jujur dan tepat menumbuhkan kepercayaan.',
+    mood: 'kejujuran',
+    backdropIndex: 3,
+  },
+  {
+    surahNumber: 33,
+    ayahNumber: 71,
+    juz: 22,
+    arabic: 'يُصْلِحْ لَكُمْ أَعْمَالَكُمْ وَيَغْفِرْ لَكُمْ ذُنُوبَكُمْ ۗ وَمَن يُطِعِ اللَّهَ وَرَسُولَهُ فَقَدْ فَازَ فَوْزًا عَظِيمًا',
+    transliteration: "Yushlih lakum a'malakum wa yaghfir lakum dzunubakum, wa may yuthi'illaha wa rasulahu faqad faza fauzan 'azhima.",
+    translationId: 'Niscaya Allah akan memperbaiki amal-amalmu dan mengampuni dosa-dosamu. Dan barang siapa menaati Allah dan Rasul-Nya, maka sungguh, dia menang dengan kemenangan yang agung.',
+    translationEn: 'He will [then] amend for you your deeds and forgive you your sins.',
+    tafsirShortId: 'Berkah kejujuran: Allah memperbaiki amal dan melapangkan ampunan.',
+    mood: 'kejujuran',
+    backdropIndex: 0,
+  },
+  {
+    surahNumber: 23,
+    ayahNumber: 8,
+    juz: 18,
+    arabic: 'وَالَّذِينَ هُمْ لِأَمَانَاتِهِمْ وَعَهْدِهِمْ رَاعُونَ',
+    transliteration: "Walladzina hum li'amanatihim wa 'ahdihim ra'un.",
+    translationId: 'Dan (sungguh beruntung) orang yang memelihara amanat-amanat dan janjinya.',
+    translationEn: 'And they who are to their trusts and their promises attentive.',
+    tafsirShortId: 'Menepati janji dan amanah adalah tanda kedewasaan iman.',
+    mood: 'kejujuran',
+    backdropIndex: 7,
+  },
+
+  // Hijrah & Pemuda
+  {
+    surahNumber: 18,
+    ayahNumber: 10,
+    juz: 15,
+    arabic: 'إِذْ أَوَى الْفِتْيَةُ إِلَى الْكَهْفِ فَقَالُوا رَبَّنَا آتِنَا مِن لَّدُنكَ رَحْمَةً وَهَيِّئْ لَنَا مِنْ أَمْرِنَا رَشَدًا',
+    transliteration: "Idz awal fityatu ilal kahfi faqalu rabbana atina mil ladunka rahmataw wa hayyi' lana min amrina rasyada.",
+    translationId: '(Ingatlah) ketika pemuda-pemuda itu berlindung ke dalam gua lalu mereka berdoa, "Ya Tuhan kami. Berikanlah rahmat kepada kami dari sisi-Mu dan sempurnakanlah petunjuk yang lurus bagi kami dalam urusan kami."',
+    translationEn: 'Our Lord, grant us from Yourself mercy and prepare for us from our affair right guidance.',
+    tafsirShortId: 'Doa para pemuda Ashabul Kahfi saat memilih menjaga iman.',
+    mood: 'pemuda',
+    backdropIndex: 3,
+  },
+  {
+    surahNumber: 18,
+    ayahNumber: 13,
+    juz: 15,
+    arabic: 'نَّحْنُ نَقُصُّ عَلَيْكَ نَبَأَهُم بِالْحَقِّ ۚ إِنَّهُمْ فِتْيَةٌ آمَنُوا بِرَبِّهِمْ وَزِدْنَاهُمْ هُدًى',
+    transliteration: "Nahnu naqushshu 'alaika naba'ahum bil haqq, innahum fityatun amanu birabbihim wa zidnahum huda.",
+    translationId: 'Kami ceritakan kepadamu (Muhammad) kisah mereka dengan sebenarnya. Sesungguhnya mereka adalah pemuda-pemuda yang beriman kepada Tuhan mereka, dan Kami tambahkan petunjuk kepada mereka.',
+    translationEn: 'Indeed, they were youths who believed in their Lord, and We increased them in guidance.',
+    tafsirShortId: 'Berani melangkah baik di usia muda mengundang tambahan hidayah dari Allah.',
+    mood: 'pemuda',
+    backdropIndex: 1,
+  },
+  {
+    surahNumber: 29,
+    ayahNumber: 69,
+    juz: 21,
+    arabic: 'وَالَّذِينَ جَاهَدُوا فِينَا لَنَهْدِيَنَّهُمْ سُبُلَنَا ۚ وَإِنَّ اللَّهَ لَمَعَ الْمُحْسِنِينَ',
+    transliteration: "Walladzina jahadu fina lanahdiyannahum subulana, wa innallaha lama'al muhsinin.",
+    translationId: 'Dan orang-orang yang berjihad untuk (mencari keridhaan) Kami, Kami akan tunjukkan kepada mereka jalan-jalan Kami. Dan sungguh, Allah beserta orang-orang yang berbuat baik.',
+    translationEn: 'And those who strive for Us - We will surely guide them to Our ways.',
+    tafsirShortId: 'Setiap usaha sungguh-sungguh untuk berubah baik pasti dibimbing Allah.',
+    mood: 'pemuda',
+    backdropIndex: 8,
+  },
+  {
+    surahNumber: 46,
+    ayahNumber: 13,
+    juz: 26,
+    arabic: 'إِنَّ الَّذِينَ قَالُوا رَبُّنَا اللَّهُ ثُمَّ اسْتَقَامُوا فَلَا خَوْفٌ عَلَيْهِمْ وَلَا هُمْ يَحْزَنُونَ',
+    transliteration: 'Innal ladzina qalu rabbunallahu tsummastaqamu fala khaufun ‘alaihim wa la hum yahzanun.',
+    translationId: 'Sesungguhnya orang-orang yang berkata, "Tuhan kami adalah Allah," kemudian mereka tetap istikamah tidak ada rasa khawatir pada mereka, dan mereka tidak (pula) bersedih hati.',
+    translationEn: 'Indeed, those who have said, "Our Lord is Allah," and then remained on a right course - there will be no fear concerning them.',
+    tafsirShortId: 'Istikamah menjadikan hati tenang tanpa rasa takut dan sedih berlebihan.',
+    mood: 'pemuda',
+    backdropIndex: 2,
+  },
+
+  // Alam & Tadabbur
+  {
+    surahNumber: 88,
+    ayahNumber: 17,
+    juz: 30,
+    arabic: 'أَفَلَا يَنظُرُونَ إِلَى الْإِبِلِ كَيْفَ خُلِقَتْ',
+    transliteration: 'Afala yanzhuruna ilal ibili kaifa khuliqat.',
+    translationId: 'Maka tidakkah mereka memperhatikan unta, bagaimana diciptakan?',
+    translationEn: 'Then do they not look at the camels - how they are created?',
+    tafsirShortId: 'Tadabbur ciptaan Allah menumbuhkan rasa kagum dan rendah hati.',
+    mood: 'alam',
+    backdropIndex: 1,
+  },
+  {
+    surahNumber: 88,
+    ayahNumber: 18,
+    juz: 30,
+    arabic: 'وَإِلَى السَّمَاءِ كَيْفَ رُفِعَتْ',
+    transliteration: "Wa ilas sama'i kaifa rufi'at.",
+    translationId: 'Dan langit, bagaimana ditinggikan?',
+    translationEn: 'And at the sky - how it is raised?',
+    tafsirShortId: 'Langit luas tanpa tiang adalah tanda kebesaran Sang Pencipta.',
+    mood: 'alam',
+    backdropIndex: 5,
+  },
+  {
+    surahNumber: 88,
+    ayahNumber: 19,
+    juz: 30,
+    arabic: 'وَإِلَى الْجِبَالِ كَيْفَ نُصِبَتْ',
+    transliteration: 'Wa ilal jibali kaifa nushibat.',
+    translationId: 'Dan gunung-gunung bagaimana ditegakkan?',
+    translationEn: 'And at the mountains - how they are erected?',
+    tafsirShortId: 'Keteguhan gunung mengingatkan kita pada keseimbangan alam yang sempurna.',
+    mood: 'alam',
+    backdropIndex: 3,
+  },
+  {
+    surahNumber: 88,
+    ayahNumber: 20,
+    juz: 30,
+    arabic: 'وَإِلَى الْأَرْضِ كَيْفَ سُطِحَتْ',
+    transliteration: 'Wa ilal ardhi kaifa suthihat.',
+    translationId: 'Dan bumi bagaimana dihamparkan?',
+    translationEn: 'And at the earth - how it is spread out?',
+    tafsirShortId: 'Bumi dihamparkan agar manusia nyaman hidup, belajar, dan bersyukur.',
+    mood: 'alam',
+    backdropIndex: 7,
+  },
+  {
+    surahNumber: 91,
+    ayahNumber: 1,
+    juz: 30,
+    arabic: 'وَالشَّمْسِ وَضُحَاهَا',
+    transliteration: 'Wasy syamsi wa dhuhaha.',
+    translationId: 'Demi matahari dan sinarnya pada pagi hari.',
+    translationEn: 'By the sun and its brightness.',
+    tafsirShortId: 'Setiap pagi yang cerah adalah kesempatan baru untuk berbuat baik.',
+    mood: 'alam',
+    backdropIndex: 8,
+  },
+  {
+    surahNumber: 91,
+    ayahNumber: 2,
+    juz: 30,
+    arabic: 'وَالْقَمَرِ إِذَا تَلَاهَا',
+    transliteration: 'Wal qamari idza talaha.',
+    translationId: 'Demi bulan apabila mengiringinya.',
+    translationEn: 'And [by] the moon when it follows it.',
+    tafsirShortId: 'Pergantian siang dan malam bergerak teratur atas izin Allah.',
+    mood: 'alam',
+    backdropIndex: 5,
+  },
+  {
+    surahNumber: 91,
+    ayahNumber: 3,
+    juz: 30,
+    arabic: 'وَالنَّهَارِ إِذَا جَلَّاهَا',
+    transliteration: 'Wan nahari idza jallaha.',
+    translationId: 'Demi siang apabila menampakkannya.',
+    translationEn: 'And [by] the day when it displays it.',
+    tafsirShortId: 'Terang siang memberi ruang untuk bekerja dan memberi manfaat.',
+    mood: 'alam',
+    backdropIndex: 8,
+  },
+  {
+    surahNumber: 91,
+    ayahNumber: 4,
+    juz: 30,
+    arabic: 'وَاللَّيْلِ إِذَا يَغْشَاهَا',
+    transliteration: 'Wal laili idza yaghsyaha.',
+    translationId: 'Demi malam apabila menutupinya (gelap gulita).',
+    translationEn: 'And [by] the night when it covers it.',
+    tafsirShortId: 'Malam yang tenang menjadi waktu rehat dan bermuhasabah.',
+    mood: 'alam',
+    backdropIndex: 9,
+  },
+  {
+    surahNumber: 78,
+    ayahNumber: 6,
+    juz: 30,
+    arabic: 'أَلَمْ نَجْعَلِ الْأَرْضَ مِهَادًا',
+    transliteration: "Alam naj'alil ardha mihada.",
+    translationId: 'Bukankah Kami telah menjadikan bumi sebagai hamparan?',
+    translationEn: 'Have We not made the earth a resting place?',
+    tafsirShortId: 'Bumi diciptakan penuh kenyamanan sebagai tempat berpijak hamba-Nya.',
+    mood: 'alam',
+    backdropIndex: 7,
+  },
+  {
+    surahNumber: 78,
+    ayahNumber: 7,
+    juz: 30,
+    arabic: 'وَالْجِبَالَ أَوْتَادًا',
+    transliteration: 'Wal jibala autada.',
+    translationId: 'Dan gunung-gunung sebagai pasak?',
+    translationEn: 'And the mountains as stakes?',
+    tafsirShortId: 'Setiap ciptaan memiliki fungsi yang rapi dalam hikmah Ilahi.',
+    mood: 'alam',
+    backdropIndex: 3,
+  },
+  {
+    surahNumber: 78,
+    ayahNumber: 10,
+    juz: 30,
+    arabic: 'وَجَعَلْنَا اللَّيْلَ لِبَاسًا',
+    transliteration: "Wa ja'alnal laila libasa.",
+    translationId: 'Dan Kami menjadikan malam sebagai pakaian.',
+    translationEn: 'And made the night as clothing.',
+    tafsirShortId: 'Kegelapan malam menaungi jiwa yang lelah agar kembali tenang.',
+    mood: 'alam',
+    backdropIndex: 9,
+  },
+  {
+    surahNumber: 78,
+    ayahNumber: 11,
+    juz: 30,
+    arabic: 'وَجَعَلْنَا النَّهَارَ مَعَاشًا',
+    transliteration: "Wa ja'alnan nahara ma'asya.",
+    translationId: 'Dan Kami menjadikan siang untuk mencari penghidupan.',
+    translationEn: 'And made the day for livelihood.',
+    tafsirShortId: 'Keseimbangan istirahat dan ikhtiar menjaga kesehatan jiwa raga.',
+    mood: 'alam',
+    backdropIndex: 8,
+  },
 ];
 
 export const CURATED_REELS: ReelAyah[] = CURATED_SEEDS.map((seed) => {
@@ -1480,12 +2136,88 @@ export const CURATED_REELS: ReelAyah[] = CURATED_SEEDS.map((seed) => {
   };
 });
 
+export interface CuratedReelGroup {
+  id: string;
+  surahNumber: number;
+  surahNameLatin: string;
+  startAyah: number;
+  endAyah: number;
+  juz: number;
+  mood: MoodId;
+  backdropIndex: number;
+  ayahs: ReelAyah[];
+}
+
 export function getCuratedByMood(mood: MoodId): ReelAyah[] {
   if (mood === 'pilihan') {
     return CURATED_REELS;
   }
   const filtered = CURATED_REELS.filter((r) => r.mood === mood);
   return filtered.length > 0 ? filtered : CURATED_REELS;
+}
+
+/**
+ * Groups consecutive ayahs from the SAME surah and SAME mood into one unified ready-to-make card
+ * (for example Al-Insyirah 94:5–6, Al-'Asr 103:1–3, Al-Ikhlas 112:1–4, Taha 20:25–28).
+ */
+export function getGroupedCuratedByMood(mood: MoodId, maxPerGroup = 6): CuratedReelGroup[] {
+  const source = getCuratedByMood(mood);
+  // Group buckets by mood + surah, then sort by ayahNumber and merge consecutive verses
+  const bucketMap = new Map<string, ReelAyah[]>();
+  const bucketOrder: string[] = [];
+
+  for (const ayah of source) {
+    const bucketKey = `${ayah.mood ?? 'pilihan'}:${ayah.surahNumber}`;
+    if (!bucketMap.has(bucketKey)) {
+      bucketMap.set(bucketKey, []);
+      bucketOrder.push(bucketKey);
+    }
+    bucketMap.get(bucketKey)!.push(ayah);
+  }
+
+  const groups: CuratedReelGroup[] = [];
+  for (const key of bucketOrder) {
+    const sorted = bucketMap.get(key)!.slice().sort((a, b) => a.ayahNumber - b.ayahNumber);
+    let current: ReelAyah[] = [];
+
+    const flush = () => {
+      if (current.length === 0) return;
+      const first = current[0];
+      const last = current[current.length - 1];
+      groups.push({
+        id:
+          current.length === 1
+            ? `${first.surahNumber}:${first.ayahNumber}`
+            : `${first.surahNumber}:${first.ayahNumber}-${last.ayahNumber}`,
+        surahNumber: first.surahNumber,
+        surahNameLatin: first.surahNameLatin,
+        startAyah: first.ayahNumber,
+        endAyah: last.ayahNumber,
+        juz: first.juz,
+        mood: first.mood ?? 'ketenangan',
+        backdropIndex: first.backdropIndex,
+        ayahs: current,
+      });
+      current = [];
+    };
+
+    for (const item of sorted) {
+      const prev = current[current.length - 1];
+      if (
+        prev &&
+        item.ayahNumber === prev.ayahNumber + 1 &&
+        current.length < maxPerGroup
+      ) {
+        current.push(item);
+      } else {
+        flush();
+        current = [item];
+      }
+    }
+    flush();
+  }
+
+  return groups;
 }
 
 export function getDailyCuratedAyah(date: Date = new Date(), usedKeys?: Set<string>): ReelAyah {

@@ -13,7 +13,15 @@ export type MoodId =
   | 'akhlak'
   | 'ilmu'
   | 'akhirat'
-  | 'pagi-petang';
+  | 'pagi-petang'
+  | 'harapan'
+  | 'sholat'
+  | 'sedekah'
+  | 'jodoh'
+  | 'malam'
+  | 'kejujuran'
+  | 'pemuda'
+  | 'alam';
 
 export type LanguageMode = 'id' | 'en' | 'both';
 

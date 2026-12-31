@@ -1,17 +1,15 @@
 {
   "appId": "id.reelquran.app",
-  "version": "1.7.0",
-  "versionCode": 10016,
+  "version": "1.7.1",
+  "versionCode": 10017,
   "releaseDate": "2026-12-31",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Tandai status Sudah Diunggah per platform (IG, TikTok, FB, YT, WA) di halaman Riwayat lengkap dengan filter status.",
-    "Kalender Antrean Konten 7 Hari dengan fitur Isi Otomatis dari ayat yang belum pernah dibuat.",
-    "Mode Seri Surah Bersambung (pilih surah & jumlah ayat 3/4/5 per episode) untuk membagi surah panjang otomatis.",
-    "Ekspor Cover Thumbnail khusus grid profil Reels/TikTok di dalam panel Paket Gambar (Carousel).",
-    "Pilihan animasi transisi teks antar ayat (Geser Atas / Fade Lembut / Statis) dan sakelar Slow Zoom latar foto.",
-    "Ekspor & pulihkan cadangan data lokal (.json) untuk mengamankan daftar Sudah Dibuat, Favorit, Preset, Jadwal, dan Setelan."
+    "Ayat berurutan dari surah & tema yang sama (seperti Al-Insyirah 94:5–6, Al-'Asr 103:1–3, Al-Ikhlas 112:1–4, Al-Falaq 113:1–5, An-Nas 114:1–6) kini otomatis digabung menjadi 1 kartu siap buat.",
+    "8 tema baru yang beraneka ragam: Harapan & Optimis, Salat & Khusyuk, Sedekah & Berbagi, Jodoh & Pertemuan, Malam & Tahajud, Jujur & Amanah, Hijrah & Pemuda, serta Alam & Tadabbur (total 20 tema).",
+    "Koleksi ayat pilihan bertambah menjadi 169 ayat lengkap tanpa duplikat, termasuk pelengkap pasangan surah pendek.",
+    "Kunci Sudah Dibuat, Buka Kunci 2 langkah, dan Favorit tetap bekerja rapi untuk kartu gabungan multi-ayat."
   ]
 }

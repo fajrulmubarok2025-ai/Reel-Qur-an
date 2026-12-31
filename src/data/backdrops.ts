@@ -114,4 +114,12 @@ export const MOOD_OPTIONS: { id: MoodId; label: string; description: string }[] 
   { id: 'ilmu', label: 'Ilmu & Semangat', description: 'Belajar, berkarya & terus melangkah' },
   { id: 'akhirat', label: 'Muhasabah', description: 'Pengingat waktu, amal & akhirat' },
   { id: 'pagi-petang', label: 'Pagi & Perlindungan', description: 'Zikir penjagaan & tawakal' },
+  { id: 'harapan', label: 'Harapan & Optimis', description: 'Jangan putus asa & yakin pertolongan Allah' },
+  { id: 'sholat', label: 'Salat & Khusyuk', description: 'Mendirikan salat, sujud & penguat jiwa' },
+  { id: 'sedekah', label: 'Sedekah & Berbagi', description: 'Infak, keberkahan harta & kepedulian' },
+  { id: 'jodoh', label: 'Jodoh & Pertemuan', description: 'Pasangan, ketetapan & penyejuk hati' },
+  { id: 'malam', label: 'Malam & Tahajud', description: 'Sunyi malam, qiyamul lail & kemuliaan' },
+  { id: 'kejujuran', label: 'Jujur & Amanah', description: 'Menjaga lisan, keadilan & menepati janji' },
+  { id: 'pemuda', label: 'Hijrah & Pemuda', description: 'Berani berubah baik & menjaga istikamah' },
+  { id: 'alam', label: 'Alam & Tadabbur', description: 'Tanda kebesaran Allah di langit & bumi' },
 ];

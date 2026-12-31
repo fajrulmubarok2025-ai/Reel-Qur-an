@@ -11,7 +11,11 @@ import {
   Trash2,
 } from 'lucide-react';
 import { MOOD_OPTIONS } from '../data/backdrops';
-import { CURATED_REELS, getCuratedByMood } from '../data/curatedReels';
+import {
+  CURATED_REELS,
+  getGroupedCuratedByMood,
+  type CuratedReelGroup,
+} from '../data/curatedReels';
 import { JUZ_LIST, matchesSurahQuery, SURAHS } from '../data/surahs';
 import { getSurahThemeRecommendation, getTemplateById } from '../data/templates';
 import { bookmarkToReelAyah, getAyahKey } from '../services/storage';
@@ -73,27 +77,35 @@ export function TemaSuggestionsView({
   const [query, setQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const moodSuggestions: ReelAyah[] = useMemo(() => getCuratedByMood(mood), [mood]);
-  const usedInMoodCount = useMemo(
-    () =>
-      moodSuggestions.filter((a) => usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))).length,
-    [moodSuggestions, usedAyahKeys]
+  const allGroups: CuratedReelGroup[] = useMemo(() => getGroupedCuratedByMood('pilihan'), []);
+  const moodGroups: CuratedReelGroup[] = useMemo(
+    () => (mood === 'pilihan' ? allGroups : getGroupedCuratedByMood(mood)),
+    [mood, allGroups]
   );
-  const unusedInMoodCount = moodSuggestions.length - usedInMoodCount;
 
-  const suggestions: ReelAyah[] = useMemo(() => {
+  const isGroupUsed = (group: CuratedReelGroup) =>
+    group.ayahs.some((a) => usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber)));
+
+  const moodAyahCount = useMemo(
+    () => moodGroups.reduce((sum, g) => sum + g.ayahs.length, 0),
+    [moodGroups]
+  );
+
+  const usedInMoodCount = useMemo(
+    () => moodGroups.filter((g) => isGroupUsed(g)).length,
+    [moodGroups, usedAyahKeys]
+  );
+  const unusedInMoodCount = moodGroups.length - usedInMoodCount;
+
+  const suggestions: CuratedReelGroup[] = useMemo(() => {
     if (usedFilter === 'belum') {
-      return moodSuggestions.filter(
-        (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
-      );
+      return moodGroups.filter((g) => !isGroupUsed(g));
     }
     if (usedFilter === 'sudah') {
-      return moodSuggestions.filter((a) =>
-        usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
-      );
+      return moodGroups.filter((g) => isGroupUsed(g));
     }
-    return moodSuggestions;
-  }, [moodSuggestions, usedFilter, usedAyahKeys]);
+    return moodGroups;
+  }, [moodGroups, usedFilter, usedAyahKeys]);
 
   const activeMoodMeta = useMemo(
     () => MOOD_OPTIONS.find((m) => m.id === mood) ?? MOOD_OPTIONS[0],
@@ -129,21 +141,15 @@ export function TemaSuggestionsView({
   };
 
   const handlePickRandomUnused = () => {
-    const moodUnused = moodSuggestions.filter(
-      (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
-    );
-    const pool =
-      moodUnused.length > 0
-        ? moodUnused
-        : CURATED_REELS.filter(
-            (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
-          );
+    const moodUnused = moodGroups.filter((g) => !isGroupUsed(g));
+    const pool = moodUnused.length > 0 ? moodUnused : allGroups.filter((g) => !isGroupUsed(g));
     if (pool.length === 0) return;
     const chosen = pool[Math.floor(Math.random() * pool.length)];
     const themeRec = getSurahThemeRecommendation(chosen.surahNumber);
-    onUseAyahInStudio(
+    onUseRangeInStudio(
       chosen.surahNumber,
-      chosen.ayahNumber,
+      chosen.startAyah,
+      chosen.endAyah,
       themeRec.backdropId,
       themeRec.templateId,
       themeRec.scrimOpacity
@@ -159,11 +165,30 @@ export function TemaSuggestionsView({
     }
   };
 
+  const handleUnlockGroupClick = (groupKey: string, keysToUnlock: string[]) => {
+    if (confirmUnlockKey === groupKey) {
+      keysToUnlock.forEach((k) => onUnlockUsedAyah(k));
+      setConfirmUnlockKey(null);
+    } else {
+      setConfirmUnlockKey(groupKey);
+    }
+  };
+
+  const handleToggleGroupBookmark = (group: CuratedReelGroup, allSaved: boolean) => {
+    if (allSaved) {
+      group.ayahs.forEach((a) => onToggleBookmark(a));
+    } else {
+      group.ayahs.forEach((a) => {
+        if (!bookmarkedIdSet.has(getAyahKey(a.surahNumber, a.ayahNumber))) {
+          onToggleBookmark(a);
+        }
+      });
+    }
+  };
+
   const totalUnusedAll = useMemo(
-    () =>
-      CURATED_REELS.filter((a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber)))
-        .length,
-    [usedAyahKeys]
+    () => allGroups.filter((g) => !isGroupUsed(g)).length,
+    [allGroups, usedAyahKeys]
   );
 
   return (
@@ -175,7 +200,7 @@ export function TemaSuggestionsView({
               Saran Ayat &amp; Favorit
             </h1>
             <p className="mt-1 text-sm text-[#14201D]/65 dark:text-[#F3EFE6]/65 tabular-nums">
-              {CURATED_REELS.length} ayat pilihan siap buat ({totalUnusedAll} belum dibuat video) · ayat yang sudah dibuat terkunci otomatis
+              {allGroups.length} kartu siap buat ({CURATED_REELS.length} ayat · {totalUnusedAll} kartu belum dibuat) · ayat berurutan digabung otomatis
             </p>
           </div>
           <div className="flex items-center gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8 self-start overflow-x-auto max-w-full">
@@ -231,7 +256,7 @@ export function TemaSuggestionsView({
                 <div className="flex items-center gap-2 flex-wrap">
                   {(
                     [
-                      { id: 'semua', label: `Semua (${moodSuggestions.length})` },
+                      { id: 'semua', label: `Semua (${moodGroups.length})` },
                       { id: 'belum', label: `Belum Dibuat (${unusedInMoodCount})` },
                       { id: 'sudah', label: `Sudah Dibuat (${usedInMoodCount})` },
                     ] as { id: UsedFilter; label: string }[]
@@ -264,7 +289,9 @@ export function TemaSuggestionsView({
 
               <div className="flex items-center justify-between gap-2 text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 px-0.5">
                 <span>{activeMoodMeta.description}</span>
-                <span className="tabular-nums shrink-0">{suggestions.length} ditampilkan</span>
+                <span className="tabular-nums shrink-0">
+                  {suggestions.length} kartu · {moodAyahCount} ayat
+                </span>
               </div>
             </div>
 
@@ -286,17 +313,30 @@ export function TemaSuggestionsView({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {suggestions.map((ayah) => {
-                  const ayahKey = getAyahKey(ayah.surahNumber, ayah.ayahNumber);
-                  const isUsed = usedAyahKeys.has(ayahKey);
-                  const themeRec = getSurahThemeRecommendation(ayah.surahNumber);
+                {suggestions.map((group) => {
+                  const usedKeysInGroup = group.ayahs
+                    .map((a) => getAyahKey(a.surahNumber, a.ayahNumber))
+                    .filter((k) => usedAyahKeys.has(k));
+                  const isUsed = usedKeysInGroup.length > 0;
+                  const allUsed = usedKeysInGroup.length === group.ayahs.length;
+                  const isMulti = group.ayahs.length > 1;
+                  const themeRec = getSurahThemeRecommendation(group.surahNumber);
                   const tpl = getTemplateById(themeRec.templateId);
-                  const isSaved = bookmarkedIdSet.has(ayahKey);
-                  const confirmingUnlock = confirmUnlockKey === ayahKey;
+                  const allSaved = group.ayahs.every((a) =>
+                    bookmarkedIdSet.has(getAyahKey(a.surahNumber, a.ayahNumber))
+                  );
+                  const groupKey = `${mood}-${group.id}`;
+                  const confirmingUnlock = confirmUnlockKey === groupKey;
+                  const maxPreview = group.ayahs.length > 3 ? 2 : group.ayahs.length;
+                  const previewAyahs = group.ayahs.slice(0, maxPreview);
+                  const hiddenCount = group.ayahs.length - previewAyahs.length;
+                  const rangeLabel = isMulti
+                    ? `${group.surahNumber}:${group.startAyah}–${group.endAyah}`
+                    : `${group.surahNumber}:${group.startAyah}`;
 
                   return (
                     <article
-                      key={`${mood}-${ayah.id}`}
+                      key={groupKey}
                       className={`surface-card rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-opacity ${
                         isUsed
                           ? 'bg-[#EAE7E0]/75 dark:bg-[#0A1816]/80 border-emerald-700/25 dark:border-emerald-500/25'
@@ -305,50 +345,98 @@ export function TemaSuggestionsView({
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2 text-xs text-[#9A7426] dark:text-[#E5C670]">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-semibold truncate">
-                              {ayah.surahNameLatin} · {ayah.surahNumber}:{ayah.ayahNumber}
+                          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            <span className="font-semibold truncate tabular-nums">
+                              {group.surahNameLatin} · {rangeLabel}
                             </span>
+                            {isMulti && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-[#E5C670]/16 text-[#8A6623] dark:text-[#E5C670] text-[10px] font-semibold shrink-0 tabular-nums">
+                                {group.ayahs.length} ayat
+                              </span>
+                            )}
                             {isUsed && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold shrink-0">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold shrink-0 tabular-nums">
                                 <CheckCircle2 className="h-3 w-3" />
-                                Sudah Dibuat
+                                {allUsed
+                                  ? 'Sudah Dibuat'
+                                  : `${usedKeysInGroup.length}/${group.ayahs.length} Dibuat`}
                               </span>
                             )}
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <span className="text-[#14201D]/55 dark:text-[#F3EFE6]/55">
-                              Juz {ayah.juz}
+                              Juz {group.juz}
                             </span>
                             <button
                               type="button"
-                              onClick={() => onToggleBookmark(ayah)}
-                              aria-label={isSaved ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                              onClick={() => handleToggleGroupBookmark(group, allSaved)}
+                              aria-label={
+                                allSaved ? 'Hapus dari favorit' : 'Simpan ke favorit'
+                              }
                               className={`h-8 w-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
-                                isSaved
+                                allSaved
                                   ? 'bg-[#E5C670]/22 text-[#9A7426] dark:text-[#E5C670]'
                                   : 'hover:bg-[#14201D]/6 dark:hover:bg-white/8 text-[#14201D]/45 dark:text-[#F3EFE6]/45'
                               }`}
                             >
-                              <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-current' : ''}`} />
+                              <Bookmark
+                                className={`h-4 w-4 ${allSaved ? 'fill-current' : ''}`}
+                              />
                             </button>
                           </div>
                         </div>
-                        <p
-                          dir="rtl"
-                          className={`font-arabic text-right text-xl leading-[2.05] text-[#14201D] dark:text-[#FCF9F2] ${
-                            isUsed ? 'opacity-65' : ''
-                          }`}
-                        >
-                          {ayah.arabic}
-                        </p>
-                        <p
-                          className={`text-sm leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 line-clamp-3 ${
-                            isUsed ? 'opacity-65' : ''
-                          }`}
-                        >
-                          {ayah.translationId}
-                        </p>
+
+                        {isMulti ? (
+                          <div className={`space-y-2.5 ${isUsed ? 'opacity-65' : ''}`}>
+                            <p
+                              dir="rtl"
+                              className="font-arabic text-right text-[19px] leading-[2.05] text-[#14201D] dark:text-[#FCF9F2]"
+                            >
+                              {previewAyahs.map((a, idx) => (
+                                <span key={a.id}>
+                                  {a.arabic}
+                                  <span className="text-[12px] font-sans font-semibold text-[#9A7426] dark:text-[#E5C670] mx-1.5 tabular-nums">
+                                    ({a.ayahNumber})
+                                  </span>
+                                  {idx < previewAyahs.length - 1 ? ' ' : ''}
+                                </span>
+                              ))}
+                            </p>
+                            <div className="space-y-1 text-[13px] leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78">
+                              {previewAyahs.map((a) => (
+                                <p key={a.id} className="line-clamp-2">
+                                  <span className="font-semibold text-[#9A7426] dark:text-[#E5C670] mr-1 tabular-nums">
+                                    {a.ayahNumber}.
+                                  </span>
+                                  {a.translationId}
+                                </p>
+                              ))}
+                              {hiddenCount > 0 && (
+                                <p className="text-[11px] font-medium text-[#9A7426] dark:text-[#E5C670]/90 pt-0.5 tabular-nums">
+                                  +{hiddenCount} ayat lanjutan ikut masuk ke Studio
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <p
+                              dir="rtl"
+                              className={`font-arabic text-right text-xl leading-[2.05] text-[#14201D] dark:text-[#FCF9F2] ${
+                                isUsed ? 'opacity-65' : ''
+                              }`}
+                            >
+                              {group.ayahs[0].arabic}
+                            </p>
+                            <p
+                              className={`text-sm leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 line-clamp-3 ${
+                                isUsed ? 'opacity-65' : ''
+                              }`}
+                            >
+                              {group.ayahs[0].translationId}
+                            </p>
+                          </>
+                        )}
                       </div>
 
                       <div className="space-y-2.5">
@@ -371,7 +459,11 @@ export function TemaSuggestionsView({
                               className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#14201D]/10 dark:bg-white/8 text-[#14201D]/55 dark:text-[#F3EFE6]/55 text-xs font-semibold cursor-not-allowed"
                             >
                               <Lock className="h-3.5 w-3.5" />
-                              <span>Sudah Dibuat (Terkunci)</span>
+                              <span>
+                                {allUsed
+                                  ? 'Sudah Dibuat (Terkunci)'
+                                  : 'Sebagian Sudah Dibuat (Terkunci)'}
+                              </span>
                             </button>
                             <div className="flex items-center justify-end gap-2">
                               {confirmingUnlock && (
@@ -385,7 +477,9 @@ export function TemaSuggestionsView({
                               )}
                               <button
                                 type="button"
-                                onClick={() => handleUnlockClick(ayahKey)}
+                                onClick={() =>
+                                  handleUnlockGroupClick(groupKey, usedKeysInGroup)
+                                }
                                 className={`inline-flex items-center gap-1 text-[11px] cursor-pointer hover:underline ${
                                   confirmingUnlock
                                     ? 'text-amber-700 dark:text-amber-400 font-semibold'
@@ -393,7 +487,9 @@ export function TemaSuggestionsView({
                                 }`}
                               >
                                 <RotateCcw className="h-3 w-3" />
-                                <span>{confirmingUnlock ? 'Ya, buka kunci' : 'Buka kunci'}</span>
+                                <span>
+                                  {confirmingUnlock ? 'Ya, buka kunci' : 'Buka kunci'}
+                                </span>
                               </button>
                             </div>
                           </div>
@@ -401,9 +497,10 @@ export function TemaSuggestionsView({
                           <button
                             type="button"
                             onClick={() =>
-                              onUseAyahInStudio(
-                                ayah.surahNumber,
-                                ayah.ayahNumber,
+                              onUseRangeInStudio(
+                                group.surahNumber,
+                                group.startAyah,
+                                group.endAyah,
                                 themeRec.backdropId,
                                 themeRec.templateId,
                                 themeRec.scrimOpacity
@@ -412,7 +509,11 @@ export function TemaSuggestionsView({
                             className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
                           >
                             <Play className="h-3.5 w-3.5 fill-current" />
-                            <span>Pakai di Studio + Template</span>
+                            <span>
+                              {isMulti
+                                ? `Pakai ${group.ayahs.length} Ayat + Template`
+                                : 'Pakai di Studio + Template'}
+                            </span>
                           </button>
                         )}
                       </div>

@@ -8,6 +8,7 @@ import {
   Share2,
   X,
 } from 'lucide-react';
+import { getCuratedMoodForAyah } from '../data/curatedReels';
 import { buildAutoCaption } from '../services/captionBuilder';
 import {
   saveImageDataUrlToDevice,
@@ -71,6 +72,7 @@ export function RenderModal({
 
   useEffect(() => {
     if (!open || ayahs.length === 0) return;
+    const mood = ayahs[0]?.mood ?? getCuratedMoodForAyah(ayahs[0].surahNumber, ayahs[0].ayahNumber);
     setCaptionText(
       buildAutoCaption({
         ayahs,
@@ -78,6 +80,7 @@ export function RenderModal({
         accountHandle: config.accountHandle,
         platform,
         languageMode: config.languageMode,
+        mood,
       })
     );
   }, [open, ayahs, reciterName, config.accountHandle, platform, config.languageMode]);

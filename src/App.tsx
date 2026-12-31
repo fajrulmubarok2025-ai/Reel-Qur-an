@@ -12,13 +12,19 @@ import {
   Sun,
   WifiOff,
 } from 'lucide-react';
+import { BatchRenderModal } from './components/BatchRenderModal';
 import { CarouselModal } from './components/CarouselModal';
 import { HistoryView } from './components/HistoryView';
 import { RenderModal } from './components/RenderModal';
 import { SettingsView } from './components/SettingsView';
 import { StudioView } from './components/StudioView';
 import { TemaSuggestionsView } from './components/TemaSuggestionsView';
-import { CURATED_REELS, getDailyCuratedAyah } from './data/curatedReels';
+import {
+  CURATED_REELS,
+  getCuratedMoodForAyah,
+  getDailyCuratedAyah,
+  type CuratedReelGroup,
+} from './data/curatedReels';
 import { getReciterById } from './data/reciters';
 import { getSurahMeta } from './data/surahs';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -90,6 +96,7 @@ export default function App() {
   );
   const [customQueue, setCustomQueue] = useState<ReelAyah[] | null>(null);
   const [carouselOpen, setCarouselOpen] = useState(false);
+  const [batchGroups, setBatchGroups] = useState<CuratedReelGroup[] | null>(null);
   const [dailyReminderCard, setDailyReminderCard] = useState<ReelAyah | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [dismissUpdateBanner, setDismissUpdateBanner] = useState(false);
@@ -376,6 +383,9 @@ export default function App() {
         accountHandle: config.accountHandle,
         platform: 'instagram',
         languageMode: config.languageMode,
+        mood:
+          activeAyahs[0]?.mood ??
+          getCuratedMoodForAyah(activeAyahs[0].surahNumber, activeAyahs[0].ayahNumber),
       });
 
       const historyItem: RenderHistoryItem = {
@@ -799,6 +809,7 @@ export default function App() {
             onUseCustomAyahsInStudio={handleUseCustomAyahs}
             onUseRangeInStudio={handleUseRangeInStudio}
             onUseAyahInStudio={handleUseSuggestion}
+            onStartBatchRender={(groups) => setBatchGroups(groups)}
             onNotify={notify}
           />
         )}
@@ -888,6 +899,21 @@ export default function App() {
         config={config}
         reciterName={activeReciter.name}
         onClose={() => setCarouselOpen(false)}
+        onNotify={notify}
+      />
+      <BatchRenderModal
+        open={Boolean(batchGroups && batchGroups.length > 0)}
+        groups={batchGroups ?? []}
+        baseConfig={config}
+        onItemCompleted={(group) => {
+          markAyahsAsUsed(group.ayahs);
+          refreshHistory();
+        }}
+        onClose={() => setBatchGroups(null)}
+        onOpenHistory={() => {
+          setBatchGroups(null);
+          setTab('riwayat');
+        }}
         onNotify={notify}
       />
     </div>

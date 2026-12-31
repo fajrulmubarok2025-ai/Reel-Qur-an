@@ -1,4 +1,4 @@
-import type { CaptionPlatform, ReelAyah } from '../types/quran';
+import type { CaptionPlatform, MoodId, ReelAyah } from '../types/quran';
 
 function toArabicDigits(num: number): string {
   const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
@@ -8,17 +8,98 @@ function toArabicDigits(num: number): string {
     .join('');
 }
 
+const THEME_HOOKS: Partial<Record<MoodId, string>> = {
+  ketenangan: 'Berhenti sejenak, tenangkan hatimu dengan ayat ini…',
+  sabar: 'Kalau hari ini terasa berat, ingat janji Allah ini…',
+  syukur: 'Sudahkah kita bersyukur atas nikmat kecil hari ini?',
+  doa: 'Amalkan doa indah ini dengan penuh keyakinan…',
+  rezeki: 'Rezekimu tidak akan pernah tertukar…',
+  cahaya: 'Ketika hidup terasa gelap, kembalilah kepada cahaya-Nya…',
+  orangtua: 'Jangan lupa selipkan doa ini untuk ayah & ibu hari ini…',
+  keluarga: 'Resep keluarga sakinah yang penuh kasih sayang…',
+  akhlak: 'Indahnya akhlak yang diajarkan langsung dalam Al-Qur’an…',
+  ilmu: 'Satu pengingat penting agar terus semangat belajar…',
+  akhirat: 'Dunia hanya singgah, mari renungkan ayat pengingat ini…',
+  'pagi-petang': 'Bentengi harimu dengan zikir perlindungan ini…',
+  harapan: 'Jangan pernah menyerah, pertolongan Allah itu dekat…',
+  sholat: 'Ketika hati gelisah, perbaiki kembali salat kita…',
+  sedekah: 'Harta yang dibagikan tidak pernah benar-benar berkurang…',
+  jodoh: 'Untukmu yang sedang menanti pasangan terbaik…',
+  malam: 'Dalam sunyi malam, doa paling lembut sedang didengar…',
+  kejujuran: 'Pengingat menjaga lisan, amanah, dan kejujuran…',
+  pemuda: 'Tetap teguh melangkah di jalan kebaikan…',
+  alam: 'Luangkan sejenak untuk merenungi kebesaran Sang Pencipta…',
+  motivasi: 'Bangkit lagi, Allah melihat setiap usahamu…',
+  healing: 'Untuk hati yang sedang lelah, kecewa, atau merasa sendiri…',
+  karir: 'Semangat menjemput rezeki halal & penuh keberkahan…',
+  persahabatan: 'Pilih sahabat yang membawamu makin dekat kepada kebaikan…',
+  maaf: 'Belajar berlapang dada & memaafkan agar hati tenang…',
+  kesehatan: 'Doa & penguat hati bagi yang sedang diuji sakit…',
+};
+
+const THEME_HASHTAGS: Partial<Record<MoodId, string[]>> = {
+  ketenangan: ['ketenanganhati', 'zikirharian', 'penenanghati'],
+  sabar: ['sabar', 'pengingatdiri', 'tetapkuat'],
+  syukur: ['syukur', 'alhamdulillah', 'nikmatallah'],
+  doa: ['doaharian', 'doapilihan', 'taubat'],
+  rezeki: ['rezekiberkah', 'tawakal', 'ikhtiar'],
+  cahaya: ['hidayah', 'cahayaislam', 'tadabbur'],
+  orangtua: ['doaorangtua', 'birrulwalidain', 'ayahibu'],
+  keluarga: ['keluargasakinah', 'nasihatpernikahan', 'rumahtanggaislami'],
+  akhlak: ['akhlakmulia', 'adabislam', 'kebaikan'],
+  ilmu: ['semangatbelajar', 'ilmuislam', 'nasihatislami'],
+  akhirat: ['muhasabah', 'pengingatakhirat', 'selfreminder'],
+  'pagi-petang': ['zikirpagi', 'zikirpetang', 'doaperlindungan'],
+  harapan: ['harapan', 'optimis', 'pertolonganallah'],
+  sholat: ['sholat', 'jagasholat', 'khusyuk'],
+  sedekah: ['sedekah', 'berbagi', 'infak'],
+  jodoh: ['jodohhalal', 'penyejukhati', 'doajodoh'],
+  malam: ['tahajud', 'qiyamullail', 'doamalam'],
+  kejujuran: ['jujur', 'amanah', 'jagalisanku'],
+  pemuda: ['hijrah', 'istikamah', 'pemudahijrah'],
+  alam: ['tadabburalam', 'keagunganallah', 'ciptaanallah'],
+  motivasi: ['motivasiislami', 'bangkitlagi', 'semangathidup'],
+  healing: ['healingquran', 'obatgelisah', 'kuatkanhati'],
+  karir: ['ikhtiarkerja', 'rezekihalal', 'etoskerja'],
+  persahabatan: ['sahabathijrah', 'silaturahmi', 'persaudaraan'],
+  maaf: ['memaafkan', 'ikhlas', 'lapangdada'],
+  kesehatan: ['doakesembuhan', 'syafakallah', 'penguatjiwa'],
+};
+
+export function getThemeHookSuggestion(mood?: MoodId): string {
+  if (!mood || mood === 'pilihan') {
+    return 'Berhenti sejenak, renungkan pesan indah ini…';
+  }
+  return THEME_HOOKS[mood] ?? 'Berhenti sejenak, renungkan pesan indah ini…';
+}
+
+export function getThemeHashtags(mood?: MoodId, platform: CaptionPlatform = 'instagram'): string[] {
+  const moodTags = (mood && mood !== 'pilihan' ? THEME_HASHTAGS[mood] : undefined) ?? [
+    'tadabburquran',
+    'pengingatdiri',
+  ];
+  const base =
+    platform === 'shorts'
+      ? ['Quran', 'Murottal', 'Shorts', 'DakwahSingkat']
+      : platform === 'tiktok'
+        ? ['quran', 'murottal', 'ayatharian', 'fypislami']
+        : ['ReelQuran', 'Murottal', 'AyatHarian', 'ReelsIslami'];
+  return Array.from(new Set([...base, ...moodTags]));
+}
+
 export function buildAutoCaption(options: {
   ayahs: ReelAyah[];
   reciterName: string;
   accountHandle: string;
   platform: CaptionPlatform;
   languageMode: 'id' | 'en' | 'both';
+  mood?: MoodId;
 }): string {
-  const { ayahs, reciterName, accountHandle, platform, languageMode } = options;
+  const { ayahs, reciterName, accountHandle, platform, languageMode, mood } = options;
   if (ayahs.length === 0) return '';
 
   const first = ayahs[0];
+  const resolvedMood = mood ?? first.mood;
   const sameSurah = ayahs.every((a) => a.surahNumber === first.surahNumber);
   const isContiguous =
     sameSurah &&
@@ -33,6 +114,9 @@ export function buildAutoCaption(options: {
         }`
       : `QS. ${first.surahNameLatin}: ${ayahs.map((a) => a.ayahNumber).join(', ')}`
     : Array.from(new Set(ayahs.map((a) => `${a.surahNameLatin} ${a.ayahNumber}`))).join(' · ');
+
+  const hookLine =
+    platform === 'whatsapp' ? '' : `${getThemeHookSuggestion(resolvedMood)}\n\n`;
 
   // Include ALL selected ayahs in Arabic (with clear markers when multiple ayahs)
   const arabicBlock = ayahs
@@ -77,22 +161,36 @@ export function buildAutoCaption(options: {
   const handleLine = handle ? `\n${handle.startsWith('@') ? handle : `@${handle}`}` : '';
 
   const surahTag = first.surahNameLatin.replace(/[^A-Za-z0-9]/g, '');
-
-  const tags =
+  const ctaLine =
     platform === 'whatsapp'
       ? ''
       : platform === 'shorts'
-        ? `\n\n#Quran #${surahTag} #Murottal #Tadabbur #Shorts`
+        ? '\nSimpan & bagikan jika bermanfaat.'
         : platform === 'tiktok'
-          ? `\n\n#quran #${surahTag.toLowerCase()} #murottal #pengingatdiri #tadabbur #ayatquran`
-          : `\n\n#ReelQuran #${surahTag} #Murottal #TadabburQuran #AyatHarian #ReelsIslami`;
+          ? '\nSave & share buat pengingat bersama.'
+          : '\nSimpan & bagikan kepada orang yang membutuhkan.';
 
-  const footer = `— ${ref}\nQari: ${reciterName}${handleLine}${tags}`;
-  const full = [arabicBlock, translationBlock, footer].filter(Boolean).join('\n\n');
+  const hashtagList =
+    platform === 'whatsapp'
+      ? []
+      : Array.from(
+          new Set([
+            surahTag,
+            ...getThemeHashtags(resolvedMood, platform),
+          ])
+        ).slice(0, 8);
+
+  const tags =
+    hashtagList.length > 0
+      ? `\n\n${hashtagList.map((t) => `#${platform === 'tiktok' ? t.toLowerCase() : t}`).join(' ')}`
+      : '';
+
+  const footer = `— ${ref}\nQari: ${reciterName}${handleLine}${ctaLine}${tags}`;
+  const full = `${hookLine}${[arabicBlock, translationBlock, footer].filter(Boolean).join('\n\n')}`;
 
   // Keep safely inside Instagram's 2200-char caption limit without prematurely truncating short surahs
   if (full.length <= 2100) return full;
-  const maxBody = Math.max(200, 2080 - footer.length);
+  const maxBody = Math.max(200, 2080 - footer.length - hookLine.length);
   const body = [arabicBlock, translationBlock].filter(Boolean).join('\n\n').slice(0, maxBody).trim();
-  return `${body}…\n\n${footer}`;
+  return `${hookLine}${body}…\n\n${footer}`;
 }

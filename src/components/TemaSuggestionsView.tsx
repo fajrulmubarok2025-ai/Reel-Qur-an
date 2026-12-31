@@ -3,6 +3,7 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  Layers,
   Lock,
   Play,
   RotateCcw,
@@ -62,6 +63,7 @@ interface TemaSuggestionsViewProps {
     ambientSound?: AmbientSoundId,
     gradientId?: string
   ) => void;
+  onStartBatchRender: (groups: CuratedReelGroup[]) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -75,6 +77,7 @@ export function TemaSuggestionsView({
   onUseCustomAyahsInStudio,
   onUseRangeInStudio,
   onUseAyahInStudio,
+  onStartBatchRender,
   onNotify,
 }: TemaSuggestionsViewProps) {
   const [mood, setMood] = useState<MoodId>('pilihan');
@@ -83,6 +86,8 @@ export function TemaSuggestionsView({
   const [confirmUnlockKey, setConfirmUnlockKey] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
 
   const allGroups: CuratedReelGroup[] = useMemo(() => getGroupedCuratedByMood('pilihan'), []);
   const moodGroups: CuratedReelGroup[] = useMemo(
@@ -204,6 +209,30 @@ export function TemaSuggestionsView({
     [allGroups, usedAyahKeys]
   );
 
+  const toggleBatchGroup = (group: CuratedReelGroup) => {
+    if (isGroupUsed(group)) return;
+    setBatchSelectedIds((prev) => {
+      if (prev.includes(group.id)) {
+        return prev.filter((id) => id !== group.id);
+      }
+      if (prev.length >= 5) {
+        onNotify('Maksimal 5 kartu sekaligus dalam satu antrean stok');
+        return prev;
+      }
+      return [...prev, group.id];
+    });
+  };
+
+  const handleLaunchBatchRender = () => {
+    const picked = batchSelectedIds
+      .map((id) => allGroups.find((g) => g.id === id))
+      .filter((g): g is CuratedReelGroup => Boolean(g) && !isGroupUsed(g!));
+    if (picked.length === 0) return;
+    setBatchMode(false);
+    setBatchSelectedIds([]);
+    onStartBatchRender(picked);
+  };
+
   return (
     <div className="h-full overflow-y-auto bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] animate-view-enter">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10 space-y-6">
@@ -289,16 +318,70 @@ export function TemaSuggestionsView({
                   ))}
                 </div>
 
-                <button
-                  type="button"
-                  disabled={totalUnusedAll === 0}
-                  onClick={handlePickRandomUnused}
-                  className="self-start sm:self-auto inline-flex items-center gap-1.5 min-h-[34px] px-3.5 rounded-lg bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670]/18 dark:text-[#E5C670] border border-transparent dark:border-[#E5C670]/40 text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
-                >
-                  <Shuffle className="h-3.5 w-3.5" />
-                  <span>Acak Belum Dibuat</span>
-                </button>
+                <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+                  <button
+                    type="button"
+                    disabled={totalUnusedAll === 0}
+                    onClick={() => {
+                      setBatchMode((prev) => {
+                        if (prev) setBatchSelectedIds([]);
+                        return !prev;
+                      });
+                    }}
+                    aria-pressed={batchMode}
+                    className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-40 cursor-pointer whitespace-nowrap ${
+                      batchMode
+                        ? 'bg-[#E5C670] text-[#051B19] border-[#E5C670]'
+                        : 'bg-white dark:bg-[#0C201E] text-[#14201D] dark:text-[#F3EFE6] border-[#14201D]/15 dark:border-white/15 hover:border-[#E5C670]'
+                    }`}
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    <span>{batchMode ? 'Tutup Mode Stok' : 'Mode Stok'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={totalUnusedAll === 0}
+                    onClick={handlePickRandomUnused}
+                    className="inline-flex items-center gap-1.5 min-h-[34px] px-3.5 rounded-lg bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670]/18 dark:text-[#E5C670] border border-transparent dark:border-[#E5C670]/40 text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" />
+                    <span>Acak Belum Dibuat</span>
+                  </button>
+                </div>
               </div>
+
+              {batchMode && (
+                <div className="rounded-2xl bg-white dark:bg-[#0C201E] border border-[#E5C670]/50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold tabular-nums">
+                      Antrean Stok Konten ({batchSelectedIds.length}/5 kartu dipilih)
+                    </p>
+                    <p className="text-[11px] opacity-65">
+                      Pilih hingga 5 kartu belum dibuat untuk dirender otomatis sekaligus ke Riwayat.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {batchSelectedIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setBatchSelectedIds([])}
+                        className="min-h-[36px] px-3 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={batchSelectedIds.length === 0}
+                      onClick={handleLaunchBatchRender}
+                      className="min-h-[36px] px-4 rounded-xl btn-gold-primary text-xs font-semibold disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                    >
+                      Render Stok ({batchSelectedIds.length})
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-between gap-2 text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 px-0.5">
                 <span>{activeMoodMeta.description}</span>
@@ -351,18 +434,37 @@ export function TemaSuggestionsView({
                     ? `${group.surahNumber}:${group.startAyah}–${group.endAyah}`
                     : `${group.surahNumber}:${group.startAyah}`;
 
+                  const isBatchPicked = !isUsed && batchSelectedIds.includes(group.id);
                   return (
                     <article
                       key={groupKey}
-                      className={`surface-card rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-opacity ${
+                      onClick={() => {
+                        if (batchMode && !isUsed) toggleBatchGroup(group);
+                      }}
+                      className={`surface-card rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${
                         isUsed
                           ? 'bg-[#EAE7E0]/75 dark:bg-[#0A1816]/80 border-emerald-700/25 dark:border-emerald-500/25'
-                          : 'bg-white dark:bg-[#0C201E] border-[#14201D]/8 dark:border-white/8 hover:border-[#E5C670]/45'
+                          : isBatchPicked
+                            ? 'bg-white dark:bg-[#0C201E] border-[#E5C670] ring-2 ring-[#E5C670]/35 cursor-pointer'
+                            : batchMode
+                              ? 'bg-white dark:bg-[#0C201E] border-[#14201D]/12 dark:border-white/12 hover:border-[#E5C670]/60 cursor-pointer'
+                              : 'bg-white dark:bg-[#0C201E] border-[#14201D]/8 dark:border-white/8 hover:border-[#E5C670]/45'
                       }`}
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2 text-xs text-[#9A7426] dark:text-[#E5C670]">
                           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            {batchMode && !isUsed && (
+                              <span
+                                className={`h-5 w-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                                  isBatchPicked
+                                    ? 'bg-[#E5C670] border-[#E5C670] text-[#041C1A]'
+                                    : 'border-[#14201D]/30 dark:border-white/30'
+                                }`}
+                              >
+                                {isBatchPicked && <Check className="h-3.5 w-3.5" />}
+                              </span>
+                            )}
                             <span className="font-semibold truncate tabular-nums">
                               {group.surahNameLatin} · {rangeLabel}
                             </span>
@@ -513,6 +615,22 @@ export function TemaSuggestionsView({
                               </button>
                             </div>
                           </div>
+                        ) : batchMode ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleBatchGroup(group);
+                            }}
+                            className={`w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                              isBatchPicked
+                                ? 'bg-[#E5C670] text-[#041C1A]'
+                                : 'bg-[#14201D]/8 dark:bg-white/10 text-[#14201D] dark:text-[#F3EFE6] hover:bg-[#E5C670]/25'
+                            }`}
+                          >
+                            {isBatchPicked && <Check className="h-3.5 w-3.5" />}
+                            <span>{isBatchPicked ? 'Masuk Antrean Stok' : 'Pilih untuk Stok'}</span>
+                          </button>
                         ) : (
                           <button
                             type="button"

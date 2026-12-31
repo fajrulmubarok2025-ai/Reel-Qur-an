@@ -71,6 +71,10 @@ export type TextPosition = 'top' | 'center' | 'bottom';
 
 export type TransitionStyle = 'fade' | 'slide-up' | 'none';
 
+export type ProgressBarPosition = 'bottom' | 'top' | 'none';
+
+export type SafeZoneGuide = 'none' | 'reels' | 'tiktok' | 'shorts';
+
 export type CaptionPlatform = 'instagram' | 'tiktok' | 'shorts' | 'whatsapp';
 
 export type SocialPlatformId = 'instagram' | 'tiktok' | 'facebook' | 'youtube' | 'whatsapp';
@@ -118,6 +122,12 @@ export interface StudioConfig {
   outroText: string;
   transitionStyle: TransitionStyle;
   slowZoomBg: boolean;
+  progressBarPosition?: ProgressBarPosition;
+  showHook?: boolean;
+  hookText?: string;
+  showHikmahCard?: boolean;
+  cornerOrnament?: boolean;
+  splitLongAyah?: boolean;
 }
 
 export interface StylePreset {

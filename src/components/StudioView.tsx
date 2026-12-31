@@ -37,6 +37,7 @@ import {
   getAmbientSoundLabel,
   getEffectiveAmbientGain,
 } from '../services/ambientAudio';
+import { getThemeHookSuggestion } from '../services/captionBuilder';
 import {
   createStylePresetFromConfig,
   loadStylePresets,
@@ -54,7 +55,9 @@ import type {
   BookmarkedAyah,
   HighlightStyle,
   LanguageMode,
+  ProgressBarPosition,
   ReelAyah,
+  SafeZoneGuide,
   SocialPlatformId,
   StudioConfig,
   StylePreset,
@@ -120,7 +123,7 @@ export function StudioView({
   const [surahQuery, setSurahQuery] = useState('');
   const [previewIdx, setPreviewIdx] = useState(0);
   const [previewPhase, setPreviewPhase] = useState<RenderPhase>('ayah');
-  const [showSafeZone, setShowSafeZone] = useState(false);
+  const [safeZoneGuide, setSafeZoneGuide] = useState<SafeZoneGuide>('none');
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [isLoadingPreviewAudio, setIsLoadingPreviewAudio] = useState(false);
   const [previewProgress, setPreviewProgress] = useState(0.28);
@@ -229,6 +232,10 @@ export function StudioView({
     if (!q) return SURAHS;
     return SURAHS.filter((s) => matchesSurahQuery(s, q));
   }, [surahQuery]);
+  const hasHikmahText = useMemo(
+    () => Boolean((ayahs[0]?.tafsirShortId || '').trim()),
+    [ayahs]
+  );
   const estimatedDurationSec = useMemo(() => {
     if (ayahs.length === 0) return 0;
     const rate = config.playbackRate || 1;
@@ -237,14 +244,21 @@ export function StudioView({
     const rawAyah = ayahs.reduce((sum, a) => sum + Math.max(4, a.arabic.length * 0.145), 0);
     const totalSegments = ayahs.length * repeat;
     const pausesSec = Math.max(0, totalSegments - 1) * pause;
-    const introOutroSec = (config.showIntro ? 2.1 : 0) + (config.showOutro ? 2.1 : 0);
-    return Math.max(4, Math.round((rawAyah * repeat) / rate + pausesSec + introOutroSec));
+    const extraCardsSec =
+      (config.showIntro ? 2.1 : 0) +
+      (config.showHook ? 2.1 : 0) +
+      (config.showHikmahCard && hasHikmahText ? 2.9 : 0) +
+      (config.showOutro ? 2.1 : 0);
+    return Math.max(4, Math.round((rawAyah * repeat) / rate + pausesSec + extraCardsSec));
   }, [
     ayahs,
+    hasHikmahText,
     config.playbackRate,
     config.ayahRepeatCount,
     config.ayahPauseSec,
     config.showIntro,
+    config.showHook,
+    config.showHikmahCard,
     config.showOutro,
   ]);
 
@@ -446,11 +460,15 @@ export function StudioView({
     []
   );
 
-  // If intro/outro is toggled off while previewing that phase, snap back to ayah
+  // If intro/hook/hikmah/outro is toggled off while previewing that phase, snap back to ayah
   useEffect(() => {
     if (previewPhase === 'intro' && !config.showIntro) setPreviewPhase('ayah');
+    if (previewPhase === 'hook' && !config.showHook) setPreviewPhase('ayah');
+    if (previewPhase === 'hikmah' && (!config.showHikmahCard || !hasHikmahText)) {
+      setPreviewPhase('ayah');
+    }
     if (previewPhase === 'outro' && !config.showOutro) setPreviewPhase('ayah');
-  }, [config.showIntro, config.showOutro, previewPhase]);
+  }, [config.showIntro, config.showHook, config.showHikmahCard, config.showOutro, hasHikmahText, previewPhase]);
 
   // Load background image or video element whenever background config changes
   useEffect(() => {
@@ -800,32 +818,55 @@ export function StudioView({
             className="h-full w-full block"
           />
 
-          {/* Preview-only Safe Zone guide for Reels / TikTok / YouTube Shorts */}
-          {showSafeZone && !loadingAyahs && !ayahsError && (
-            <div
-              className="absolute inset-0 pointer-events-none select-none"
-              aria-hidden="true"
-            >
-              {/* Top UI zone */}
-              <div className="absolute inset-x-0 top-0 h-[11%] bg-black/35 border-b border-dashed border-[#E5C670]/80 flex items-center justify-center">
-                <span className="text-[9px] font-semibold uppercase tracking-wider text-[#E5C670]">
-                  Area Header Aplikasi
-                </span>
+          {/* Preview-only Safe Zone guide for IG Reels / TikTok / YouTube Shorts */}
+          {safeZoneGuide !== 'none' && !loadingAyahs && !ayahsError && (() => {
+            const spec =
+              safeZoneGuide === 'tiktok'
+                ? { label: 'TikTok', topH: '10%', rightW: '17%', rightB: '24%', rightH: '46%', bottomH: '24%' }
+                : safeZoneGuide === 'shorts'
+                  ? { label: 'Shorts', topH: '9%', rightW: '16%', rightB: '20%', rightH: '44%', bottomH: '20%' }
+                  : { label: 'Reels', topH: '11%', rightW: '15%', rightB: '22%', rightH: '40%', bottomH: '22%' };
+            return (
+              <div
+                className="absolute inset-0 pointer-events-none select-none"
+                aria-hidden="true"
+              >
+                {/* Top UI zone */}
+                <div
+                  style={{ height: spec.topH }}
+                  className="absolute inset-x-0 top-0 bg-black/38 border-b border-dashed border-[#E5C670]/85 flex items-center justify-center"
+                >
+                  <span className="text-[9px] font-semibold uppercase tracking-wider text-[#E5C670]">
+                    Header {spec.label}
+                  </span>
+                </div>
+                {/* Right action rail (like/comment/share) */}
+                <div
+                  style={{ width: spec.rightW, bottom: spec.rightB, height: spec.rightH }}
+                  className="absolute right-0 bg-black/38 border-l border-t border-b border-dashed border-[#E5C670]/85 flex flex-col items-center justify-center gap-2.5"
+                >
+                  <span className="h-4 w-4 rounded-full border border-[#E5C670]/75" />
+                  <span className="h-4 w-4 rounded-full border border-[#E5C670]/75" />
+                  <span className="h-4 w-4 rounded-full border border-[#E5C670]/75" />
+                  <span className="text-[7px] font-semibold uppercase tracking-wider text-[#E5C670]">
+                    Ikon
+                  </span>
+                </div>
+                {/* Bottom caption & handle zone */}
+                <div
+                  style={{ height: spec.bottomH }}
+                  className="absolute inset-x-0 bottom-0 bg-black/38 border-t border-dashed border-[#E5C670]/85 flex flex-col items-center justify-center px-3 text-center gap-0.5"
+                >
+                  <span className="text-[9px] font-semibold uppercase tracking-wider text-[#E5C670]">
+                    Area Caption {spec.label}
+                  </span>
+                  <span className="text-[8px] text-white/75">
+                    Hanya panduan pratinjau (tidak ikut diekspor)
+                  </span>
+                </div>
               </div>
-              {/* Right action rail (like/comment/share) */}
-              <div className="absolute right-0 bottom-[22%] w-[16%] h-[42%] bg-black/35 border-l border-t border-b border-dashed border-[#E5C670]/80 flex items-center justify-center">
-                <span className="text-[8px] font-semibold uppercase tracking-wider text-[#E5C670] -rotate-90 whitespace-nowrap">
-                  Tombol Medsos
-                </span>
-              </div>
-              {/* Bottom caption & handle zone */}
-              <div className="absolute inset-x-0 bottom-0 h-[22%] bg-black/35 border-t border-dashed border-[#E5C670]/80 flex items-center justify-center px-3 text-center">
-                <span className="text-[9px] font-semibold uppercase tracking-wider text-[#E5C670]">
-                  Area Caption Reels / TikTok
-                </span>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {loadingAyahs && (
             <div className="absolute inset-0 bg-black/55 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-white">
@@ -848,9 +889,9 @@ export function StudioView({
           )}
         </div>
 
-        {/* Optional preview phase switch (only shown when Intro or Outro is enabled) */}
-        {(config.showIntro || config.showOutro) && (
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+        {/* Optional preview phase switch (only shown when Intro, Hook, Hikmah, or Outro is enabled) */}
+        {(config.showIntro || config.showHook || (config.showHikmahCard && hasHikmahText) || config.showOutro) && (
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8 flex-wrap justify-center">
             {config.showIntro && (
               <button
                 type="button"
@@ -858,7 +899,7 @@ export function StudioView({
                   stopPreview();
                   setPreviewPhase('intro');
                 }}
-                className={`min-h-[30px] px-3 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
                   previewPhase === 'intro'
                     ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
                     : 'opacity-65'
@@ -867,13 +908,29 @@ export function StudioView({
                 Intro
               </button>
             )}
+            {config.showHook && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopPreview();
+                  setPreviewPhase('hook');
+                }}
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                  previewPhase === 'hook'
+                    ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                    : 'opacity-65'
+                }`}
+              >
+                Hook
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
                 stopPreview();
                 setPreviewPhase('ayah');
               }}
-              className={`min-h-[30px] px-3 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+              className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
                 previewPhase === 'ayah'
                   ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
                   : 'opacity-65'
@@ -881,6 +938,22 @@ export function StudioView({
             >
               Ayat
             </button>
+            {config.showHikmahCard && hasHikmahText && (
+              <button
+                type="button"
+                onClick={() => {
+                  stopPreview();
+                  setPreviewPhase('hikmah');
+                }}
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                  previewPhase === 'hikmah'
+                    ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                    : 'opacity-65'
+                }`}
+              >
+                Hikmah
+              </button>
+            )}
             {config.showOutro && (
               <button
                 type="button"
@@ -888,7 +961,7 @@ export function StudioView({
                   stopPreview();
                   setPreviewPhase('outro');
                 }}
-                className={`min-h-[30px] px-3 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                className={`min-h-[30px] px-2.5 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
                   previewPhase === 'outro'
                     ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
                     : 'opacity-65'
@@ -897,6 +970,38 @@ export function StudioView({
                 Outro
               </button>
             )}
+          </div>
+        )}
+
+        {/* Preview-only Safe Zone platform picker (visible when guide is active) */}
+        {safeZoneGuide !== 'none' && (
+          <div className="w-full max-w-[330px] xl:max-w-[360px] flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#14201D]/6 dark:bg-white/6">
+            <span className="text-[10px] font-semibold opacity-70 whitespace-nowrap">
+              Area Aman
+            </span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { id: 'none', label: 'Mati' },
+                  { id: 'reels', label: 'Reels' },
+                  { id: 'tiktok', label: 'TikTok' },
+                  { id: 'shorts', label: 'Shorts' },
+                ] as { id: SafeZoneGuide; label: string }[]
+              ).map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setSafeZoneGuide(g.id)}
+                  className={`min-h-[26px] px-2 rounded-md text-[10px] font-semibold cursor-pointer transition-colors ${
+                    safeZoneGuide === g.id
+                      ? 'bg-[#E5C670] text-[#051B19]'
+                      : 'opacity-70 hover:opacity-100'
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
@@ -920,12 +1025,22 @@ export function StudioView({
 
           <button
             type="button"
-            onClick={() => setShowSafeZone((v) => !v)}
-            aria-pressed={showSafeZone}
-            aria-label="Tampilkan garis bantu area aman Reels/TikTok"
-            title="Area Aman Reels/TikTok"
+            onClick={() =>
+              setSafeZoneGuide((prev) =>
+                prev === 'none'
+                  ? 'reels'
+                  : prev === 'reels'
+                    ? 'tiktok'
+                    : prev === 'tiktok'
+                      ? 'shorts'
+                      : 'none'
+              )
+            }
+            aria-pressed={safeZoneGuide !== 'none'}
+            aria-label="Panduan area aman IG Reels, TikTok, dan YouTube Shorts"
+            title="Area Aman Medsos (Pratinjau saja)"
             className={`min-h-[46px] min-w-[44px] px-2.5 inline-flex items-center justify-center rounded-xl border text-xs font-medium transition-colors cursor-pointer shrink-0 ${
-              showSafeZone
+              safeZoneGuide !== 'none'
                 ? 'border-[#E5C670] bg-[#E5C670]/18 text-[#8A6623] dark:text-[#E5C670]'
                 : 'border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D2220] opacity-80 hover:opacity-100'
             }`}
@@ -2114,13 +2229,13 @@ export function StudioView({
                 </div>
               </div>
 
-              {/* Optional Intro & Outro Cards */}
+              {/* Optional Intro, Hook, Hikmah & Outro Cards */}
               <div className="space-y-2.5 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
-                    Pembuka (Intro) &amp; Penutup (Outro)
+                    Kartu Pembuka, Hook, Hikmah &amp; Penutup
                   </span>
-                  <span className="text-[11px] opacity-55">Opsional · ±2 dtk</span>
+                  <span className="text-[11px] opacity-55">Opsional · ±2–3 dtk</span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <SmallToggle
@@ -2131,6 +2246,28 @@ export function StudioView({
                       if (v) {
                         stopPreview();
                         setPreviewPhase('intro');
+                      }
+                    }}
+                  />
+                  <SmallToggle
+                    label="Kalimat Hook"
+                    checked={Boolean(config.showHook)}
+                    onChange={(v) => {
+                      onChangeConfig({ showHook: v });
+                      if (v) {
+                        stopPreview();
+                        setPreviewPhase('hook');
+                      }
+                    }}
+                  />
+                  <SmallToggle
+                    label="Kartu Hikmah"
+                    checked={Boolean(config.showHikmahCard)}
+                    onChange={(v) => {
+                      onChangeConfig({ showHikmahCard: v });
+                      if (v && hasHikmahText) {
+                        stopPreview();
+                        setPreviewPhase('hikmah');
                       }
                     }}
                   />
@@ -2146,6 +2283,47 @@ export function StudioView({
                     }}
                   />
                 </div>
+                {config.showHook && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="hook-text-input"
+                        className="text-[11px] font-medium opacity-70"
+                      >
+                        Kalimat pembuka (Hook)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onChangeConfig({
+                            hookText: getThemeHookSuggestion(activeAyahMood ?? ayahs[0]?.mood),
+                          });
+                          stopPreview();
+                          setPreviewPhase('hook');
+                        }}
+                        className="text-[11px] font-semibold text-[#9A7426] dark:text-[#E5C670] hover:underline cursor-pointer"
+                      >
+                        Saran Tema
+                      </button>
+                    </div>
+                    <input
+                      id="hook-text-input"
+                      type="text"
+                      value={config.hookText ?? ''}
+                      onChange={(e) => onChangeConfig({ hookText: e.target.value })}
+                      placeholder={getThemeHookSuggestion(activeAyahMood ?? ayahs[0]?.mood)}
+                      maxLength={85}
+                      className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                    />
+                  </div>
+                )}
+                {config.showHikmahCard && (
+                  <p className="text-[11px] opacity-65 px-0.5">
+                    {hasHikmahText
+                      ? 'Menampilkan ringkasan hikmah/tafsir ayat sebelum penutup.'
+                      : 'Ayat pilihan ini belum memiliki ringkasan hikmah singkat, sehingga kartu akan dilewati otomatis.'}
+                  </p>
+                )}
                 {config.showOutro && (
                   <div className="space-y-1">
                     <label
@@ -2165,6 +2343,48 @@ export function StudioView({
                     />
                   </div>
                 )}
+              </div>
+
+              {/* Garis Progres, Ornamen Sudut & Ayat Panjang */}
+              <div className="space-y-2.5 pt-3 border-t border-[#14201D]/10 dark:border-white/8">
+                <p className="text-xs font-semibold">Garis Progres &amp; Ornamen Islami</p>
+                <div className="space-y-1">
+                  <span className="text-[11px] opacity-65">Posisi garis progres durasi video</span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'none', label: 'Mati' },
+                        { id: 'bottom', label: 'Bawah' },
+                        { id: 'top', label: 'Atas' },
+                      ] as { id: ProgressBarPosition; label: string }[]
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onChangeConfig({ progressBarPosition: opt.id })}
+                        className={`min-h-[36px] rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors ${
+                          (config.progressBarPosition ?? 'bottom') === opt.id
+                            ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
+                            : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <SmallToggle
+                    label="Ornamen Sudut"
+                    checked={config.cornerOrnament !== false}
+                    onChange={(v) => onChangeConfig({ cornerOrnament: v })}
+                  />
+                  <SmallToggle
+                    label="Pecah Ayat Panjang"
+                    checked={config.splitLongAyah !== false}
+                    onChange={(v) => onChangeConfig({ splitLongAyah: v })}
+                  />
+                </div>
               </div>
 
               {/* Animasi Transisi & Gerak Latar */}

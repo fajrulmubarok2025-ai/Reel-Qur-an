@@ -72,6 +72,12 @@ export function createDefaultStudioConfig(settings: AppSettings): StudioConfig {
     outroText: 'Semoga bermanfaat',
     transitionStyle: 'slide-up',
     slowZoomBg: true,
+    progressBarPosition: 'bottom',
+    showHook: false,
+    hookText: '',
+    showHikmahCard: false,
+    cornerOrnament: true,
+    splitLongAyah: true,
   };
 }
 

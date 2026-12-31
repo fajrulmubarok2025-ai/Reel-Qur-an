@@ -11,6 +11,7 @@ import type {
   VideoQuality,
 } from '../types/quran';
 import { createAmbientAudioBuffer, getEffectiveAmbientGain } from './ambientAudio';
+import { getThemeHookSuggestion } from './captionBuilder';
 import { getCachedAudioBlob, putCachedAudioBlob } from './mediaStore';
 
 export function getCanvasDimensions(
@@ -32,7 +33,7 @@ export function getPreviewDimensions(aspectRatio: AspectRatioId = '9:16'): {
   return { width: 540, height: 960 };
 }
 
-export type RenderPhase = 'intro' | 'ayah' | 'outro';
+export type RenderPhase = 'intro' | 'hook' | 'ayah' | 'hikmah' | 'outro';
 
 export interface RenderFrameState {
   phase?: RenderPhase;
@@ -358,6 +359,11 @@ export function drawReelFrame(
   }
   ctx.restore();
 
+  // Optional delicate Islamic geometric corner ornaments (follows template accentColor)
+  if (config.cornerOrnament !== false && tpl.frameStyle !== 'none') {
+    drawCornerOrnaments(ctx, canvasW, canvasH, scale, tpl, hasBottomFooter, isCompactH);
+  }
+
   // 4. Account Handle & Social Media Bar (anchored at very bottom or top safe area)
   const handleClean = config.accountHandle.trim();
   const handleText = handleClean
@@ -398,7 +404,7 @@ export function drawReelFrame(
   }
 
   const phase = frame.phase ?? 'ayah';
-  if (phase === 'intro' || phase === 'outro') {
+  if (phase === 'intro' || phase === 'outro' || phase === 'hook' || phase === 'hikmah') {
     drawIntroOutroContent(ctx, canvasW, canvasH, scale, tpl, config, frame, phase);
     ctx.restore();
 
@@ -407,29 +413,31 @@ export function drawReelFrame(
         ? frame.overallProgress
         : phase === 'outro'
           ? 1
-          : 0.03;
-    ctx.fillStyle = tpl.isLightSurface ? 'rgba(23,40,36,0.14)' : 'rgba(255,255,255,0.16)';
-    const barY = canvasH - 22 * scale;
-    const barW = canvasW - 180 * scale;
-    const barX = 90 * scale;
-    ctx.fillRect(barX, barY, barW, 4 * scale);
-    ctx.fillStyle = tpl.accentColor;
-    ctx.fillRect(barX, barY, barW * Math.max(0, Math.min(1, totalProgress)), 4 * scale);
+          : 0.04;
+    drawVideoProgressBar(ctx, canvasW, canvasH, scale, tpl, config, totalProgress);
     return;
   }
 
   const contentMaxW = canvasW - 220 * scale;
+  const visualChunk = getVisualAyahChunk(
+    ayah,
+    frame.progress,
+    config.splitLongAyah !== false
+  );
+  const displayArabic = visualChunk.arabic;
+  const displayTranslationId = visualChunk.translationId;
+  const displayTranslationEn = visualChunk.translationEn;
   const activeWordIdx =
     config.highlightStyle === 'none'
       ? -1
-      : estimateActiveWordIndex(ayah.arabic, frame.progress);
+      : estimateActiveWordIndex(displayArabic, visualChunk.chunkProgress);
 
-  // Measure Arabic block
+  // Measure Arabic block (uses active visual chunk when long-ayah split is enabled)
   const baseArabicPx = config.arabicSize * scale;
   const adaptiveArabicPx =
-    ayah.arabic.length > 220
+    displayArabic.length > 220
       ? baseArabicPx * 0.72
-      : ayah.arabic.length > 130
+      : displayArabic.length > 130
         ? baseArabicPx * 0.85
         : baseArabicPx;
   const arabicLineH = adaptiveArabicPx * 1.92;
@@ -439,16 +447,16 @@ export function drawReelFrame(
   if (config.showArabic) {
     ctx.font = `400 ${adaptiveArabicPx}px "Amiri Quran", "Scheherazade New", serif`;
     arabicSpaceW = Math.max(14 * scale, ctx.measureText(' ').width * 1.35);
-    arabicLines = wrapArabicWords(ctx, ayah.arabic, contentMaxW, arabicSpaceW);
+    arabicLines = wrapArabicWords(ctx, displayArabic, contentMaxW, arabicSpaceW);
   }
 
   // Measure Transliteration block
   const transPx = Math.max(20, config.translationSize - 4) * scale;
   const transLineH = transPx * 1.55;
   let transLines: string[] = [];
-  if (config.showTransliteration && ayah.transliteration) {
+  if (config.showTransliteration && visualChunk.transliteration) {
     ctx.font = `italic 400 ${transPx}px "Plus Jakarta Sans", sans-serif`;
-    transLines = wrapLtrLines(ctx, ayah.transliteration, contentMaxW, 4);
+    transLines = wrapLtrLines(ctx, visualChunk.transliteration, contentMaxW, 4);
   }
 
   // Measure Translation block(s)
@@ -459,10 +467,10 @@ export function drawReelFrame(
   if (config.showTranslation) {
     ctx.font = `400 ${trPx}px "Plus Jakarta Sans", sans-serif`;
     if (config.languageMode === 'id' || config.languageMode === 'both') {
-      trIdLines = wrapLtrLines(ctx, ayah.translationId, contentMaxW, 6);
+      trIdLines = wrapLtrLines(ctx, displayTranslationId, contentMaxW, 6);
     }
-    if ((config.languageMode === 'en' || config.languageMode === 'both') && ayah.translationEn) {
-      trEnLines = wrapLtrLines(ctx, ayah.translationEn, contentMaxW, 5);
+    if ((config.languageMode === 'en' || config.languageMode === 'both') && displayTranslationEn) {
+      trEnLines = wrapLtrLines(ctx, displayTranslationEn, contentMaxW, 5);
     }
   }
 
@@ -619,18 +627,190 @@ export function drawReelFrame(
 
   ctx.restore();
 
-  // 6. Subtle progress hairline at the very bottom edge (beneath social handle bar)
+  // 6. Subtle configurable progress bar (bottom, top, or hidden)
   const totalProgress =
     typeof frame.overallProgress === 'number'
       ? frame.overallProgress
       : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
-  ctx.fillStyle = tpl.isLightSurface ? 'rgba(23,40,36,0.14)' : 'rgba(255,255,255,0.16)';
-  const barY = canvasH - 22 * scale;
-  const barW = canvasW - 180 * scale;
-  const barX = 90 * scale;
-  ctx.fillRect(barX, barY, barW, 4 * scale);
+  drawVideoProgressBar(ctx, canvasW, canvasH, scale, tpl, config, totalProgress);
+}
+
+function drawVideoProgressBar(
+  ctx: CanvasRenderingContext2D,
+  canvasW: number,
+  canvasH: number,
+  scale: number,
+  tpl: ReturnType<typeof getTemplateById>,
+  config: StudioConfig,
+  totalProgress: number
+) {
+  const pos = config.progressBarPosition ?? 'bottom';
+  if (pos === 'none') return;
+  const clamped = Math.max(0, Math.min(1, totalProgress));
+  ctx.save();
+  ctx.fillStyle = tpl.isLightSurface ? 'rgba(23,40,36,0.14)' : 'rgba(255,255,255,0.18)';
+  if (pos === 'top') {
+    const h = Math.max(3, 5.5 * scale);
+    ctx.fillRect(0, 0, canvasW, h);
+    ctx.fillStyle = tpl.accentColor;
+    ctx.fillRect(0, 0, canvasW * clamped, h);
+  } else {
+    const barY = canvasH - 22 * scale;
+    const barW = canvasW - 180 * scale;
+    const barX = 90 * scale;
+    const h = Math.max(2.5, 4.5 * scale);
+    ctx.fillRect(barX, barY, barW, h);
+    ctx.fillStyle = tpl.accentColor;
+    ctx.fillRect(barX, barY, barW * clamped, h);
+  }
+  ctx.restore();
+}
+
+function drawCornerOrnaments(
+  ctx: CanvasRenderingContext2D,
+  canvasW: number,
+  canvasH: number,
+  scale: number,
+  tpl: ReturnType<typeof getTemplateById>,
+  hasBottomFooter: boolean,
+  isCompactH: boolean
+) {
+  const padX = (isCompactH ? 38 : 54) * scale;
+  const topY = (isCompactH ? 38 : 66) * scale;
+  const bottomY = canvasH - (hasBottomFooter ? (isCompactH ? 114 : 134) : isCompactH ? 42 : 66) * scale;
+  const arm = (isCompactH ? 34 : 44) * scale;
+  const inner = 8 * scale;
+
+  ctx.save();
+  ctx.strokeStyle = tpl.accentColor;
   ctx.fillStyle = tpl.accentColor;
-  ctx.fillRect(barX, barY, barW * Math.max(0, Math.min(1, totalProgress)), 4 * scale);
+  ctx.globalAlpha = tpl.isLightSurface ? 0.42 : 0.48;
+  ctx.lineWidth = Math.max(1.4, 2.2 * scale);
+
+  const corners: Array<{ x: number; y: number; sx: number; sy: number }> = [
+    { x: padX, y: topY, sx: 1, sy: 1 },
+    { x: canvasW - padX, y: topY, sx: -1, sy: 1 },
+    { x: padX, y: bottomY, sx: 1, sy: -1 },
+    { x: canvasW - padX, y: bottomY, sx: -1, sy: -1 },
+  ];
+
+  for (const c of corners) {
+    // Outer L-bracket
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y + c.sy * arm);
+    ctx.lineTo(c.x, c.y);
+    ctx.lineTo(c.x + c.sx * arm, c.y);
+    ctx.stroke();
+
+    // Inner stepped diamond accent
+    ctx.beginPath();
+    ctx.moveTo(c.x + c.sx * inner, c.y + c.sy * (arm * 0.56));
+    ctx.lineTo(c.x + c.sx * inner, c.y + c.sy * inner);
+    ctx.lineTo(c.x + c.sx * (arm * 0.56), c.y + c.sy * inner);
+    ctx.stroke();
+
+    // Tiny corner diamond star
+    const dx = c.x + c.sx * (inner * 2.1);
+    const dy = c.y + c.sy * (inner * 2.1);
+    const r = 3.2 * scale;
+    ctx.beginPath();
+    ctx.moveTo(dx, dy - r);
+    ctx.lineTo(dx + r, dy);
+    ctx.lineTo(dx, dy + r);
+    ctx.lineTo(dx - r, dy);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function splitTextByWords(text: string, chunks: number): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (chunks <= 1 || words.length <= 6) return [text.trim()];
+  const out: string[] = [];
+  const per = Math.ceil(words.length / chunks);
+  for (let i = 0; i < words.length; i += per) {
+    out.push(words.slice(i, i + per).join(' '));
+  }
+  return out;
+}
+
+function getVisualAyahChunk(
+  ayah: ReelAyah,
+  progress: number,
+  enabled: boolean
+): {
+  arabic: string;
+  translationId: string;
+  translationEn?: string;
+  transliteration?: string;
+  chunkProgress: number;
+  chunkCount: number;
+} {
+  if (!enabled || ayah.arabic.length <= 175) {
+    return {
+      arabic: ayah.arabic,
+      translationId: ayah.translationId,
+      translationEn: ayah.translationEn,
+      transliteration: ayah.transliteration,
+      chunkProgress: progress,
+      chunkCount: 1,
+    };
+  }
+
+  // Split Arabic preferably on Qur'anic pause/waqf marks for natural reading cadence
+  const rawWaqfParts = ayah.arabic
+    .split(/(?<=[\u06D6-\u06DB])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  let arabicChunks: string[] = [];
+  if (rawWaqfParts.length >= 2 && rawWaqfParts.length <= 3) {
+    arabicChunks = rawWaqfParts;
+  } else if (rawWaqfParts.length > 3) {
+    const mid = Math.ceil(rawWaqfParts.length / 2);
+    arabicChunks = [
+      rawWaqfParts.slice(0, mid).join(' '),
+      rawWaqfParts.slice(mid).join(' '),
+    ];
+  } else {
+    const count = ayah.arabic.length > 320 ? 3 : 2;
+    arabicChunks = splitTextByWords(ayah.arabic, count);
+  }
+
+  const chunkCount = arabicChunks.length;
+  const clampedP = Math.max(0, Math.min(0.999, progress));
+  const weights = arabicChunks.map((c) => Math.max(10, c.length));
+  const totalW = weights.reduce((a, b) => a + b, 0);
+  const target = clampedP * totalW;
+
+  let acc = 0;
+  let activeIdx = chunkCount - 1;
+  let chunkStart = 0;
+  let chunkLen = weights[chunkCount - 1];
+  for (let i = 0; i < chunkCount; i++) {
+    if (target <= acc + weights[i]) {
+      activeIdx = i;
+      chunkStart = acc;
+      chunkLen = weights[i];
+      break;
+    }
+    acc += weights[i];
+  }
+  const chunkProgress = Math.max(0, Math.min(1, (target - chunkStart) / Math.max(1, chunkLen)));
+
+  const idChunks = splitTextByWords(ayah.translationId, chunkCount);
+  const enChunks = ayah.translationEn ? splitTextByWords(ayah.translationEn, chunkCount) : [];
+  const trChunks = ayah.transliteration ? splitTextByWords(ayah.transliteration, chunkCount) : [];
+
+  return {
+    arabic: arabicChunks[activeIdx],
+    translationId: idChunks[Math.min(activeIdx, idChunks.length - 1)] ?? ayah.translationId,
+    translationEn: enChunks.length > 0 ? enChunks[Math.min(activeIdx, enChunks.length - 1)] : undefined,
+    transliteration: trChunks.length > 0 ? trChunks[Math.min(activeIdx, trChunks.length - 1)] : undefined,
+    chunkProgress,
+    chunkCount,
+  };
 }
 
 function drawIntroOutroContent(
@@ -641,7 +821,7 @@ function drawIntroOutroContent(
   tpl: ReturnType<typeof getTemplateById>,
   config: StudioConfig,
   frame: RenderFrameState,
-  phase: 'intro' | 'outro'
+  phase: 'intro' | 'hook' | 'hikmah' | 'outro'
 ) {
   const { ayah } = frame;
   const centerX = canvasW / 2;
@@ -719,6 +899,54 @@ function drawIntroOutroContent(
       ctx.font = `400 ${(isCompactH ? 44 : 52) * scale}px "Amiri Quran", "Scheherazade New", serif`;
       ctx.fillText('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', centerX, centerY + 196 * spreadScale * scale);
     }
+    return;
+  }
+
+  if (phase === 'hook') {
+    const hookMsg = (config.hookText || '').trim() || getThemeHookSuggestion(ayah.mood);
+    ctx.fillStyle = tpl.accentColor;
+    ctx.font = `600 ${26 * scale}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillText(`QS. ${ayah.surahNameLatin} · ${ayah.surahNumber}:${rangeStr}`, centerX, centerY - 128 * spreadScale * scale);
+    drawCrestDivider(centerY - 76 * spreadScale * scale, 90 * scale);
+
+    ctx.fillStyle = tpl.arabicColor;
+    ctx.font = `600 ${(isCompactH ? 44 : 52) * scale}px "Fraunces", Georgia, serif`;
+    const hookLines = wrapLtrLines(ctx, hookMsg, canvasW - 210 * scale, 4);
+    const hLineH = (isCompactH ? 60 : 68) * scale;
+    let hy = centerY - ((hookLines.length - 1) * hLineH) / 2 + 12 * scale;
+    for (const line of hookLines) {
+      ctx.fillText(line, centerX, hy);
+      hy += hLineH;
+    }
+    return;
+  }
+
+  if (phase === 'hikmah') {
+    const hikmahMsg =
+      (ayah.tafsirShortId || '').trim() ||
+      'Renungkan pesan ayat ini dan terapkan dalam langkah hidup hari ini.';
+    ctx.fillStyle = tpl.accentColor;
+    ctx.font = `600 ${26 * scale}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillText('HIKMAH & RENUNGAN', centerX, centerY - 144 * spreadScale * scale);
+    drawCrestDivider(centerY - 94 * spreadScale * scale, 96 * scale);
+
+    ctx.fillStyle = tpl.textColor;
+    ctx.font = `500 ${(isCompactH ? 34 : 38) * scale}px "Plus Jakarta Sans", sans-serif`;
+    const hLines = wrapLtrLines(ctx, `"${hikmahMsg}"`, canvasW - 210 * scale, 5);
+    const hLineH = (isCompactH ? 50 : 58) * scale;
+    let hy = centerY - ((hLines.length - 1) * hLineH) / 2 + 4 * scale;
+    for (const line of hLines) {
+      ctx.fillText(line, centerX, hy);
+      hy += hLineH;
+    }
+
+    ctx.fillStyle = tpl.mutedColor;
+    ctx.font = `600 ${24 * scale}px "Plus Jakarta Sans", sans-serif`;
+    ctx.fillText(
+      `— Renungan QS. ${ayah.surahNameLatin}: ${rangeStr}`,
+      centerX,
+      hy + 42 * scale
+    );
     return;
   }
 
@@ -1424,6 +1652,10 @@ export async function renderReelVideo(params: {
   const repeatCount =
     config.ayahRepeatCount === 2 || config.ayahRepeatCount === 3 ? config.ayahRepeatCount : 1;
   const introSec = config.showIntro ? 2.1 : 0;
+  const hookSec = config.showHook ? 2.1 : 0;
+  const hikmahSource = ayahs.find((a) => (a.tafsirShortId || '').trim().length > 0) ?? ayahs[0];
+  const hikmahSec =
+    config.showHikmahCard && Boolean((hikmahSource?.tafsirShortId || '').trim()) ? 2.9 : 0;
   const outroSec = config.showOutro ? 2.1 : 0;
   const leadInSec = 0.25;
   const tailOutSec = 0.45;
@@ -1449,6 +1681,19 @@ export async function renderReelVideo(params: {
     cursor += introSec + 0.2;
   }
 
+  if (hookSec > 0) {
+    segments.push({
+      phase: 'hook',
+      ayah: ayahs[0],
+      buffer: null,
+      startSec: cursor,
+      endSec: cursor + hookSec,
+      durationSec: hookSec,
+      rangeLabel,
+    });
+    cursor += hookSec + 0.2;
+  }
+
   for (let i = 0; i < ayahs.length; i++) {
     const dur = buffers[i].duration / rate;
     for (let r = 0; r < repeatCount; r++) {
@@ -1465,6 +1710,19 @@ export async function renderReelVideo(params: {
     }
   }
 
+  if (hikmahSec > 0 && hikmahSource) {
+    segments.push({
+      phase: 'hikmah',
+      ayah: hikmahSource,
+      buffer: null,
+      startSec: cursor,
+      endSec: cursor + hikmahSec,
+      durationSec: hikmahSec,
+      rangeLabel,
+    });
+    cursor += hikmahSec + 0.2;
+  }
+
   if (outroSec > 0) {
     segments.push({
       phase: 'outro',
@@ -1478,7 +1736,10 @@ export async function renderReelVideo(params: {
     cursor += outroSec + 0.2;
   }
 
-  const totalDurationSec = Math.max(1, cursor - (outroSec > 0 ? 0.2 : gapSec) + tailOutSec);
+  const totalDurationSec = Math.max(
+    1,
+    cursor - (outroSec > 0 || hikmahSec > 0 ? 0.2 : gapSec) + tailOutSec
+  );
 
   // Prepare offscreen canvas at target aspect ratio & resolution
   const { width: canvasW, height: canvasH } = getCanvasDimensions(

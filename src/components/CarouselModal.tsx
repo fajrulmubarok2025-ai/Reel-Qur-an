@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Download, Images, Loader2, Share2, X } from 'lucide-react';
+import { getCuratedMoodForAyah } from '../data/curatedReels';
 import { buildAutoCaption } from '../services/captionBuilder';
 import {
   exportCarouselSlides,
@@ -34,12 +35,16 @@ export function CarouselModal({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
+  const firstAyah = ayahs[0];
   const caption = buildAutoCaption({
     ayahs,
     reciterName,
     accountHandle: config.accountHandle,
     platform: 'instagram',
     languageMode: config.languageMode,
+    mood: firstAyah
+      ? firstAyah.mood ?? getCuratedMoodForAyah(firstAyah.surahNumber, firstAyah.ayahNumber)
+      : undefined,
   });
 
   useEffect(() => {

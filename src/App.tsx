@@ -100,6 +100,7 @@ export default function App() {
   const [dailyReminderCard, setDailyReminderCard] = useState<ReelAyah | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [dismissUpdateBanner, setDismissUpdateBanner] = useState(false);
+  const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Video render modal state
@@ -110,6 +111,40 @@ export default function App() {
   const [renderResult, setRenderResult] = useState<RenderResult | null>(null);
   const renderAbortRef = useRef<AbortController | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+
+  // Hide mobile bottom nav while typing in text/numeric inputs so soft keyboard leaves full room
+  useEffect(() => {
+    let blurTimer: number | null = null;
+    const isTextEditable = (el: EventTarget | null) => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el.tagName === 'TEXTAREA') return true;
+      if (el.tagName === 'INPUT') {
+        const type = (el as HTMLInputElement).type.toLowerCase();
+        return !['checkbox', 'radio', 'range', 'file', 'button', 'submit', 'color'].includes(type);
+      }
+      return false;
+    };
+    const handleFocusIn = (e: FocusEvent) => {
+      if (blurTimer) {
+        window.clearTimeout(blurTimer);
+        blurTimer = null;
+      }
+      if (isTextEditable(e.target)) setIsKeyboardOpen(true);
+    };
+    const handleFocusOut = () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      blurTimer = window.setTimeout(() => {
+        if (!isTextEditable(document.activeElement)) setIsKeyboardOpen(false);
+      }, 120);
+    };
+    document.addEventListener('focusin', handleFocusIn);
+    document.addEventListener('focusout', handleFocusOut);
+    return () => {
+      if (blurTimer) window.clearTimeout(blurTimer);
+      document.removeEventListener('focusin', handleFocusIn);
+      document.removeEventListener('focusout', handleFocusOut);
+    };
+  }, []);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -853,30 +888,32 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav
-        aria-label="Navigasi bawah"
-        className="lg:hidden shrink-0 relative z-30 grid grid-cols-4 items-stretch min-h-[60px] pt-1.5 pb-safe bg-[#042422] border-t border-white/12 shadow-[0_-6px_20px_rgba(0,0,0,0.28)]"
-      >
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`min-h-[50px] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer touch-manipulation select-none ${
-                active ? 'text-[#E5C670]' : 'text-[#F3EFE6]/65 hover:text-[#F3EFE6]'
-              }`}
-            >
-              <Icon className="h-5 w-5 shrink-0" />
-              <span className="text-[11px] font-medium tracking-tight leading-none">
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
+      {!isKeyboardOpen && (
+        <nav
+          aria-label="Navigasi bawah"
+          className="lg:hidden shrink-0 relative z-30 grid grid-cols-4 items-stretch min-h-[60px] pt-1.5 pb-safe bg-[#042422] border-t border-white/12 shadow-[0_-6px_20px_rgba(0,0,0,0.28)]"
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`min-h-[50px] flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer touch-manipulation select-none ${
+                  active ? 'text-[#E5C670]' : 'text-[#F3EFE6]/65 hover:text-[#F3EFE6]'
+                }`}
+              >
+                <Icon className="h-5 w-5 shrink-0" />
+                <span className="text-[11px] font-medium tracking-tight leading-none">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Video Render Progress & Export Modal */}
       <RenderModal

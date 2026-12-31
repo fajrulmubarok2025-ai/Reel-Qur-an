@@ -7,9 +7,13 @@ const STORE_AUDIO = 'audio';
 const STORE_HISTORY = 'history';
 const STORE_VIDEOS = 'videos';
 
+let dbPromise: Promise<IDBDatabase> | null = null;
+
 function openDB(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
+      dbPromise = null;
       reject(new Error('IndexedDB tidak tersedia'));
       return;
     }
@@ -26,9 +30,23 @@ function openDB(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_VIDEOS);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Gagal membuka penyimpanan lokal'));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        dbPromise = null;
+      };
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error ?? new Error('Gagal membuka penyimpanan lokal'));
+    };
   });
+  return dbPromise;
 }
 
 function makeAudioKey(reciterId: string, globalAyahNumber: number): string {

@@ -923,7 +923,7 @@ export function TemaSuggestionsView({
                       </p>
                     </div>
                   </div>
-                  <span className="font-arabic text-xl opacity-85 shrink-0">{s.nameArabic}</span>
+                  <span dir="rtl" className="font-arabic text-xl opacity-85 shrink-0">{s.nameArabic}</span>
                 </button>
               ))}
             </div>

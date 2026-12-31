@@ -162,12 +162,17 @@ export function loadStudioDraft(settings: AppSettings): StudioConfig {
     if (typeof merged.textOffsetY !== 'number' || !Number.isFinite(merged.textOffsetY)) {
       merged.textOffsetY = 0;
     }
-    if (
-      merged.ambientSound !== 'none' &&
-      merged.ambientSound !== 'rain' &&
-      merged.ambientSound !== 'wind' &&
-      merged.ambientSound !== 'ocean'
-    ) {
+    const validAmbientSounds = [
+      'none',
+      'rain',
+      'wind',
+      'ocean',
+      'river',
+      'forest',
+      'night',
+      'dawn',
+    ];
+    if (!validAmbientSounds.includes(merged.ambientSound)) {
       merged.ambientSound = 'none';
     }
     if (typeof merged.ambientVolume !== 'number' || !Number.isFinite(merged.ambientVolume)) {
@@ -182,6 +187,28 @@ export function loadStudioDraft(settings: AppSettings): StudioConfig {
     }
     if (typeof merged.slowZoomBg !== 'boolean') {
       merged.slowZoomBg = true;
+    }
+    if (
+      merged.progressBarPosition !== 'bottom' &&
+      merged.progressBarPosition !== 'top' &&
+      merged.progressBarPosition !== 'none'
+    ) {
+      merged.progressBarPosition = 'bottom';
+    }
+    if (typeof merged.showHook !== 'boolean') {
+      merged.showHook = false;
+    }
+    if (typeof merged.hookText !== 'string') {
+      merged.hookText = '';
+    }
+    if (typeof merged.showHikmahCard !== 'boolean') {
+      merged.showHikmahCard = false;
+    }
+    if (typeof merged.cornerOrnament !== 'boolean') {
+      merged.cornerOrnament = true;
+    }
+    if (typeof merged.splitLongAyah !== 'boolean') {
+      merged.splitLongAyah = true;
     }
     // Avoid stale blob URLs across page reloads
     if (merged.background.kind === 'video') {

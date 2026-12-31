@@ -7,9 +7,11 @@ import {
   LayoutGrid,
   Loader2,
   Lock,
+  Minus,
   Palette,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Search,
   SlidersHorizontal,
@@ -126,7 +128,10 @@ export function StudioView({
   const [safeZoneGuide, setSafeZoneGuide] = useState<SafeZoneGuide>('none');
   const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [isLoadingPreviewAudio, setIsLoadingPreviewAudio] = useState(false);
-  const [previewProgress, setPreviewProgress] = useState(0.28);
+  const [startAyahText, setStartAyahText] = useState(() => String(config.startAyah));
+  const [endAyahText, setEndAyahText] = useState(() => String(config.endAyah));
+  const [editingField, setEditingField] = useState<'start' | 'end' | null>(null);
+  const [fontsVersion, setFontsVersion] = useState(0);
   const [stylePresets, setStylePresets] = useState<StylePreset[]>(() => loadStylePresets());
   const [presetNameInput, setPresetNameInput] = useState('');
 
@@ -152,6 +157,7 @@ export function StudioView({
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const previewIdxRef = useRef(0);
   const previewPhaseRef = useRef<RenderPhase>('ayah');
+  const previewProgressRef = useRef(0.28);
   const ayahsRef = useRef<ReelAyah[]>(ayahs);
   const isPlayingRef = useRef(false);
   const configRef = useRef<StudioConfig>(config);
@@ -374,6 +380,36 @@ export function StudioView({
     [stopAmbientPreview]
   );
 
+  // Draw current canvas frame helper (reads latest configRef so RAF preview stays reactive)
+  const renderCurrentCanvasFrame = useCallback(
+    (progressVal: number, idxVal: number, phaseOverride?: RenderPhase) => {
+      const canvas = canvasRef.current;
+      const list = ayahsRef.current;
+      if (!canvas || list.length === 0) return;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const safeIdx = Math.max(0, Math.min(list.length - 1, idxVal));
+      const phase = phaseOverride ?? previewPhaseRef.current;
+      const rangeLabel =
+        list.length > 1
+          ? `${list[0].ayahNumber}–${list[list.length - 1].ayahNumber}`
+          : `${list[0].ayahNumber}`;
+
+      drawReelFrame(ctx, canvas.width, canvas.height, configRef.current, {
+        phase,
+        ayah: list[safeIdx],
+        ayahIndex: safeIdx,
+        totalAyahs: list.length,
+        rangeLabel,
+        progress: progressVal,
+        fadeAlpha: 1,
+        bgMedia: bgMediaRef.current,
+      });
+    },
+    []
+  );
+
   const stopPreview = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
     if (pauseTimerRef.current !== null) {
@@ -392,8 +428,9 @@ export function StudioView({
     }
     setIsPreviewPlaying(false);
     setIsLoadingPreviewAudio(false);
-    setPreviewProgress(0.28);
-  }, [stopAmbientPreview]);
+    previewProgressRef.current = 0.28;
+    renderCurrentCanvasFrame(0.28, previewIdxRef.current, previewPhaseRef.current);
+  }, [stopAmbientPreview, renderCurrentCanvasFrame]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -430,36 +467,6 @@ export function StudioView({
     setPreviewIdx(0);
   }, [config.surahNumber, config.startAyah, config.endAyah, config.reciterId, isCustomQueue, stopPreview]);
 
-  // Draw current canvas frame helper (reads latest configRef so RAF preview stays reactive)
-  const renderCurrentCanvasFrame = useCallback(
-    (progressVal: number, idxVal: number, phaseOverride?: RenderPhase) => {
-      const canvas = canvasRef.current;
-      const list = ayahsRef.current;
-      if (!canvas || list.length === 0) return;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const safeIdx = Math.max(0, Math.min(list.length - 1, idxVal));
-      const phase = phaseOverride ?? previewPhaseRef.current;
-      const rangeLabel =
-        list.length > 1
-          ? `${list[0].ayahNumber}–${list[list.length - 1].ayahNumber}`
-          : `${list[0].ayahNumber}`;
-
-      drawReelFrame(ctx, canvas.width, canvas.height, configRef.current, {
-        phase,
-        ayah: list[safeIdx],
-        ayahIndex: safeIdx,
-        totalAyahs: list.length,
-        rangeLabel,
-        progress: progressVal,
-        fadeAlpha: 1,
-        bgMedia: bgMediaRef.current,
-      });
-    },
-    []
-  );
-
   // If intro/hook/hikmah/outro is toggled off while previewing that phase, snap back to ayah
   useEffect(() => {
     if (previewPhase === 'intro' && !config.showIntro) setPreviewPhase('ayah');
@@ -480,7 +487,7 @@ export function StudioView({
         bgMediaRef.current.pause();
       }
       bgMediaRef.current = media;
-      renderCurrentCanvasFrame(previewProgress, previewIdx);
+      renderCurrentCanvasFrame(previewProgressRef.current, previewIdxRef.current);
     };
 
     if (config.background.kind === 'gradient') {
@@ -538,15 +545,23 @@ export function StudioView({
     config.background.customVideoMuted,
   ]);
 
-  // Re-render preview frame instantly on any setting change or font ready
+  // Wait for custom Arabic & display fonts once on mount (instead of on every slider/frame)
   useEffect(() => {
-    renderCurrentCanvasFrame(previewProgress, previewIdx, previewPhase);
+    let active = true;
     document.fonts?.ready
       .then(() => {
-        renderCurrentCanvasFrame(previewProgress, previewIdx, previewPhase);
+        if (active) setFontsVersion((v) => v + 1);
       })
       .catch(() => {});
-  }, [renderCurrentCanvasFrame, previewProgress, previewIdx, previewPhase, ayahs, config]);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Re-render preview frame instantly on setting change or font ready
+  useEffect(() => {
+    renderCurrentCanvasFrame(previewProgressRef.current, previewIdx, previewPhase);
+  }, [renderCurrentCanvasFrame, previewIdx, previewPhase, ayahs, config, fontsVersion]);
 
   // Play a specific ayah inside preview with real cached audio & live word highlight animation
   const playPreviewSegment = useCallback(
@@ -632,7 +647,7 @@ export function StudioView({
           if (!audioEl || audioEl.paused) return;
           const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : 1;
           const prog = Math.max(0, Math.min(1, audioEl.currentTime / dur));
-          setPreviewProgress(prog);
+          previewProgressRef.current = prog;
           renderCurrentCanvasFrame(prog, previewIdxRef.current, 'ayah');
           rafRef.current = requestAnimationFrame(loop);
         };
@@ -750,12 +765,25 @@ export function StudioView({
     }
   };
 
-  const handleStartAyahChange = (start: number) => {
+  // Keep draft text fields in sync whenever config changes outside the active input
+  useEffect(() => {
+    if (editingField !== 'start') {
+      setStartAyahText(String(config.startAyah));
+    }
+  }, [config.startAyah, editingField]);
+
+  useEffect(() => {
+    if (editingField !== 'end') {
+      setEndAyahText(String(config.endAyah));
+    }
+  }, [config.endAyah, editingField]);
+
+  const applyStartAyah = (start: number, matchTheme: boolean) => {
     const maxAyah = surahMeta.ayahCount;
     const clampedStart = Math.max(1, Math.min(maxAyah, start));
     const maxEnd = Math.min(maxAyah, clampedStart + 6);
     const nextEnd = Math.max(clampedStart, Math.min(maxEnd, config.endAyah));
-    if (config.autoMatchTheme !== false) {
+    if (matchTheme && config.autoMatchTheme !== false) {
       const mood = getCuratedMoodForAyah(config.surahNumber, clampedStart);
       if (mood) {
         const rec = getAyahThemeRecommendation(config.surahNumber, clampedStart, mood);
@@ -779,22 +807,84 @@ export function StudioView({
         if (isPreviewPlaying) {
           startAmbientPreview(rec.ambientSound, config.ambientVolume);
         }
-        return;
+        return clampedStart;
       }
     }
     onChangeConfig({
       startAyah: clampedStart,
       endAyah: nextEnd,
     });
+    return clampedStart;
+  };
+
+  const handleStartAyahChange = (start: number) => {
+    const committed = applyStartAyah(start, true);
+    setStartAyahText(String(committed));
   };
 
   const handleEndAyahChange = (end: number) => {
     const maxAyah = surahMeta.ayahCount;
     const maxAllowed = Math.min(maxAyah, config.startAyah + 6);
-    onChangeConfig({
-      endAyah: Math.max(config.startAyah, Math.min(maxAllowed, end)),
-    });
+    const clamped = Math.max(config.startAyah, Math.min(maxAllowed, end));
+    onChangeConfig({ endAyah: clamped });
+    setEndAyahText(String(clamped));
   };
+
+  const maxAllowedEnd = Math.min(surahMeta.ayahCount, config.startAyah + 6);
+
+  const handleStartInputChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 3);
+    setStartAyahText(digits);
+    if (!digits) return;
+    const parsed = parseInt(digits, 10);
+    if (parsed >= 1 && parsed <= surahMeta.ayahCount) {
+      applyStartAyah(parsed, false);
+    }
+  };
+
+  const commitStartInput = () => {
+    setEditingField(null);
+    const parsed = parseInt(startAyahText, 10);
+    if (!Number.isFinite(parsed) || parsed < 1) {
+      setStartAyahText(String(config.startAyah));
+      return;
+    }
+    const committed = applyStartAyah(parsed, true);
+    setStartAyahText(String(committed));
+  };
+
+  const handleEndInputChange = (raw: string) => {
+    const digits = raw.replace(/\D/g, '').slice(0, 3);
+    setEndAyahText(digits);
+    if (!digits) return;
+    const parsed = parseInt(digits, 10);
+    if (parsed >= config.startAyah && parsed <= maxAllowedEnd) {
+      onChangeConfig({ endAyah: parsed });
+    }
+  };
+
+  const commitEndInput = () => {
+    setEditingField(null);
+    const parsed = parseInt(endAyahText, 10);
+    if (!Number.isFinite(parsed)) {
+      setEndAyahText(String(config.endAyah));
+      return;
+    }
+    const clamped = Math.max(config.startAyah, Math.min(maxAllowedEnd, parsed));
+    onChangeConfig({ endAyah: clamped });
+    setEndAyahText(String(clamped));
+  };
+
+  const startDraftNum = startAyahText ? parseInt(startAyahText, 10) : NaN;
+  const endDraftNum = endAyahText ? parseInt(endAyahText, 10) : NaN;
+  const endDraftOutOfRange =
+    editingField === 'end' &&
+    endAyahText !== '' &&
+    (!Number.isFinite(endDraftNum) || endDraftNum < config.startAyah || endDraftNum > maxAllowedEnd);
+  const startDraftOutOfRange =
+    editingField === 'start' &&
+    startAyahText !== '' &&
+    (!Number.isFinite(startDraftNum) || startDraftNum < 1 || startDraftNum > surahMeta.ayahCount);
 
   const rangeCount = config.endAyah - config.startAyah + 1;
 
@@ -1183,8 +1273,15 @@ export function StudioView({
                   >
                     Pilih Surah
                   </label>
-                  <span className="text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55 tabular-nums">
-                    {surahMeta.nameArabic} · {surahMeta.ayahCount} ayat
+                  <span
+                    dir="ltr"
+                    className="inline-flex items-center gap-1.5 text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55 tabular-nums"
+                  >
+                    <bdi dir="rtl" className="font-arabic text-xs leading-none">
+                      {surahMeta.nameArabic}
+                    </bdi>
+                    <span>·</span>
+                    <span>{surahMeta.ayahCount} ayat</span>
                   </span>
                 </div>
 
@@ -1260,36 +1357,115 @@ export function StudioView({
                 <div className="space-y-1.5">
                   <label
                     htmlFor="start-ayah-input"
-                    className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+                    className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75 flex items-center justify-between"
                   >
-                    Ayat Mulai
+                    <span>Ayat Mulai</span>
+                    <span className="text-[10px] font-normal opacity-55 tabular-nums">
+                      1–{surahMeta.ayahCount}
+                    </span>
                   </label>
-                  <input
-                    id="start-ayah-input"
-                    type="number"
-                    min={1}
-                    max={surahMeta.ayahCount}
-                    value={config.startAyah}
-                    onChange={(e) => handleStartAyahChange(Number(e.target.value) || 1)}
-                    className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
-                  />
+                  <div className="flex items-stretch rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 overflow-hidden focus-within:ring-2 focus-within:ring-[#E5C670]/50">
+                    <button
+                      type="button"
+                      disabled={config.startAyah <= 1}
+                      onClick={() => handleStartAyahChange(config.startAyah - 1)}
+                      aria-label="Kurangi ayat mulai"
+                      className="min-w-[38px] min-h-[44px] flex items-center justify-center border-r border-[#14201D]/10 dark:border-white/10 hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-35 cursor-pointer shrink-0"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <input
+                      id="start-ayah-input"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoComplete="off"
+                      value={startAyahText}
+                      onFocus={(e) => {
+                        setEditingField('start');
+                        e.currentTarget.select();
+                      }}
+                      onChange={(e) => handleStartInputChange(e.target.value)}
+                      onBlur={commitStartInput}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      className="w-full min-w-0 min-h-[44px] bg-transparent px-2 text-center text-sm font-semibold tabular-nums focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={config.startAyah >= surahMeta.ayahCount}
+                      onClick={() => handleStartAyahChange(config.startAyah + 1)}
+                      aria-label="Tambah ayat mulai"
+                      className="min-w-[38px] min-h-[44px] flex items-center justify-center border-l border-[#14201D]/10 dark:border-white/10 hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-35 cursor-pointer shrink-0"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {startDraftOutOfRange && (
+                    <p className="text-[10px] text-amber-700 dark:text-amber-300 tabular-nums">
+                      Masukkan angka 1–{surahMeta.ayahCount}
+                    </p>
+                  )}
                 </div>
+
                 <div className="space-y-1.5">
                   <label
                     htmlFor="end-ayah-input"
-                    className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+                    className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75 flex items-center justify-between"
                   >
-                    Ayat Selesai
+                    <span>Ayat Selesai</span>
+                    <span className="text-[10px] font-normal opacity-55 tabular-nums">
+                      {config.startAyah}–{maxAllowedEnd}
+                    </span>
                   </label>
-                  <input
-                    id="end-ayah-input"
-                    type="number"
-                    min={config.startAyah}
-                    max={Math.min(surahMeta.ayahCount, config.startAyah + 6)}
-                    value={config.endAyah}
-                    onChange={(e) => handleEndAyahChange(Number(e.target.value) || config.startAyah)}
-                    className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
-                  />
+                  <div className="flex items-stretch rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 overflow-hidden focus-within:ring-2 focus-within:ring-[#E5C670]/50">
+                    <button
+                      type="button"
+                      disabled={config.endAyah <= config.startAyah}
+                      onClick={() => handleEndAyahChange(config.endAyah - 1)}
+                      aria-label="Kurangi ayat selesai"
+                      className="min-w-[38px] min-h-[44px] flex items-center justify-center border-r border-[#14201D]/10 dark:border-white/10 hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-35 cursor-pointer shrink-0"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <input
+                      id="end-ayah-input"
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      autoComplete="off"
+                      value={endAyahText}
+                      onFocus={(e) => {
+                        setEditingField('end');
+                        e.currentTarget.select();
+                      }}
+                      onChange={(e) => handleEndInputChange(e.target.value)}
+                      onBlur={commitEndInput}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      className="w-full min-w-0 min-h-[44px] bg-transparent px-2 text-center text-sm font-semibold tabular-nums focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={config.endAyah >= maxAllowedEnd}
+                      onClick={() => handleEndAyahChange(config.endAyah + 1)}
+                      aria-label="Tambah ayat selesai"
+                      className="min-w-[38px] min-h-[44px] flex items-center justify-center border-l border-[#14201D]/10 dark:border-white/10 hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-35 cursor-pointer shrink-0"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  {endDraftOutOfRange && (
+                    <p className="text-[10px] text-amber-700 dark:text-amber-300 tabular-nums">
+                      Rentang {config.startAyah}–{maxAllowedEnd}
+                    </p>
+                  )}
                 </div>
               </div>
               <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 tabular-nums -mt-2">

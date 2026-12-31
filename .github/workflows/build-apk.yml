@@ -90,8 +90,61 @@ jobs:
             fs.writeFileSync("public/version.json", JSON.stringify(v, null, 2) + "\n");
           '
 
+      - name: Check signing secrets & compute cert fingerprint
+        id: pre_signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > /tmp/check-release.keystore
+            if ! keytool -list -keystore /tmp/check-release.keystore -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+              rm -f /tmp/check-release.keystore
+              echo "::error::KEYSTORE_BASE64 tidak valid atau KEYSTORE_PASSWORD / KEY_ALIAS tidak cocok! Periksa kembali ke-4 GitHub Secrets."
+              exit 1
+            fi
+            if ! keytool -importkeystore \
+              -srckeystore /tmp/check-release.keystore \
+              -srcstorepass "$KEYSTORE_PASSWORD" \
+              -srcalias "$KEY_ALIAS" \
+              -srckeypass "$KEY_PASSWORD" \
+              -destkeystore /tmp/check-keypass.p12 \
+              -deststoretype PKCS12 \
+              -deststorepass "checkpass123" \
+              -destkeypass "checkpass123" >/dev/null 2>&1; then
+              rm -f /tmp/check-release.keystore /tmp/check-keypass.p12
+              echo "::error::KEY_PASSWORD tidak cocok dengan alias '$KEY_ALIAS' di keystore!"
+              exit 1
+            fi
+            CERT_SHA256=$(keytool -list -v -keystore /tmp/check-release.keystore -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | awk -F': ' '/SHA256:/{print toupper($2); exit}' || true)
+            rm -f /tmp/check-release.keystore /tmp/check-keypass.p12
+            echo "signing_mode=release" >> "$GITHUB_OUTPUT"
+            echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
+            echo "Pre-check OK: release keystore SHA-256 = ${CERT_SHA256:-unknown}"
+          else
+            echo "signing_mode=debug" >> "$GITHUB_OUTPUT"
+            echo "cert_sha256=" >> "$GITHUB_OUTPUT"
+            echo "::warning::4 GitHub Secrets keystore belum lengkap — APK akan memakai kunci debug sementara."
+          fi
+
       - name: Build web bundle (dist/)
-        run: npm run build
+        env:
+          BUILD_SIGNING_MODE: ${{ steps.pre_signing.outputs.signing_mode }}
+          BUILD_CERT_SHA256: ${{ steps.pre_signing.outputs.cert_sha256 }}
+        run: |
+          SIGNING_MODE="$BUILD_SIGNING_MODE" CERT_SHA256="$BUILD_CERT_SHA256" node -e '
+            const fs = require("fs");
+            const p = "public/version.json";
+            const v = JSON.parse(fs.readFileSync(p, "utf8"));
+            v.signingMode = process.env.SIGNING_MODE || "debug";
+            if (process.env.CERT_SHA256) v.certSha256 = process.env.CERT_SHA256;
+            else delete v.certSha256;
+            fs.writeFileSync(p, JSON.stringify(v, null, 2) + "\n");
+          '
+          npm run build
 
       - name: Initialize & sync Capacitor Android project
         shell: bash
@@ -200,11 +253,6 @@ jobs:
 
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/release.keystore
-            if ! keytool -list -keystore android/app/release.keystore -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1; then
-              echo "::error::KEYSTORE_BASE64 tidak valid atau KEYSTORE_PASSWORD / KEY_ALIAS tidak cocok! Periksa kembali ke-4 GitHub Secrets."
-              echo "> **Error:** Keystore tidak dapat dibuka dengan \`KEYSTORE_PASSWORD\` / \`KEY_ALIAS\` yang diberikan." >> "$GITHUB_STEP_SUMMARY"
-              exit 1
-            fi
             node -e '
               const fs = require("fs");
               const kts = "android/app/build.gradle.kts";

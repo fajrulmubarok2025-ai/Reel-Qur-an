@@ -6,6 +6,8 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 const appVersion = (() => {
+  const envSigning = process.env.BUILD_SIGNING_MODE;
+  const envCert = process.env.BUILD_CERT_SHA256;
   try {
     const versionFile = path.resolve(__dirname, 'public/version.json');
     if (fs.existsSync(versionFile)) {
@@ -13,12 +15,24 @@ const appVersion = (() => {
       return {
         version: String(parsed.version || '1.0.0'),
         versionCode: Number(parsed.versionCode || 10001),
+        signingMode:
+          envSigning === 'release' || envSigning === 'debug'
+            ? envSigning
+            : parsed.signingMode === 'release' || parsed.signingMode === 'debug'
+              ? parsed.signingMode
+              : 'unknown',
+        certSha256: String(envCert || parsed.certSha256 || '').toUpperCase(),
       };
     }
   } catch {
     // Fallback to default version
   }
-  return {version: '1.0.0', versionCode: 10001};
+  return {
+    version: '1.0.0',
+    versionCode: 10001,
+    signingMode: envSigning === 'release' || envSigning === 'debug' ? envSigning : 'unknown',
+    certSha256: String(envCert || '').toUpperCase(),
+  };
 })();
 
 export default defineConfig(() => {
@@ -26,6 +40,8 @@ export default defineConfig(() => {
     define: {
       __APP_VERSION__: JSON.stringify(appVersion.version),
       __APP_VERSION_CODE__: JSON.stringify(appVersion.versionCode),
+      __APP_SIGNING_MODE__: JSON.stringify(appVersion.signingMode),
+      __APP_CERT_SHA256__: JSON.stringify(appVersion.certSha256),
     },
     plugins: [
       react(),

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
@@ -42,6 +42,13 @@ export function HistoryView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [previewCaption, setPreviewCaption] = useState('');
+
+  useEffect(() => {
+    const url = previewItem?.url;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [previewItem?.url]);
 
   const uploadedCount = useMemo(
     () => items.filter((it) => (it.uploadedPlatforms?.length ?? 0) > 0).length,

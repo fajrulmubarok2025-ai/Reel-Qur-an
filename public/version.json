@@ -1,16 +1,16 @@
 {
   "appId": "id.reelquran.app",
-  "version": "1.9.0",
-  "versionCode": 10019,
+  "version": "1.9.1",
+  "versionCode": 10020,
   "releaseDate": "2026-12-31",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Garis progres durasi video (pilihan Bawah, Atas, atau Mati) serta ornamen sudut Islami yang mengikuti warna aksen template.",
-    "Kalimat pembuka (Hook) otomatis sesuai tema dan kartu ringkasan Hikmah/Tafsir singkat sebelum penutup video.",
-    "Panduan Area Aman khusus pratinjau untuk IG Reels, TikTok, dan YouTube Shorts (tidak ikut diekspor ke video).",
-    "Antrean Render Otomatis (Mode Stok) di tab Tema: pilih hingga 5 kartu belum dibuat untuk dirender berurutan lengkap dengan paket tema & suara otomatis.",
-    "Caption & hashtag otomatis kini menyesuaikan 26 tema dan 4 platform (Reels, TikTok, Shorts, WhatsApp), serta pemecahan ayat panjang otomatis mengikuti tanda waqaf."
+    "Perbaikan input Ayat Mulai & Ayat Selesai: kini bisa dihapus dan diketik bebas (mis. 55–56) tanpa angka meloncat, ditambah tombol +/- untuk ubah cepat di HP.",
+    "Perbaikan tampilan nama Arab surah (RTL) agar tidak terbalik dan penyembunyian otomatis bilah navigasi bawah saat keyboard terbuka di HP.",
+    "Perbaikan bug penyimpanan suara alam baru (Gemericik Air, Rimbun Hutan, Sunyi Malam, Fajar Tenang) agar tidak kembali ke Mati saat aplikasi dibuka ulang.",
+    "Optimasi performa pratinjau canvas (tanpa render ulang React 60x/detik), cache koneksi IndexedDB tunggal, serta pembersihan memori URL video di Riwayat.",
+    "Validasi penuh ke-4 secret keystore (termasuk KEY_PASSWORD) & deteksi perbandingan tanda tangan APK terpasang vs rilis GitHub agar penyebab update uninstall terlihat jelas."
   ]
 }

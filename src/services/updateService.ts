@@ -8,6 +8,10 @@ export const APP_VERSION: string =
   typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
 export const APP_VERSION_CODE: number =
   typeof __APP_VERSION_CODE__ !== 'undefined' ? __APP_VERSION_CODE__ : 10010;
+export const APP_SIGNING_MODE: 'release' | 'debug' | 'unknown' =
+  typeof __APP_SIGNING_MODE__ !== 'undefined' ? __APP_SIGNING_MODE__ : 'unknown';
+export const APP_CERT_SHA256: string =
+  typeof __APP_CERT_SHA256__ !== 'undefined' ? __APP_CERT_SHA256__ : '';
 
 export function normalizeGithubRepo(input: string): string {
   const trimmed = input.trim();

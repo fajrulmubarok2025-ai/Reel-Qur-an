@@ -3,7 +3,7 @@ import { CheckCircle2, Layers, Lock, Play } from 'lucide-react';
 import { getSurahMeta, SURAHS } from '../data/surahs';
 import { getSurahThemeRecommendation } from '../data/templates';
 import { getAyahKey } from '../services/storage';
-import type { VideoTemplateId } from '../types/quran';
+import type { AmbientSoundId, VideoTemplateId } from '../types/quran';
 
 interface SurahSeriesPanelProps {
   usedAyahKeys: Set<string>;
@@ -13,7 +13,9 @@ interface SurahSeriesPanelProps {
     endAyah: number,
     presetId?: number,
     templateId?: VideoTemplateId,
-    scrimOpacity?: number
+    scrimOpacity?: number,
+    ambientSound?: AmbientSoundId,
+    gradientId?: string
   ) => void;
 }
 
@@ -189,7 +191,9 @@ export function SurahSeriesPanel({
                       ep.endAyah,
                       themeRec.backdropId,
                       themeRec.templateId,
-                      themeRec.scrimOpacity
+                      themeRec.scrimOpacity,
+                      themeRec.ambientSound,
+                      themeRec.gradientId
                     )
                   }
                   className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 cursor-pointer"

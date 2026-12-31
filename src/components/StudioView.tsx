@@ -22,10 +22,11 @@ import {
   X,
 } from 'lucide-react';
 import { REEL_BACKDROPS, SOCIAL_PLATFORM_OPTIONS } from '../data/backdrops';
+import { getCuratedMoodForAyah } from '../data/curatedReels';
 import { getReciterById, RECITERS } from '../data/reciters';
 import { getSurahMeta, matchesSurahQuery, SURAHS } from '../data/surahs';
 import {
-  getSurahThemeRecommendation,
+  getAyahThemeRecommendation,
   getTemplateById,
   GRADIENT_BACKGROUNDS,
   VIDEO_TEMPLATES,
@@ -33,6 +34,7 @@ import {
 import {
   AMBIENT_SOUND_OPTIONS,
   createAmbientAudioBuffer,
+  getAmbientSoundLabel,
   getEffectiveAmbientGain,
 } from '../services/ambientAudio';
 import {
@@ -160,24 +162,32 @@ export function StudioView({
 
   const surahMeta = useMemo(() => getSurahMeta(config.surahNumber), [config.surahNumber]);
   const selectedReciter = useMemo(() => getReciterById(config.reciterId), [config.reciterId]);
+  const activeAyahMood = useMemo(
+    () => getCuratedMoodForAyah(config.surahNumber, config.startAyah),
+    [config.surahNumber, config.startAyah]
+  );
   const surahThemeRec = useMemo(
-    () => getSurahThemeRecommendation(config.surahNumber),
-    [config.surahNumber]
+    () => getAyahThemeRecommendation(config.surahNumber, config.startAyah, activeAyahMood),
+    [config.surahNumber, config.startAyah, activeAyahMood]
   );
   const recommendedTemplate = useMemo(
     () => getTemplateById(surahThemeRec.templateId),
     [surahThemeRec.templateId]
   );
+  const recommendedBackdrop = useMemo(
+    () => REEL_BACKDROPS.find((b) => b.id === surahThemeRec.backdropId) ?? REEL_BACKDROPS[0],
+    [surahThemeRec.backdropId]
+  );
   const isUsingRecommendedTheme =
     config.templateId === surahThemeRec.templateId &&
     config.background.kind === 'preset' &&
-    config.background.presetId === surahThemeRec.backdropId;
+    config.background.presetId === surahThemeRec.backdropId &&
+    config.ambientSound === surahThemeRec.ambientSound;
   const applySurahTheme = useCallback(() => {
-    const recBackdrop =
-      REEL_BACKDROPS.find((b) => b.id === surahThemeRec.backdropId) ?? REEL_BACKDROPS[0];
     onChangeConfig({
       templateId: surahThemeRec.templateId,
       scrimOpacity: surahThemeRec.scrimOpacity,
+      ambientSound: surahThemeRec.ambientSound,
       background: {
         ...config.background,
         kind:
@@ -185,16 +195,22 @@ export function StudioView({
             ? config.background.kind
             : 'preset',
         gradientId: surahThemeRec.gradientId,
-        presetId: recBackdrop.id,
+        presetId: recommendedBackdrop.id,
       },
     });
+    if (isPreviewPlaying) {
+      startAmbientPreview(surahThemeRec.ambientSound, config.ambientVolume);
+    }
     onNotify(
-      `Template ${recommendedTemplate.name} & latar ${recBackdrop.label} diterapkan`
+      `Paket diterapkan: ${recommendedTemplate.name} · ${recommendedBackdrop.label} · ${getAmbientSoundLabel(surahThemeRec.ambientSound)}`
     );
   }, [
+    config.ambientVolume,
     config.background,
+    isPreviewPlaying,
     onChangeConfig,
     onNotify,
+    recommendedBackdrop,
     recommendedTemplate.name,
     surahThemeRec,
   ]);
@@ -681,7 +697,11 @@ export function StudioView({
     const nextStart = startAyah ?? 1;
     const nextEnd = endAyah ?? Math.min(meta.ayahCount, 1);
     if (config.autoMatchTheme !== false) {
-      const rec = getSurahThemeRecommendation(surahNumber);
+      const rec = getAyahThemeRecommendation(
+        surahNumber,
+        nextStart,
+        getCuratedMoodForAyah(surahNumber, nextStart)
+      );
       const isCustomMedia =
         config.background.kind === 'photo' || config.background.kind === 'video';
       onChangeConfig({
@@ -690,6 +710,7 @@ export function StudioView({
         endAyah: nextEnd,
         templateId: rec.templateId,
         scrimOpacity: rec.scrimOpacity,
+        ambientSound: rec.ambientSound,
         background: isCustomMedia
           ? config.background
           : {
@@ -699,6 +720,9 @@ export function StudioView({
               gradientId: rec.gradientId,
             },
       });
+      if (isPreviewPlaying) {
+        startAmbientPreview(rec.ambientSound, config.ambientVolume);
+      }
     } else {
       onChangeConfig({
         surahNumber,
@@ -712,9 +736,37 @@ export function StudioView({
     const maxAyah = surahMeta.ayahCount;
     const clampedStart = Math.max(1, Math.min(maxAyah, start));
     const maxEnd = Math.min(maxAyah, clampedStart + 6);
+    const nextEnd = Math.max(clampedStart, Math.min(maxEnd, config.endAyah));
+    if (config.autoMatchTheme !== false) {
+      const mood = getCuratedMoodForAyah(config.surahNumber, clampedStart);
+      if (mood) {
+        const rec = getAyahThemeRecommendation(config.surahNumber, clampedStart, mood);
+        const isCustomMedia =
+          config.background.kind === 'photo' || config.background.kind === 'video';
+        onChangeConfig({
+          startAyah: clampedStart,
+          endAyah: nextEnd,
+          templateId: rec.templateId,
+          scrimOpacity: rec.scrimOpacity,
+          ambientSound: rec.ambientSound,
+          background: isCustomMedia
+            ? config.background
+            : {
+                ...config.background,
+                kind: 'preset',
+                presetId: rec.backdropId,
+                gradientId: rec.gradientId,
+              },
+        });
+        if (isPreviewPlaying) {
+          startAmbientPreview(rec.ambientSound, config.ambientVolume);
+        }
+        return;
+      }
+    }
     onChangeConfig({
       startAyah: clampedStart,
-      endAyah: Math.max(clampedStart, Math.min(maxEnd, config.endAyah)),
+      endAyah: nextEnd,
     });
   };
 
@@ -1253,12 +1305,24 @@ export function StudioView({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-semibold text-[#9A7426] dark:text-[#E5C670]">
-                      Rekomendasi Tema · QS. {surahMeta.nameLatin}
+                      Rekomendasi Otomatis · QS. {surahMeta.nameLatin} ({config.startAyah}
+                      {config.endAyah > config.startAyah ? `–${config.endAyah}` : ''})
                     </p>
                     <p className="text-sm font-semibold mt-0.5">{surahThemeRec.themeLabel}</p>
                     <p className="text-xs opacity-70 mt-1 leading-relaxed">
                       {surahThemeRec.reason}
                     </p>
+                    <div className="flex flex-wrap gap-1.5 mt-2 text-[10px] font-medium opacity-80">
+                      <span className="px-2 py-0.5 rounded-md bg-[#14201D]/6 dark:bg-white/8">
+                        Template: {recommendedTemplate.name}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#14201D]/6 dark:bg-white/8">
+                        Latar: {recommendedBackdrop.label}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#14201D]/6 dark:bg-white/8">
+                        Suara: {getAmbientSoundLabel(surahThemeRec.ambientSound)}
+                      </span>
+                    </div>
                   </div>
                 </div>
                 <button
@@ -1267,12 +1331,12 @@ export function StudioView({
                   className="w-full min-h-[40px] rounded-xl btn-gold-primary text-xs font-semibold cursor-pointer"
                 >
                   {isUsingRecommendedTheme
-                    ? `Sedang Dipakai: ${recommendedTemplate.name}`
-                    : `Terapkan ${recommendedTemplate.name} + Latar Tema`}
+                    ? `Sedang Dipakai: ${recommendedTemplate.name} + Suara Tema`
+                    : `Terapkan Semua (${recommendedTemplate.name} + Latar + Suara)`}
                 </button>
                 <div className="pt-2 border-t border-[#14201D]/8 dark:border-white/8">
                   <SmallToggle
-                    label="Otomatis sesuaikan saat ganti surah"
+                    label="Otomatis sesuaikan template, latar & suara saat ganti surah/ayat"
                     checked={config.autoMatchTheme !== false}
                     onChange={(v) => onChangeConfig({ autoMatchTheme: v })}
                   />

@@ -273,6 +273,29 @@ export function SettingsView({
                 </p>
               )}
 
+              {!updateInfo.error && updateInfo.signingMode === 'debug' && (
+                <div className="rounded-lg bg-amber-500/12 border border-amber-500/40 px-3 py-2.5 text-[11px] leading-relaxed space-y-1.5 text-amber-900 dark:text-amber-200">
+                  <p className="font-semibold">
+                    Penyebab APK harus uninstall dulu: rilis ini masih memakai kunci Debug sementara.
+                  </p>
+                  <p className="opacity-90">
+                    Kunci debug GitHub berubah di setiap build. Jalankan <strong>scripts/setup-signing.sh</strong> (atau <strong>.ps1</strong> di Windows) lalu isi 4 GitHub Secrets agar semua update berikutnya cukup timpa tanpa uninstall.
+                  </p>
+                </div>
+              )}
+
+              {!updateInfo.error && updateInfo.signingMode === 'release' && (
+                <div className="rounded-lg bg-emerald-600/12 border border-emerald-600/35 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span className="tabular-nums">
+                    Keystore permanen aktif — aman update tanpa uninstall
+                    {updateInfo.certSha256
+                      ? ` (${updateInfo.certSha256.slice(0, 11)}…)`
+                      : ''}
+                  </span>
+                </div>
+              )}
+
               {updateInfo.apkUrl && (
                 <div className="flex flex-wrap gap-2 pt-0.5">
                   <button

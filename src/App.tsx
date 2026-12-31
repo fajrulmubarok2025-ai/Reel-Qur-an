@@ -57,6 +57,7 @@ import {
   type RenderResult,
 } from './services/videoRenderer';
 import type {
+  AmbientSoundId,
   AppSettings,
   BookmarkedAyah,
   ReelAyah,
@@ -433,7 +434,9 @@ export default function App() {
       ayahNumber: number,
       presetId?: number,
       templateId?: VideoTemplateId,
-      scrimOpacity?: number
+      scrimOpacity?: number,
+      ambientSound?: AmbientSoundId,
+      gradientId?: string
     ) => {
       setCustomQueue(null);
       updateConfig({
@@ -442,18 +445,24 @@ export default function App() {
         endAyah: ayahNumber,
         ...(templateId ? { templateId } : {}),
         ...(typeof scrimOpacity === 'number' ? { scrimOpacity } : {}),
+        ...(ambientSound ? { ambientSound } : {}),
         ...(typeof presetId === 'number'
           ? {
               background: {
                 ...config.background,
                 kind: 'preset',
                 presetId,
+                ...(gradientId ? { gradientId } : {}),
               },
             }
           : {}),
       });
       setTab('studio');
-      notify(templateId ? 'Ayat & template tema dimuat ke Studio' : 'Ayat dimuat ke Studio');
+      notify(
+        templateId
+          ? 'Ayat, template, latar & suara tema dimuat ke Studio'
+          : 'Ayat dimuat ke Studio'
+      );
     },
     [config.background, notify, updateConfig]
   );
@@ -499,7 +508,9 @@ export default function App() {
       endAyah: number,
       presetId?: number,
       templateId?: VideoTemplateId,
-      scrimOpacity?: number
+      scrimOpacity?: number,
+      ambientSound?: AmbientSoundId,
+      gradientId?: string
     ) => {
       setCustomQueue(null);
       updateConfig({
@@ -508,21 +519,27 @@ export default function App() {
         endAyah,
         ...(templateId ? { templateId } : {}),
         ...(typeof scrimOpacity === 'number' ? { scrimOpacity } : {}),
+        ...(ambientSound ? { ambientSound } : {}),
         ...(typeof presetId === 'number'
           ? {
               background: {
                 ...config.background,
                 kind: 'preset',
                 presetId,
+                ...(gradientId ? { gradientId } : {}),
               },
             }
           : {}),
       });
       setTab('studio');
       notify(
-        startAyah === endAyah
-          ? 'Ayat dimuat ke Studio'
-          : `Episode ${startAyah}–${endAyah} dimuat ke Studio`
+        templateId
+          ? startAyah === endAyah
+            ? 'Ayat, template, latar & suara dimuat ke Studio'
+            : `Ayat ${startAyah}–${endAyah} beserta tema & suara dimuat ke Studio`
+          : startAyah === endAyah
+            ? 'Ayat dimuat ke Studio'
+            : `Episode ${startAyah}–${endAyah} dimuat ke Studio`
       );
     },
     [config.background, notify, updateConfig]

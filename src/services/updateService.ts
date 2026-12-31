@@ -51,9 +51,37 @@ function extractCleanReleaseNotes(body: string): string {
   return slice
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('- `applicationId`') && !line.startsWith('- `versionCode`') && !line.startsWith('- `signing`'))
+    .filter(
+      (line) =>
+        line &&
+        !line.startsWith('- `applicationId`') &&
+        !line.startsWith('- `versionCode`') &&
+        !line.startsWith('- `signing`') &&
+        !line.startsWith('- `certSha256`')
+    )
     .join('\n')
     .slice(0, 750);
+}
+
+function parseSigningMeta(body: string): {
+  signingMode: 'release' | 'debug' | 'unknown';
+  certSha256?: string;
+} {
+  const signingMatch = body.match(/-\s*`signing`:\s*(.+)/i);
+  const certMatch = body.match(/-\s*`certSha256`:\s*`?([A-Fa-f0-9:]{16,})`?/i);
+  let signingMode: 'release' | 'debug' | 'unknown' = 'unknown';
+  if (signingMatch) {
+    const val = signingMatch[1].toLowerCase();
+    if (val.includes('persistent release') || val.includes('release keystore')) {
+      signingMode = 'release';
+    } else if (val.includes('debug')) {
+      signingMode = 'debug';
+    }
+  }
+  return {
+    signingMode,
+    certSha256: certMatch ? certMatch[1].toUpperCase() : undefined,
+  };
 }
 
 interface GithubReleaseAsset {
@@ -77,6 +105,8 @@ interface ManifestVersionPayload {
   releaseDate?: string;
   apkUrl?: string;
   releaseNotes?: string[];
+  signingMode?: 'release' | 'debug';
+  certSha256?: string;
 }
 
 export function formatApkSize(bytes?: number): string {
@@ -158,6 +188,7 @@ export async function checkForAppUpdate(githubRepoInput?: string): Promise<Updat
 
     const parsed = parseTagVersion(data.tag_name);
     const apk = pickDirectApkAsset(data.assets, repo);
+    const signingMeta = parseSigningMeta(data.body ?? '');
     const isNewer =
       compareSemver(parsed.version, APP_VERSION) > 0 ||
       (compareSemver(parsed.version, APP_VERSION) === 0 &&
@@ -178,6 +209,8 @@ export async function checkForAppUpdate(githubRepoInput?: string): Promise<Updat
       releaseNotes: extractCleanReleaseNotes(data.body ?? ''),
       publishedAt: data.published_at ?? null,
       source: 'github',
+      signingMode: signingMeta.signingMode,
+      certSha256: signingMeta.certSha256,
       checkedAt: nowIso,
     };
   } catch {
@@ -203,6 +236,8 @@ export async function checkForAppUpdate(githubRepoInput?: string): Promise<Updat
         releaseNotes: Array.isArray(data.releaseNotes) ? data.releaseNotes.join('\n') : '',
         publishedAt: data.releaseDate ?? null,
         source: 'manifest',
+        signingMode: data.signingMode ?? 'unknown',
+        certSha256: data.certSha256,
         checkedAt: nowIso,
       };
     } catch {

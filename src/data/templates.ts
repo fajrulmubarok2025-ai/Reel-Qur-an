@@ -1,4 +1,4 @@
-import type { VideoTemplateId } from '../types/quran';
+import type { AmbientSoundId, MoodId, VideoTemplateId } from '../types/quran';
 
 export interface VideoTemplate {
   id: VideoTemplateId;
@@ -200,6 +200,78 @@ export const VIDEO_TEMPLATES: VideoTemplate[] = [
     highlightText: '#6F4610',
     isLightSurface: true,
   },
+  {
+    id: 'hutan-embun',
+    name: 'Hutan Embun',
+    description: 'Hijau pinus berkabut lembut dengan aksen mint hangat untuk penyejuk hati',
+    themeTag: 'Healing & Sabar',
+    previewBg: 'linear-gradient(180deg, #091A16 0%, #1C453B 100%)',
+    textColor: '#EAF4F0',
+    arabicColor: '#F7FCFA',
+    accentColor: '#9ED4BE',
+    mutedColor: 'rgba(234, 244, 240, 0.72)',
+    scrimColor: '9, 26, 22',
+    defaultScrim: 0.60,
+    align: 'center',
+    frameStyle: 'thin',
+    highlightBg: 'rgba(158, 212, 190, 0.24)',
+    highlightText: '#D2F5E6',
+    isLightSurface: false,
+  },
+  {
+    id: 'samudra-dalam',
+    name: 'Samudra Dalam',
+    description: 'Biru laut tenang seperti telaga senja untuk doa, ikhlas & pemulihan jiwa',
+    themeTag: 'Ikhlas & Pemulihan',
+    previewBg: 'linear-gradient(180deg, #051622 0%, #124056 100%)',
+    textColor: '#E8F3F7',
+    arabicColor: '#F6FCFF',
+    accentColor: '#8ED0E0',
+    mutedColor: 'rgba(232, 243, 247, 0.72)',
+    scrimColor: '5, 22, 34',
+    defaultScrim: 0.60,
+    align: 'center',
+    frameStyle: 'mihrab',
+    highlightBg: 'rgba(142, 208, 224, 0.24)',
+    highlightText: '#C9F1FA',
+    isLightSurface: false,
+  },
+  {
+    id: 'senja-terakota',
+    name: 'Senja Terakota',
+    description: 'Amber tembaga hangat yang penuh daya dorong untuk motivasi & bangkit',
+    themeTag: 'Motivasi & Hijrah',
+    previewBg: 'linear-gradient(180deg, #24110E 0%, #5F2E21 100%)',
+    textColor: '#F8EFE9',
+    arabicColor: '#FFF9F5',
+    accentColor: '#EBB07B',
+    mutedColor: 'rgba(248, 239, 233, 0.72)',
+    scrimColor: '34, 16, 12',
+    defaultScrim: 0.58,
+    align: 'center',
+    frameStyle: 'editorial',
+    highlightBg: 'rgba(235, 176, 123, 0.26)',
+    highlightText: '#FFD9B3',
+    isLightSurface: false,
+  },
+  {
+    id: 'malam-lail',
+    name: 'Malam Lail',
+    description: 'Indigo gelap sunyi beraksen perak bulan khusus ayat tahajud & doa malam',
+    themeTag: 'Tahajud & Sunyi',
+    previewBg: 'linear-gradient(180deg, #08071B 0%, #221E52 100%)',
+    textColor: '#EEEFF8',
+    arabicColor: '#FFFFFF',
+    accentColor: '#C5C8F5',
+    mutedColor: 'rgba(238, 239, 248, 0.70)',
+    scrimColor: '8, 7, 27',
+    defaultScrim: 0.64,
+    align: 'center',
+    frameStyle: 'mihrab',
+    highlightBg: 'rgba(197, 200, 245, 0.22)',
+    highlightText: '#E4E6FF',
+    isLightSurface: false,
+  },
 ];
 
 export interface GradientBackground {
@@ -215,6 +287,10 @@ export const GRADIENT_BACKGROUNDS: GradientBackground[] = [
   { id: 'malam', label: 'Malam Tenang', stops: ['#08111A', '#0F2233', '#152C3D'] },
   { id: 'fajar', label: 'Fajar Lembut', stops: ['#1A1C24', '#38302E', '#6B523B'] },
   { id: 'pinus', label: 'Hutan Pinus', stops: ['#0C1612', '#172A22', '#213D31'] },
+  { id: 'embun', label: 'Hutan Embun', stops: ['#091A16', '#16362F', '#245348'] },
+  { id: 'samudra', label: 'Samudra Dalam', stops: ['#051622', '#0B2E40', '#144C63'] },
+  { id: 'terakota', label: 'Senja Terakota', stops: ['#24110E', '#4A231B', '#733B2A'] },
+  { id: 'lail', label: 'Malam Lail', stops: ['#08071B', '#16143A', '#27245C'] },
   { id: 'perkamen', label: 'Perkamen', stops: ['#F5EFE2', '#EDE4D2', '#E2D6BE'] },
   { id: 'batu', label: 'Abu Halus', stops: ['#1A1D1E', '#262B2C', '#141718'] },
 ];
@@ -224,8 +300,253 @@ export interface SurahThemeRecommendation {
   templateId: VideoTemplateId;
   backdropId: number;
   gradientId: string;
+  ambientSound: AmbientSoundId;
   scrimOpacity: number;
   reason: string;
+}
+
+const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeRecommendation> = {
+  ketenangan: {
+    themeLabel: 'Ketenangan & Zikir Hati',
+    templateId: 'hutan-embun',
+    backdropId: 10,
+    gradientId: 'embun',
+    ambientSound: 'river',
+    scrimOpacity: 0.60,
+    reason: 'Hutan embun berkabut dan gemericik air menghadirkan rasa damai untuk ayat ketenangan hati.',
+  },
+  sabar: {
+    themeLabel: 'Sabar & Kelapangan',
+    templateId: 'malam-zamrud',
+    backdropId: 3,
+    gradientId: 'zamrud',
+    ambientSound: 'rain',
+    scrimOpacity: 0.62,
+    reason: 'Kabut pegunungan dan hujan lembut memberi suasana teduh saat menguatkan hati dalam ujian.',
+  },
+  syukur: {
+    themeLabel: 'Syukur & Nikmat',
+    templateId: 'zaitun-teduh',
+    backdropId: 4,
+    gradientId: 'pinus',
+    ambientSound: 'forest',
+    scrimOpacity: 0.62,
+    reason: 'Taman hijau dan desau hutan segar selaras dengan pesan syukur atas karunia Allah.',
+  },
+  doa: {
+    themeLabel: 'Doa & Taubat',
+    templateId: 'klasik-mihrab',
+    backdropId: 0,
+    gradientId: 'zamrud',
+    ambientSound: 'rain',
+    scrimOpacity: 0.64,
+    reason: 'Mihrab emas klasik dan rintik hujan lembut membangun kekhusyukan doa dan istighfar.',
+  },
+  rezeki: {
+    themeLabel: 'Rezeki & Tawakal',
+    templateId: 'zaitun-teduh',
+    backdropId: 7,
+    gradientId: 'pinus',
+    ambientSound: 'forest',
+    scrimOpacity: 0.62,
+    reason: 'Rimbun zaitun melambangkan keberkahan dan kelapangan rezeki yang terus bertumbuh.',
+  },
+  cahaya: {
+    themeLabel: 'Cahaya & Petunjuk',
+    templateId: 'safir-langit',
+    backdropId: 5,
+    gradientId: 'safir',
+    ambientSound: 'dawn',
+    scrimOpacity: 0.58,
+    reason: 'Bintang malam safir dan fajar tenang memancarkan kesan hidayah dan keagungan Ilahi.',
+  },
+  orangtua: {
+    themeLabel: 'Birrul Walidain & Kasih',
+    templateId: 'marjan-hangat',
+    backdropId: 6,
+    gradientId: 'marjan',
+    ambientSound: 'rain',
+    scrimOpacity: 0.64,
+    reason: 'Lentera marjan hangat menyentuh sisi lembut bakti dan doa untuk ayah ibu.',
+  },
+  keluarga: {
+    themeLabel: 'Keluarga & Sakinah',
+    templateId: 'marjan-hangat',
+    backdropId: 6,
+    gradientId: 'marjan',
+    ambientSound: 'forest',
+    scrimOpacity: 0.62,
+    reason: 'Nuansa hangat lentera senja menggambarkan rumah tangga yang penuh kasih dan tenteram.',
+  },
+  akhlak: {
+    themeLabel: 'Akhlak Mulia',
+    templateId: 'fajar-emas',
+    backdropId: 2,
+    gradientId: 'fajar',
+    ambientSound: 'forest',
+    scrimOpacity: 0.62,
+    reason: 'Kisi zaitun dan nuansa emas hangat menampilkan kesejukan budi pekerti yang luhur.',
+  },
+  ilmu: {
+    themeLabel: 'Ilmu & Semangat Belajar',
+    templateId: 'fajar-emas',
+    backdropId: 8,
+    gradientId: 'fajar',
+    ambientSound: 'dawn',
+    scrimOpacity: 0.58,
+    reason: 'Sinar fajar pagi dan atmosfer tenang cocok untuk pengingat belajar dan berkarya.',
+  },
+  akhirat: {
+    themeLabel: 'Muhasabah & Akhirat',
+    templateId: 'obsidian-perak',
+    backdropId: 9,
+    gradientId: 'batu',
+    ambientSound: 'ocean',
+    scrimOpacity: 0.64,
+    reason: 'Ombak malam dan kontras perak gelap menonjolkan ketegasan renungan waktu dan akhirat.',
+  },
+  'pagi-petang': {
+    themeLabel: 'Zikir Pagi & Perlindungan',
+    templateId: 'safir-langit',
+    backdropId: 5,
+    gradientId: 'safir',
+    ambientSound: 'wind',
+    scrimOpacity: 0.60,
+    reason: 'Langit berbintang dan angin sejuk selaras dengan doa penjagaan pagi hingga petang.',
+  },
+  harapan: {
+    themeLabel: 'Harapan & Optimisme',
+    templateId: 'senja-terakota',
+    backdropId: 11,
+    gradientId: 'terakota',
+    ambientSound: 'dawn',
+    scrimOpacity: 0.58,
+    reason: 'Cahaya cakrawala lembah senja menghidupkan keyakinan akan pertolongan Allah.',
+  },
+  sholat: {
+    themeLabel: 'Salat & Kekhusyukan',
+    templateId: 'klasik-mihrab',
+    backdropId: 0,
+    gradientId: 'zamrud',
+    ambientSound: 'night',
+    scrimOpacity: 0.64,
+    reason: 'Fajar masjid dan hening malam menemani pengingat menjaga salat dan sujud.',
+  },
+  sedekah: {
+    themeLabel: 'Sedekah & Berbagi',
+    templateId: 'zaitun-teduh',
+    backdropId: 7,
+    gradientId: 'pinus',
+    ambientSound: 'river',
+    scrimOpacity: 0.62,
+    reason: 'Hijau teduh dan aliran air mengalir melambangkan pahala berbagi yang tak terputus.',
+  },
+  jodoh: {
+    themeLabel: 'Jodoh & Penyejuk Hati',
+    templateId: 'marjan-hangat',
+    backdropId: 6,
+    gradientId: 'marjan',
+    ambientSound: 'wind',
+    scrimOpacity: 0.62,
+    reason: 'Palet senja marjan yang lembut serasi dengan doa pertemuan dan pasangan terbaik.',
+  },
+  malam: {
+    themeLabel: 'Malam & Tahajud',
+    templateId: 'malam-lail',
+    backdropId: 13,
+    gradientId: 'lail',
+    ambientSound: 'night',
+    scrimOpacity: 0.62,
+    reason: 'Serambi bulan indigo dan sunyi malam diciptakan khusus untuk ayat qiyamul lail.',
+  },
+  kejujuran: {
+    themeLabel: 'Jujur & Amanah',
+    templateId: 'kertas-hangat',
+    backdropId: 1,
+    gradientId: 'perkamen',
+    ambientSound: 'wind',
+    scrimOpacity: 0.82,
+    reason: 'Tampilan mushaf hangat menegaskan keteguhan prinsip, amanah, dan keadilan.',
+  },
+  pemuda: {
+    themeLabel: 'Pemuda & Istikamah',
+    templateId: 'senja-terakota',
+    backdropId: 11,
+    gradientId: 'terakota',
+    ambientSound: 'dawn',
+    scrimOpacity: 0.58,
+    reason: 'Nuansa lembah senja memberi energi keteguhan langkah bagi generasi yang berhijrah.',
+  },
+  alam: {
+    themeLabel: 'Alam & Tadabbur Semesta',
+    templateId: 'hutan-embun',
+    backdropId: 10,
+    gradientId: 'embun',
+    ambientSound: 'forest',
+    scrimOpacity: 0.58,
+    reason: 'Hutan berkabut dan desau dedaunan mengajak merenungi tanda kebesaran Sang Pencipta.',
+  },
+  motivasi: {
+    themeLabel: 'Motivasi & Bangkit',
+    templateId: 'senja-terakota',
+    backdropId: 11,
+    gradientId: 'terakota',
+    ambientSound: 'dawn',
+    scrimOpacity: 0.56,
+    reason: 'Lembah senja terakota dan fajar tenang menyalakan semangat untuk terus melangkah.',
+  },
+  healing: {
+    themeLabel: 'Luka Hati & Pemulihan',
+    templateId: 'samudra-dalam',
+    backdropId: 12,
+    gradientId: 'samudra',
+    ambientSound: 'river',
+    scrimOpacity: 0.58,
+    reason: 'Tepi telaga biru hening dan gemericik air menenangkan jiwa yang sedang lelah atau kecewa.',
+  },
+  karir: {
+    themeLabel: 'Ikhtiar & Kerja Halal',
+    templateId: 'fajar-emas',
+    backdropId: 8,
+    gradientId: 'fajar',
+    ambientSound: 'dawn',
+    scrimOpacity: 0.58,
+    reason: 'Sinar fajar emas memberi dorongan produktif dan optimisme saat menjemput rezeki.',
+  },
+  persahabatan: {
+    themeLabel: 'Sahabat & Silaturahmi',
+    templateId: 'marjan-hangat',
+    backdropId: 2,
+    gradientId: 'marjan',
+    ambientSound: 'forest',
+    scrimOpacity: 0.62,
+    reason: 'Aksen hangat dan naungan zaitun selaras dengan indahnya persaudaraan karena Allah.',
+  },
+  maaf: {
+    themeLabel: 'Memaafkan & Ikhlas',
+    templateId: 'samudra-dalam',
+    backdropId: 12,
+    gradientId: 'samudra',
+    ambientSound: 'ocean',
+    scrimOpacity: 0.60,
+    reason: 'Hamparan air telaga dan ombak ringan melambangkan hati yang lapang dan mudah memaafkan.',
+  },
+  kesehatan: {
+    themeLabel: 'Kesembuhan & Kekuatan',
+    templateId: 'hutan-embun',
+    backdropId: 10,
+    gradientId: 'embun',
+    ambientSound: 'rain',
+    scrimOpacity: 0.60,
+    reason: 'Udara hutan embun dan hujan lembut menumbuhkan ketenangan serta harapan kesembuhan.',
+  },
+};
+
+export function getThemeRecommendationForMood(mood: MoodId): SurahThemeRecommendation {
+  if (mood === 'pilihan') {
+    return MOOD_THEME_RECOMMENDATIONS.ketenangan;
+  }
+  return MOOD_THEME_RECOMMENDATIONS[mood] ?? MOOD_THEME_RECOMMENDATIONS.ketenangan;
 }
 
 const SURAH_THEME_GROUPS: Array<{
@@ -239,8 +560,9 @@ const SURAH_THEME_GROUPS: Array<{
       templateId: 'marjan-hangat',
       backdropId: 6,
       gradientId: 'marjan',
+      ambientSound: 'forest',
       scrimOpacity: 0.64,
-      reason: 'Nuansa marjan hangat & lentera senja selaras dengan pesan rahmat, keluarga, dan kelembutan kasih.',
+      reason: 'Nuansa marjan hangat, lentera senja & suara hutan selaras dengan pesan rahmat dan keluarga.',
     },
   },
   {
@@ -250,39 +572,55 @@ const SURAH_THEME_GROUPS: Array<{
       templateId: 'safir-langit',
       backdropId: 5,
       gradientId: 'safir',
+      ambientSound: 'wind',
       scrimOpacity: 0.60,
-      reason: 'Palet biru safir & bintang malam menggambarkan cahaya, ketenangan, dan penjagaan Allah.',
+      reason: 'Palet biru safir, bintang malam & angin lembut menggambarkan cahaya dan penjagaan Allah.',
     },
   },
   {
-    surahs: [14, 15, 16, 23, 56, 65, 90, 92, 106, 108],
+    surahs: [14, 15, 16, 23, 56, 62, 65, 90, 92, 106, 108],
     rec: {
       themeLabel: 'Syukur, Rezeki & Kelapangan',
       templateId: 'zaitun-teduh',
       backdropId: 7,
       gradientId: 'pinus',
+      ambientSound: 'forest',
       scrimOpacity: 0.66,
-      reason: 'Hijau zaitun & kebun fajar yang teduh cocok untuk tema nikmat, syukur, dan keberkahan rezeki.',
+      reason: 'Hijau zaitun, kebun fajar & desau hutan cocok untuk tema nikmat, syukur, dan keberkahan.',
     },
   },
   {
-    surahs: [39, 40, 41, 42, 49, 58, 60, 68, 94, 96, 103],
+    surahs: [39, 40, 41, 42, 49, 58, 60, 68, 94, 95, 96, 103],
     rec: {
-      themeLabel: 'Harapan, Ilmu & Akhlak',
-      templateId: 'fajar-emas',
-      backdropId: 8,
-      gradientId: 'fajar',
+      themeLabel: 'Motivasi, Ilmu & Akhlak',
+      templateId: 'senja-terakota',
+      backdropId: 11,
+      gradientId: 'terakota',
+      ambientSound: 'dawn',
       scrimOpacity: 0.58,
-      reason: 'Sinar fajar keemasan menghidupkan pesan kemudahan, semangat ilmu, dan keluhuran budi.',
+      reason: 'Lembah senja keemasan dan fajar tenang menghidupkan semangat kemudahan, ilmu, dan bangkit.',
     },
   },
   {
-    surahs: [29, 32, 44, 50, 57, 67, 73, 74, 75, 76, 78, 79, 80, 81, 82, 83, 84, 85, 86, 88, 89, 99, 100, 101, 102, 104, 107, 111],
+    surahs: [73, 74, 75, 76],
+    rec: {
+      themeLabel: 'Malam, Tahajud & Kekhusyukan',
+      templateId: 'malam-lail',
+      backdropId: 13,
+      gradientId: 'lail',
+      ambientSound: 'night',
+      scrimOpacity: 0.62,
+      reason: 'Serambi bulan indigo & sunyi malam selaras dengan kekhusyukan salat malam dan doa.',
+    },
+  },
+  {
+    surahs: [29, 32, 44, 50, 57, 64, 67, 78, 79, 80, 81, 82, 83, 84, 85, 86, 88, 89, 99, 100, 101, 102, 104, 107, 111],
     rec: {
       themeLabel: 'Muhasabah, Pengingat & Akhirat',
       templateId: 'obsidian-perak',
       backdropId: 9,
       gradientId: 'batu',
+      ambientSound: 'ocean',
       scrimOpacity: 0.64,
       reason: 'Ombak malam & kontras arang perak menonjolkan ketegasan pengingat dan renungan akhirat.',
     },
@@ -294,8 +632,9 @@ const SURAH_THEME_GROUPS: Array<{
       templateId: 'kertas-hangat',
       backdropId: 1,
       gradientId: 'perkamen',
+      ambientSound: 'wind',
       scrimOpacity: 0.84,
-      reason: 'Tampilan mushaf kertas hangat & senja gurun memberi kesan tenang untuk kisah dan hikmah sejarah.',
+      reason: 'Tampilan mushaf kertas hangat & senja gurun memberi kesan tenang untuk kisah dan hikmah.',
     },
   },
 ];
@@ -310,9 +649,25 @@ export function getSurahThemeRecommendation(surahNumber: number): SurahThemeReco
     templateId: 'klasik-mihrab',
     backdropId: 0,
     gradientId: 'zamrud',
+    ambientSound: 'rain',
     scrimOpacity: 0.64,
-    reason: 'Bingkai lengkung emas zamrud menonjolkan kekhusyukan ayat-ayat iman, doa, dan zikir.',
+    reason: 'Bingkai lengkung emas zamrud & rintik hujan menonjolkan kekhusyukan iman, doa, dan zikir.',
   };
+}
+
+/**
+ * Matches theme, template, backdrop, AND ambient sound using the specific ayah's mood
+ * first (when curated or explicitly provided), falling back to the surah-level recommendation.
+ */
+export function getAyahThemeRecommendation(
+  surahNumber: number,
+  _ayahNumber?: number,
+  explicitMood?: MoodId
+): SurahThemeRecommendation {
+  if (explicitMood && explicitMood !== 'pilihan') {
+    return getThemeRecommendationForMood(explicitMood);
+  }
+  return getSurahThemeRecommendation(surahNumber);
 }
 
 export function getTemplateById(id: VideoTemplateId): VideoTemplate {

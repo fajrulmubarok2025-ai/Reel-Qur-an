@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
 import { CalendarDays, CheckCircle2, Play, Sparkles, Trash2 } from 'lucide-react';
-import { CURATED_REELS } from '../data/curatedReels';
+import { CURATED_REELS, getCuratedMoodForAyah } from '../data/curatedReels';
 import { getSurahMeta } from '../data/surahs';
-import { getSurahThemeRecommendation } from '../data/templates';
+import { getAyahThemeRecommendation } from '../data/templates';
 import { getAyahKey } from '../services/storage';
-import type { ScheduledContentItem, VideoTemplateId } from '../types/quran';
+import type { AmbientSoundId, ScheduledContentItem, VideoTemplateId } from '../types/quran';
 
 interface WeeklySchedulePanelProps {
   schedule: ScheduledContentItem[];
@@ -16,7 +16,9 @@ interface WeeklySchedulePanelProps {
     endAyah: number,
     presetId?: number,
     templateId?: VideoTemplateId,
-    scrimOpacity?: number
+    scrimOpacity?: number,
+    ambientSound?: AmbientSoundId,
+    gradientId?: string
   ) => void;
   onNotify: (msg: string) => void;
 }
@@ -157,7 +159,11 @@ export function WeeklySchedulePanel({
           }
 
           const meta = getSurahMeta(item.surahNumber);
-          const themeRec = getSurahThemeRecommendation(item.surahNumber);
+          const themeRec = getAyahThemeRecommendation(
+            item.surahNumber,
+            item.startAyah,
+            getCuratedMoodForAyah(item.surahNumber, item.startAyah)
+          );
           const isUsed = usedAyahKeys.has(getAyahKey(item.surahNumber, item.startAyah));
           const rangeText =
             item.startAyah === item.endAyah
@@ -210,7 +216,9 @@ export function WeeklySchedulePanel({
                       item.endAyah,
                       themeRec.backdropId,
                       themeRec.templateId,
-                      themeRec.scrimOpacity
+                      themeRec.scrimOpacity,
+                      themeRec.ambientSound,
+                      themeRec.gradientId
                     )
                   }
                   className="w-full min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 cursor-pointer"

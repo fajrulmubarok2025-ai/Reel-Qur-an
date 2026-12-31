@@ -13,13 +13,16 @@ import {
 import { MOOD_OPTIONS } from '../data/backdrops';
 import {
   CURATED_REELS,
+  getCuratedMoodForAyah,
   getGroupedCuratedByMood,
   type CuratedReelGroup,
 } from '../data/curatedReels';
 import { JUZ_LIST, matchesSurahQuery, SURAHS } from '../data/surahs';
-import { getSurahThemeRecommendation, getTemplateById } from '../data/templates';
+import { getAyahThemeRecommendation, getTemplateById } from '../data/templates';
+import { getAmbientSoundLabel } from '../services/ambientAudio';
 import { bookmarkToReelAyah, getAyahKey } from '../services/storage';
 import type {
+  AmbientSoundId,
   BookmarkedAyah,
   MoodId,
   ReelAyah,
@@ -46,14 +49,18 @@ interface TemaSuggestionsViewProps {
     endAyah: number,
     moodPresetId?: number,
     templateId?: VideoTemplateId,
-    scrimOpacity?: number
+    scrimOpacity?: number,
+    ambientSound?: AmbientSoundId,
+    gradientId?: string
   ) => void;
   onUseAyahInStudio: (
     surahNumber: number,
     ayahNumber: number,
     moodPresetId?: number,
     templateId?: VideoTemplateId,
-    scrimOpacity?: number
+    scrimOpacity?: number,
+    ambientSound?: AmbientSoundId,
+    gradientId?: string
   ) => void;
   onNotify: (msg: string) => void;
 }
@@ -145,14 +152,20 @@ export function TemaSuggestionsView({
     const pool = moodUnused.length > 0 ? moodUnused : allGroups.filter((g) => !isGroupUsed(g));
     if (pool.length === 0) return;
     const chosen = pool[Math.floor(Math.random() * pool.length)];
-    const themeRec = getSurahThemeRecommendation(chosen.surahNumber);
+    const themeRec = getAyahThemeRecommendation(
+      chosen.surahNumber,
+      chosen.startAyah,
+      chosen.mood
+    );
     onUseRangeInStudio(
       chosen.surahNumber,
       chosen.startAyah,
       chosen.endAyah,
       themeRec.backdropId,
       themeRec.templateId,
-      themeRec.scrimOpacity
+      themeRec.scrimOpacity,
+      themeRec.ambientSound,
+      themeRec.gradientId
     );
   };
 
@@ -320,7 +333,11 @@ export function TemaSuggestionsView({
                   const isUsed = usedKeysInGroup.length > 0;
                   const allUsed = usedKeysInGroup.length === group.ayahs.length;
                   const isMulti = group.ayahs.length > 1;
-                  const themeRec = getSurahThemeRecommendation(group.surahNumber);
+                  const themeRec = getAyahThemeRecommendation(
+                    group.surahNumber,
+                    group.startAyah,
+                    group.mood
+                  );
                   const tpl = getTemplateById(themeRec.templateId);
                   const allSaved = group.ayahs.every((a) =>
                     bookmarkedIdSet.has(getAyahKey(a.surahNumber, a.ayahNumber))
@@ -450,6 +467,9 @@ export function TemaSuggestionsView({
                             {tpl.name}
                           </span>
                         </div>
+                        <p className="text-[10px] text-[#14201D]/50 dark:text-[#F3EFE6]/50 truncate">
+                          Otomatis: latar tema + suara {getAmbientSoundLabel(themeRec.ambientSound)}
+                        </p>
 
                         {isUsed ? (
                           <div className="space-y-1.5">
@@ -503,7 +523,9 @@ export function TemaSuggestionsView({
                                 group.endAyah,
                                 themeRec.backdropId,
                                 themeRec.templateId,
-                                themeRec.scrimOpacity
+                                themeRec.scrimOpacity,
+                                themeRec.ambientSound,
+                                themeRec.gradientId
                               )
                             }
                             className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
@@ -511,8 +533,8 @@ export function TemaSuggestionsView({
                             <Play className="h-3.5 w-3.5 fill-current" />
                             <span>
                               {isMulti
-                                ? `Pakai ${group.ayahs.length} Ayat + Template`
-                                : 'Pakai di Studio + Template'}
+                                ? `Pakai ${group.ayahs.length} Ayat + Paket Tema`
+                                : 'Pakai di Studio + Paket Tema'}
                             </span>
                           </button>
                         )}
@@ -573,7 +595,11 @@ export function TemaSuggestionsView({
                   {bookmarks.map((bm) => {
                     const isUsed = usedAyahKeys.has(bm.id);
                     const checked = !isUsed && selectedIds.includes(bm.id);
-                    const themeRec = getSurahThemeRecommendation(bm.surahNumber);
+                    const themeRec = getAyahThemeRecommendation(
+                      bm.surahNumber,
+                      bm.ayahNumber,
+                      getCuratedMoodForAyah(bm.surahNumber, bm.ayahNumber)
+                    );
                     const confirmingUnlock = confirmUnlockKey === bm.id;
 
                     return (
@@ -690,7 +716,9 @@ export function TemaSuggestionsView({
                                 bm.ayahNumber,
                                 themeRec.backdropId,
                                 themeRec.templateId,
-                                themeRec.scrimOpacity
+                                themeRec.scrimOpacity,
+                                themeRec.ambientSound,
+                                themeRec.gradientId
                               )
                             }
                             className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 cursor-pointer"

@@ -21,7 +21,13 @@ export type MoodId =
   | 'malam'
   | 'kejujuran'
   | 'pemuda'
-  | 'alam';
+  | 'alam'
+  | 'motivasi'
+  | 'healing'
+  | 'karir'
+  | 'persahabatan'
+  | 'maaf'
+  | 'kesehatan';
 
 export type LanguageMode = 'id' | 'en' | 'both';
 
@@ -39,7 +45,11 @@ export type VideoTemplateId =
   | 'safir-langit'
   | 'marjan-hangat'
   | 'zaitun-teduh'
-  | 'obsidian-perak';
+  | 'obsidian-perak'
+  | 'hutan-embun'
+  | 'samudra-dalam'
+  | 'senja-terakota'
+  | 'malam-lail';
 
 export type HighlightStyle = 'gold' | 'underline' | 'bright' | 'none';
 
@@ -47,7 +57,15 @@ export type VideoQuality = '720p' | '1080p';
 
 export type AspectRatioId = '9:16' | '4:5' | '1:1';
 
-export type AmbientSoundId = 'none' | 'rain' | 'wind' | 'ocean';
+export type AmbientSoundId =
+  | 'none'
+  | 'rain'
+  | 'wind'
+  | 'ocean'
+  | 'river'
+  | 'forest'
+  | 'night'
+  | 'dawn';
 
 export type TextPosition = 'top' | 'center' | 'bottom';
 
@@ -260,5 +278,7 @@ export interface UpdateInfo {
   publishedAt: string | null;
   source: 'github' | 'manifest';
   checkedAt: string;
+  signingMode?: 'release' | 'debug' | 'unknown';
+  certSha256?: string;
   error?: string;
 }

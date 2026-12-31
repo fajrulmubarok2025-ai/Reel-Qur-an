@@ -1,15 +1,15 @@
 {
   "appId": "id.reelquran.app",
-  "version": "1.7.1",
-  "versionCode": 10017,
+  "version": "1.8.0",
+  "versionCode": 10018,
   "releaseDate": "2026-12-31",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Ayat berurutan dari surah & tema yang sama (seperti Al-Insyirah 94:5–6, Al-'Asr 103:1–3, Al-Ikhlas 112:1–4, Al-Falaq 113:1–5, An-Nas 114:1–6) kini otomatis digabung menjadi 1 kartu siap buat.",
-    "8 tema baru yang beraneka ragam: Harapan & Optimis, Salat & Khusyuk, Sedekah & Berbagi, Jodoh & Pertemuan, Malam & Tahajud, Jujur & Amanah, Hijrah & Pemuda, serta Alam & Tadabbur (total 20 tema).",
-    "Koleksi ayat pilihan bertambah menjadi 169 ayat lengkap tanpa duplikat, termasuk pelengkap pasangan surah pendek.",
-    "Kunci Sudah Dibuat, Buka Kunci 2 langkah, dan Favorit tetap bekerja rapi untuk kartu gabungan multi-ayat."
+    "Paket tema otomatis kini menyesuaikan sekaligus: Tema, Template, Latar Foto, Gradien, dan Suara Alam saat memilih surah maupun ayat tertentu.",
+    "4 template baru (Hutan Embun, Samudra Dalam, Senja Terakota, Malam Lail), 4 latar foto baru, dan 4 suara alam offline baru (Gemericik Air, Rimbun Hutan, Sunyi Malam, Fajar Tenang).",
+    "6 tema kehidupan & motivasi baru: Motivasi & Bangkit, Luka Hati & Healing, Ikhtiar & Kerja, Sahabat & Silaturahmi, Memaafkan & Ikhlas, serta Sakit & Pemulihan (kini 26 tema & 200 ayat pilihan unik).",
+    "Peningkatan diagnostik tanda tangan APK (deteksi otomatis kunci Debug vs Keystore permanen + skrip Windows scripts/setup-signing.ps1) agar update berikutnya cukup timpa tanpa uninstall."
   ]
 }

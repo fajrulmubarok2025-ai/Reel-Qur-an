@@ -199,7 +199,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/release.keystore
+            if ! keytool -list -keystore android/app/release.keystore -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+              echo "::error::KEYSTORE_BASE64 tidak valid atau KEYSTORE_PASSWORD / KEY_ALIAS tidak cocok! Periksa kembali ke-4 GitHub Secrets."
+              echo "> **Error:** Keystore tidak dapat dibuka dengan \`KEYSTORE_PASSWORD\` / \`KEY_ALIAS\` yang diberikan." >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
             node -e '
               const fs = require("fs");
               const kts = "android/app/build.gradle.kts";
@@ -252,12 +257,13 @@ jobs:
             echo "Using persistent GitHub Secrets keystore — APK updates cleanly WITHOUT uninstall!"
             echo "> APK ditandatangani dengan **Release Keystore permanen** — aman update tanpa uninstall." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::KEYSTORE secrets belum diisi. Menggunakan build debug sementara. Tambahkan KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD agar APK selalu bisa update tanpa uninstall."
+            echo "::warning::KEYSTORE secrets belum diisi! Android akan MENOLAK update langsung dan memaksa uninstall karena kunci debug berubah di setiap build."
             echo "signed_release=false" >> "$GITHUB_OUTPUT"
-            echo "> **Perhatian:** Build memakai debug fallback sementara. Lengkapi ke-4 secret di *Settings → Secrets and variables → Actions* agar APK selalu bisa diperbarui tanpa uninstall." >> "$GITHUB_STEP_SUMMARY"
+            echo "> **PENTING (Penyebab Harus Uninstall):** 4 GitHub Secrets belum lengkap. Build sementara memakai kunci debug acak sehingga Android memblokir update langsung. Isi ke-4 secret di *Settings → Secrets and variables → Actions* lalu jalankan ulang workflow." >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Build Android APK with Gradle
+        id: build_apk
         working-directory: android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -268,11 +274,33 @@ jobs:
           if [ "${{ steps.signing.outputs.signed_release }}" = "true" ]; then
             ./gradlew assembleRelease --no-daemon
             cp app/build/outputs/apk/release/app-release.apk ../ReelQuran.apk
+            SIGNING_MODE="release"
           else
             ./gradlew assembleDebug --no-daemon
             cp app/build/outputs/apk/debug/app-debug.apk ../ReelQuran.apk
+            SIGNING_MODE="debug"
           fi
           cp ../ReelQuran.apk "../ReelQuran-v${{ steps.version.outputs.version }}.apk" || true
+
+          # Verify real APK signing certificate SHA-256 fingerprint
+          CERT_SHA256=""
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
+            CERT_SHA256=$("$APKSIGNER" verify --print-certs ../ReelQuran.apk 2>/dev/null | awk -F': ' '/certificate SHA-256 digest/{print toupper($2); exit}' || true)
+          fi
+          echo "signing_mode=${SIGNING_MODE}" >> "$GITHUB_OUTPUT"
+          echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "APK signingMode=${SIGNING_MODE} certSha256=${CERT_SHA256:-unknown}"
+
+          # Record signing metadata into public/version.json for in-app update diagnostics
+          SIGNING_MODE="$SIGNING_MODE" CERT_SHA256="$CERT_SHA256" node -e '
+            const fs = require("fs");
+            const p = "../public/version.json";
+            const v = JSON.parse(fs.readFileSync(p, "utf8"));
+            v.signingMode = process.env.SIGNING_MODE || "debug";
+            if (process.env.CERT_SHA256) v.certSha256 = process.env.CERT_SHA256;
+            fs.writeFileSync(p, JSON.stringify(v, null, 2) + "\n");
+          '
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4
@@ -290,6 +318,7 @@ jobs:
           APP_VERSION: ${{ steps.version.outputs.version }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
           SIGNED_RELEASE: ${{ steps.signing.outputs.signed_release }}
+          CERT_SHA256: ${{ steps.build_apk.outputs.cert_sha256 }}
         run: |
           node -e '
             const fs = require("fs");
@@ -299,8 +328,8 @@ jobs:
               : "- Pembaruan fitur, performa, dan perbaikan bug Reel Quran.";
             const signingText = process.env.SIGNED_RELEASE === "true"
               ? "Persistent Release Keystore (update langsung tanpa uninstall)"
-              : "Debug Fallback (tambahkan GitHub Secrets untuk release keystore permanen)";
-            const body = [
+              : "Debug Fallback (lengkapi 4 GitHub Secrets agar update berikutnya tanpa uninstall)";
+            const lines = [
               `## Reel Quran v${process.env.APP_VERSION} (Build ${process.env.VERSION_CODE})`,
               "",
               "**Unduh & Update Langsung (Tanpa Ekstrak ZIP):**",
@@ -313,8 +342,11 @@ jobs:
               `- \`applicationId\`: \`id.reelquran.app\``,
               `- \`versionCode\`: \`${process.env.VERSION_CODE}\``,
               `- \`signing\`: ${signingText}`,
-            ].join("\n");
-            fs.writeFileSync("release-notes.md", body + "\n");
+            ];
+            if (process.env.CERT_SHA256) {
+              lines.push(`- \`certSha256\`: \`${process.env.CERT_SHA256}\``);
+            }
+            fs.writeFileSync("release-notes.md", lines.join("\n") + "\n");
           '
 
       - name: Publish GitHub Release (enables direct in-app update download)

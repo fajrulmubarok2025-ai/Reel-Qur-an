@@ -1,11 +1,21 @@
 import { getSurahMeta } from '../data/surahs';
 import { DEFAULT_GITHUB_REPO } from './updateService';
-import type { AppSettings, ReelAyah, StudioConfig, StylePreset } from '../types/quran';
+import type {
+  AppSettings,
+  BookmarkedAyah,
+  ReelAyah,
+  ScheduledContentItem,
+  StudioConfig,
+  StylePreset,
+} from '../types/quran';
 
 const KEYS = {
   SETTINGS: 'reelquran:settings:v2',
   STUDIO_DRAFT: 'reelquran:studio-draft:v1',
   STYLE_PRESETS: 'reelquran:style-presets:v1',
+  BOOKMARKS: 'reelquran:bookmarks:v1',
+  USED_AYAHS: 'reelquran:used-ayahs:v1',
+  WEEKLY_SCHEDULE: 'reelquran:schedule:v1',
   SURAH_CACHE_PREFIX: 'reelquran:surah:v1:',
   TAFSIR_CACHE_PREFIX: 'reelquran:tafsir:v1:',
 };
@@ -17,6 +27,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   githubRepo: DEFAULT_GITHUB_REPO,
   autoDownloadUpdate: true,
   lastCheckedUpdate: null,
+  dailyReminderEnabled: false,
+  dailyReminderTime: '06:00',
+  lastReminderDate: null,
 };
 
 export function createDefaultStudioConfig(settings: AppSettings): StudioConfig {
@@ -47,11 +60,18 @@ export function createDefaultStudioConfig(settings: AppSettings): StudioConfig {
     autoMatchTheme: true,
     playbackRate: 1,
     quality: '720p',
+    aspectRatio: '9:16',
+    textPosition: 'center',
+    textOffsetY: 0,
+    ambientSound: 'none',
+    ambientVolume: 0.16,
     ayahPauseSec: 0.5,
     ayahRepeatCount: 1,
     showIntro: false,
     showOutro: false,
     outroText: 'Semoga bermanfaat',
+    transitionStyle: 'slide-up',
+    slowZoomBg: true,
   };
 }
 
@@ -68,6 +88,12 @@ export function loadSettings(): AppSettings {
     }
     if (typeof merged.autoDownloadUpdate !== 'boolean') {
       merged.autoDownloadUpdate = true;
+    }
+    if (typeof merged.dailyReminderEnabled !== 'boolean') {
+      merged.dailyReminderEnabled = false;
+    }
+    if (typeof merged.dailyReminderTime !== 'string' || !/^\d{2}:\d{2}$/.test(merged.dailyReminderTime)) {
+      merged.dailyReminderTime = '06:00';
     }
     return merged;
   } catch {
@@ -120,6 +146,36 @@ export function loadStudioDraft(settings: AppSettings): StudioConfig {
     }
     if (typeof merged.outroText !== 'string') {
       merged.outroText = 'Semoga bermanfaat';
+    }
+    if (merged.aspectRatio !== '9:16' && merged.aspectRatio !== '4:5' && merged.aspectRatio !== '1:1') {
+      merged.aspectRatio = '9:16';
+    }
+    if (merged.textPosition !== 'top' && merged.textPosition !== 'center' && merged.textPosition !== 'bottom') {
+      merged.textPosition = 'center';
+    }
+    if (typeof merged.textOffsetY !== 'number' || !Number.isFinite(merged.textOffsetY)) {
+      merged.textOffsetY = 0;
+    }
+    if (
+      merged.ambientSound !== 'none' &&
+      merged.ambientSound !== 'rain' &&
+      merged.ambientSound !== 'wind' &&
+      merged.ambientSound !== 'ocean'
+    ) {
+      merged.ambientSound = 'none';
+    }
+    if (typeof merged.ambientVolume !== 'number' || !Number.isFinite(merged.ambientVolume)) {
+      merged.ambientVolume = 0.16;
+    }
+    if (
+      merged.transitionStyle !== 'fade' &&
+      merged.transitionStyle !== 'slide-up' &&
+      merged.transitionStyle !== 'none'
+    ) {
+      merged.transitionStyle = 'slide-up';
+    }
+    if (typeof merged.slowZoomBg !== 'boolean') {
+      merged.slowZoomBg = true;
     }
     // Avoid stale blob URLs across page reloads
     if (merged.background.kind === 'video') {
@@ -281,10 +337,154 @@ export function createStylePresetFromConfig(name: string, config: StudioConfig):
     socialPlatforms: Array.isArray(config.socialPlatforms) ? [...config.socialPlatforms] : [],
     playbackRate: config.playbackRate,
     quality: config.quality,
+    aspectRatio: config.aspectRatio,
+    textPosition: config.textPosition,
+    textOffsetY: config.textOffsetY,
+    ambientSound: config.ambientSound,
+    ambientVolume: config.ambientVolume,
     ayahPauseSec: config.ayahPauseSec,
     ayahRepeatCount: config.ayahRepeatCount,
     showIntro: config.showIntro,
     showOutro: config.showOutro,
     outroText: config.outroText,
+    transitionStyle: config.transitionStyle,
+    slowZoomBg: config.slowZoomBg,
   };
+}
+
+export function loadBookmarks(): BookmarkedAyah[] {
+  try {
+    const raw = localStorage.getItem(KEYS.BOOKMARKS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is BookmarkedAyah =>
+          Boolean(
+            item &&
+              typeof item.id === 'string' &&
+              typeof item.surahNumber === 'number' &&
+              typeof item.ayahNumber === 'number'
+          )
+      )
+      .map((item) => {
+        const meta = getSurahMeta(item.surahNumber);
+        return {
+          ...item,
+          surahNameLatin: meta.nameLatin,
+          surahNameArabic: meta.nameArabic,
+          surahMeaningId: meta.meaningId,
+          revelationType: meta.revelationType,
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+export function saveBookmarks(list: BookmarkedAyah[]): void {
+  try {
+    localStorage.setItem(KEYS.BOOKMARKS, JSON.stringify(list.slice(0, 120)));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function reelAyahToBookmark(ayah: ReelAyah): BookmarkedAyah {
+  const meta = getSurahMeta(ayah.surahNumber);
+  return {
+    id: `${ayah.surahNumber}:${ayah.ayahNumber}`,
+    surahNumber: ayah.surahNumber,
+    ayahNumber: ayah.ayahNumber,
+    globalNumber: ayah.globalNumber,
+    surahNameLatin: meta.nameLatin,
+    surahNameArabic: meta.nameArabic,
+    surahMeaningId: meta.meaningId,
+    revelationType: meta.revelationType,
+    juz: ayah.juz,
+    arabic: ayah.arabic,
+    transliteration: ayah.transliteration,
+    translationId: ayah.translationId,
+    translationEn: ayah.translationEn,
+    backdropIndex: ayah.backdropIndex,
+    savedAt: new Date().toISOString(),
+  };
+}
+
+export function bookmarkToReelAyah(bm: BookmarkedAyah): ReelAyah {
+  const meta = getSurahMeta(bm.surahNumber);
+  return {
+    id: `${bm.surahNumber}:${bm.ayahNumber}`,
+    surahNumber: bm.surahNumber,
+    ayahNumber: bm.ayahNumber,
+    globalNumber: bm.globalNumber,
+    surahNameLatin: meta.nameLatin,
+    surahNameArabic: meta.nameArabic,
+    surahMeaningId: meta.meaningId,
+    revelationType: meta.revelationType,
+    juz: bm.juz,
+    arabic: bm.arabic,
+    transliteration: bm.transliteration,
+    translationId: bm.translationId,
+    translationEn: bm.translationEn,
+    backdropIndex: bm.backdropIndex,
+  };
+}
+
+export function getAyahKey(surahNumber: number, ayahNumber: number): string {
+  return `${surahNumber}:${ayahNumber}`;
+}
+
+export function loadUsedAyahKeys(): string[] {
+  try {
+    const raw = localStorage.getItem(KEYS.USED_AYAHS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string' && item.includes(':'));
+  } catch {
+    return [];
+  }
+}
+
+export function saveUsedAyahKeys(keys: string[]): void {
+  try {
+    const unique = Array.from(new Set(keys)).slice(0, 6500);
+    localStorage.setItem(KEYS.USED_AYAHS, JSON.stringify(unique));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+export function loadWeeklySchedule(): ScheduledContentItem[] {
+  try {
+    const raw = localStorage.getItem(KEYS.WEEKLY_SCHEDULE);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is ScheduledContentItem =>
+          Boolean(
+            item &&
+              typeof item.id === 'string' &&
+              typeof item.date === 'string' &&
+              typeof item.surahNumber === 'number' &&
+              typeof item.startAyah === 'number' &&
+              typeof item.endAyah === 'number'
+          )
+      )
+      .slice(0, 60);
+  } catch {
+    return [];
+  }
+}
+
+export function saveWeeklySchedule(items: ScheduledContentItem[]): void {
+  try {
+    localStorage.setItem(KEYS.WEEKLY_SCHEDULE, JSON.stringify(items.slice(0, 60)));
+  } catch {
+    // Ignore quota errors
+  }
 }

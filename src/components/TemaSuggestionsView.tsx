@@ -1,12 +1,49 @@
 import { useMemo, useState } from 'react';
-import { Play, Search } from 'lucide-react';
+import {
+  Bookmark,
+  Check,
+  CheckCircle2,
+  Lock,
+  Play,
+  RotateCcw,
+  Search,
+  Shuffle,
+  Trash2,
+} from 'lucide-react';
 import { MOOD_OPTIONS } from '../data/backdrops';
-import { getCuratedByMood } from '../data/curatedReels';
+import { CURATED_REELS, getCuratedByMood } from '../data/curatedReels';
 import { JUZ_LIST, matchesSurahQuery, SURAHS } from '../data/surahs';
 import { getSurahThemeRecommendation, getTemplateById } from '../data/templates';
-import type { MoodId, ReelAyah, VideoTemplateId } from '../types/quran';
+import { bookmarkToReelAyah, getAyahKey } from '../services/storage';
+import type {
+  BookmarkedAyah,
+  MoodId,
+  ReelAyah,
+  ScheduledContentItem,
+  VideoTemplateId,
+} from '../types/quran';
+import { SurahSeriesPanel } from './SurahSeriesPanel';
+import { WeeklySchedulePanel } from './WeeklySchedulePanel';
+
+type TemaTab = 'tema' | 'favorit' | 'seri' | 'jadwal' | 'surah';
+type UsedFilter = 'semua' | 'belum' | 'sudah';
 
 interface TemaSuggestionsViewProps {
+  bookmarks: BookmarkedAyah[];
+  usedAyahKeys: Set<string>;
+  weeklySchedule: ScheduledContentItem[];
+  onSaveWeeklySchedule: (items: ScheduledContentItem[]) => void;
+  onToggleBookmark: (ayah: ReelAyah) => void;
+  onUnlockUsedAyah: (key: string) => void;
+  onUseCustomAyahsInStudio: (ayahs: ReelAyah[]) => void;
+  onUseRangeInStudio: (
+    surahNumber: number,
+    startAyah: number,
+    endAyah: number,
+    moodPresetId?: number,
+    templateId?: VideoTemplateId,
+    scrimOpacity?: number
+  ) => void;
   onUseAyahInStudio: (
     surahNumber: number,
     ayahNumber: number,
@@ -14,23 +51,120 @@ interface TemaSuggestionsViewProps {
     templateId?: VideoTemplateId,
     scrimOpacity?: number
   ) => void;
+  onNotify: (msg: string) => void;
 }
 
-export function TemaSuggestionsView({ onUseAyahInStudio }: TemaSuggestionsViewProps) {
+export function TemaSuggestionsView({
+  bookmarks,
+  usedAyahKeys,
+  weeklySchedule,
+  onSaveWeeklySchedule,
+  onToggleBookmark,
+  onUnlockUsedAyah,
+  onUseCustomAyahsInStudio,
+  onUseRangeInStudio,
+  onUseAyahInStudio,
+  onNotify,
+}: TemaSuggestionsViewProps) {
   const [mood, setMood] = useState<MoodId>('pilihan');
-  const [showSurahDirectory, setShowSurahDirectory] = useState(false);
+  const [subTab, setSubTab] = useState<TemaTab>('tema');
+  const [usedFilter, setUsedFilter] = useState<UsedFilter>('semua');
+  const [confirmUnlockKey, setConfirmUnlockKey] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const suggestions: ReelAyah[] = useMemo(() => getCuratedByMood(mood), [mood]);
+  const moodSuggestions: ReelAyah[] = useMemo(() => getCuratedByMood(mood), [mood]);
+  const usedInMoodCount = useMemo(
+    () =>
+      moodSuggestions.filter((a) => usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))).length,
+    [moodSuggestions, usedAyahKeys]
+  );
+  const unusedInMoodCount = moodSuggestions.length - usedInMoodCount;
+
+  const suggestions: ReelAyah[] = useMemo(() => {
+    if (usedFilter === 'belum') {
+      return moodSuggestions.filter(
+        (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+      );
+    }
+    if (usedFilter === 'sudah') {
+      return moodSuggestions.filter((a) =>
+        usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+      );
+    }
+    return moodSuggestions;
+  }, [moodSuggestions, usedFilter, usedAyahKeys]);
+
   const activeMoodMeta = useMemo(
     () => MOOD_OPTIONS.find((m) => m.id === mood) ?? MOOD_OPTIONS[0],
     [mood]
   );
 
+  const bookmarkedIdSet = useMemo(() => new Set(bookmarks.map((b) => b.id)), [bookmarks]);
+
   const filteredSurahs = useMemo(() => {
     if (!query.trim()) return SURAHS;
     return SURAHS.filter((s) => matchesSurahQuery(s, query));
   }, [query]);
+
+  const toggleSelectId = (id: string) => {
+    if (usedAyahKeys.has(id)) return;
+    setSelectedIds((prev) =>
+      prev.includes(id)
+        ? prev.filter((item) => item !== id)
+        : prev.length >= 7
+          ? prev
+          : [...prev, id]
+    );
+  };
+
+  const handleUseSelectedBookmarks = () => {
+    const picked = selectedIds
+      .filter((id) => !usedAyahKeys.has(id))
+      .map((id) => bookmarks.find((b) => b.id === id))
+      .filter((b): b is BookmarkedAyah => Boolean(b))
+      .map(bookmarkToReelAyah);
+    if (picked.length === 0) return;
+    onUseCustomAyahsInStudio(picked);
+  };
+
+  const handlePickRandomUnused = () => {
+    const moodUnused = moodSuggestions.filter(
+      (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+    );
+    const pool =
+      moodUnused.length > 0
+        ? moodUnused
+        : CURATED_REELS.filter(
+            (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+          );
+    if (pool.length === 0) return;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    const themeRec = getSurahThemeRecommendation(chosen.surahNumber);
+    onUseAyahInStudio(
+      chosen.surahNumber,
+      chosen.ayahNumber,
+      themeRec.backdropId,
+      themeRec.templateId,
+      themeRec.scrimOpacity
+    );
+  };
+
+  const handleUnlockClick = (key: string) => {
+    if (confirmUnlockKey === key) {
+      onUnlockUsedAyah(key);
+      setConfirmUnlockKey(null);
+    } else {
+      setConfirmUnlockKey(key);
+    }
+  };
+
+  const totalUnusedAll = useMemo(
+    () =>
+      CURATED_REELS.filter((a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber)))
+        .length,
+    [usedAyahKeys]
+  );
 
   return (
     <div className="h-full overflow-y-auto bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] animate-view-enter">
@@ -38,47 +172,50 @@ export function TemaSuggestionsView({ onUseAyahInStudio }: TemaSuggestionsViewPr
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight">
-              Saran Ayat Menurut Tema
+              Saran Ayat &amp; Favorit
             </h1>
-            <p className="mt-1 text-sm text-[#14201D]/65 dark:text-[#F3EFE6]/65">
-              Pilih ayat inspiratif untuk langsung diubah menjadi video 9:16 di Studio
+            <p className="mt-1 text-sm text-[#14201D]/65 dark:text-[#F3EFE6]/65 tabular-nums">
+              {CURATED_REELS.length} ayat pilihan siap buat ({totalUnusedAll} belum dibuat video) · ayat yang sudah dibuat terkunci otomatis
             </p>
           </div>
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8 self-start">
-            <button
-              type="button"
-              onClick={() => setShowSurahDirectory(false)}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                !showSurahDirectory
-                  ? 'bg-white dark:bg-[#0E2A27] text-[#14201D] dark:text-[#E5C670] shadow-xs'
-                  : 'text-[#14201D]/65 dark:text-[#F3EFE6]/65'
-              }`}
-            >
-              Menurut Tema
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowSurahDirectory(true)}
-              className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                showSurahDirectory
-                  ? 'bg-white dark:bg-[#0E2A27] text-[#14201D] dark:text-[#E5C670] shadow-xs'
-                  : 'text-[#14201D]/65 dark:text-[#F3EFE6]/65'
-              }`}
-            >
-              114 Surah &amp; Juz
-            </button>
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8 self-start overflow-x-auto max-w-full">
+            {(
+              [
+                { id: 'tema', label: 'Tema' },
+                { id: 'favorit', label: `Favorit (${bookmarks.length})` },
+                { id: 'seri', label: 'Seri' },
+                { id: 'jadwal', label: 'Jadwal 7H' },
+                { id: 'surah', label: '114 Surah' },
+              ] as { id: TemaTab; label: string }[]
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setSubTab(t.id)}
+                className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium cursor-pointer transition-colors whitespace-nowrap tabular-nums ${
+                  subTab === t.id
+                    ? 'bg-white dark:bg-[#0E2A27] text-[#14201D] dark:text-[#E5C670] shadow-xs'
+                    : 'text-[#14201D]/65 dark:text-[#F3EFE6]/65'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
         </div>
 
-        {!showSurahDirectory ? (
+        {subTab === 'tema' && (
           <>
-            <div className="space-y-2">
+            <div className="space-y-3">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
                 {MOOD_OPTIONS.map((m) => (
                   <button
                     key={m.id}
                     type="button"
-                    onClick={() => setMood(m.id)}
+                    onClick={() => {
+                      setMood(m.id);
+                      setConfirmUnlockKey(null);
+                    }}
                     className={`min-h-[38px] px-3.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                       mood === m.id
                         ? 'bg-[#E5C670] text-[#051B19] font-semibold'
@@ -89,75 +226,405 @@ export function TemaSuggestionsView({ onUseAyahInStudio }: TemaSuggestionsViewPr
                   </button>
                 ))}
               </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-0.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {(
+                    [
+                      { id: 'semua', label: `Semua (${moodSuggestions.length})` },
+                      { id: 'belum', label: `Belum Dibuat (${unusedInMoodCount})` },
+                      { id: 'sudah', label: `Sudah Dibuat (${usedInMoodCount})` },
+                    ] as { id: UsedFilter; label: string }[]
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setUsedFilter(f.id)}
+                      className={`min-h-[32px] px-3 rounded-lg text-[11px] font-medium tabular-nums cursor-pointer border transition-colors whitespace-nowrap ${
+                        usedFilter === f.id
+                          ? 'border-[#E5C670] bg-[#E5C670]/16 text-[#8A6623] dark:text-[#E5C670]'
+                          : 'border-[#14201D]/12 dark:border-white/12 text-[#14201D]/65 dark:text-[#F3EFE6]/65 hover:text-[#14201D] dark:hover:text-white'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={totalUnusedAll === 0}
+                  onClick={handlePickRandomUnused}
+                  className="self-start sm:self-auto inline-flex items-center gap-1.5 min-h-[34px] px-3.5 rounded-lg bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670]/18 dark:text-[#E5C670] border border-transparent dark:border-[#E5C670]/40 text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer whitespace-nowrap"
+                >
+                  <Shuffle className="h-3.5 w-3.5" />
+                  <span>Acak Belum Dibuat</span>
+                </button>
+              </div>
+
               <div className="flex items-center justify-between gap-2 text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 px-0.5">
                 <span>{activeMoodMeta.description}</span>
-                <span className="tabular-nums shrink-0">{suggestions.length} ayat</span>
+                <span className="tabular-nums shrink-0">{suggestions.length} ditampilkan</span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {suggestions.map((ayah) => {
-                const themeRec = getSurahThemeRecommendation(ayah.surahNumber);
-                const tpl = getTemplateById(themeRec.templateId);
-                return (
-                  <article
-                    key={`${mood}-${ayah.id}`}
-                    className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 hover:border-[#E5C670]/45 p-5 flex flex-col justify-between gap-4"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#9A7426] dark:text-[#E5C670]">
-                        <span className="font-semibold">
-                          {ayah.surahNameLatin} · {ayah.surahNumber}:{ayah.ayahNumber}
-                        </span>
-                        <span className="text-[#14201D]/55 dark:text-[#F3EFE6]/55">
-                          Juz {ayah.juz}
-                        </span>
-                      </div>
-                      <p
-                        dir="rtl"
-                        className="font-arabic text-right text-xl leading-[2.05] text-[#14201D] dark:text-[#FCF9F2]"
-                      >
-                        {ayah.arabic}
-                      </p>
-                      <p className="text-sm leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 line-clamp-3">
-                        {ayah.translationId}
-                      </p>
-                    </div>
+            {suggestions.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#14201D]/15 dark:border-white/15 py-14 px-6 text-center space-y-2.5">
+                <CheckCircle2 className="h-8 w-8 mx-auto text-emerald-500/70" />
+                <p className="text-sm font-medium">
+                  {usedFilter === 'belum'
+                    ? 'Semua ayat di tema ini sudah pernah dibuat video.'
+                    : 'Belum ada ayat yang dibuat video di tema ini.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setUsedFilter('semua')}
+                  className="min-h-[36px] px-4 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium cursor-pointer"
+                >
+                  Tampilkan Semua
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {suggestions.map((ayah) => {
+                  const ayahKey = getAyahKey(ayah.surahNumber, ayah.ayahNumber);
+                  const isUsed = usedAyahKeys.has(ayahKey);
+                  const themeRec = getSurahThemeRecommendation(ayah.surahNumber);
+                  const tpl = getTemplateById(themeRec.templateId);
+                  const isSaved = bookmarkedIdSet.has(ayahKey);
+                  const confirmingUnlock = confirmUnlockKey === ayahKey;
 
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#14201D]/58 dark:text-[#F3EFE6]/58">
-                        <span className="truncate">Tema: {themeRec.themeLabel}</span>
-                        <span className="inline-flex items-center gap-1.5 shrink-0 font-medium text-[#14201D]/75 dark:text-[#F3EFE6]/75">
-                          <span
-                            className="h-2.5 w-2.5 rounded-full border border-white/25 shrink-0"
-                            style={{ background: tpl.previewBg }}
-                          />
-                          {tpl.name}
-                        </span>
+                  return (
+                    <article
+                      key={`${mood}-${ayah.id}`}
+                      className={`surface-card rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-opacity ${
+                        isUsed
+                          ? 'bg-[#EAE7E0]/75 dark:bg-[#0A1816]/80 border-emerald-700/25 dark:border-emerald-500/25'
+                          : 'bg-white dark:bg-[#0C201E] border-[#14201D]/8 dark:border-white/8 hover:border-[#E5C670]/45'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2 text-xs text-[#9A7426] dark:text-[#E5C670]">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="font-semibold truncate">
+                              {ayah.surahNameLatin} · {ayah.surahNumber}:{ayah.ayahNumber}
+                            </span>
+                            {isUsed && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold shrink-0">
+                                <CheckCircle2 className="h-3 w-3" />
+                                Sudah Dibuat
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="text-[#14201D]/55 dark:text-[#F3EFE6]/55">
+                              Juz {ayah.juz}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onToggleBookmark(ayah)}
+                              aria-label={isSaved ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                              className={`h-8 w-8 flex items-center justify-center rounded-lg transition-colors cursor-pointer ${
+                                isSaved
+                                  ? 'bg-[#E5C670]/22 text-[#9A7426] dark:text-[#E5C670]'
+                                  : 'hover:bg-[#14201D]/6 dark:hover:bg-white/8 text-[#14201D]/45 dark:text-[#F3EFE6]/45'
+                              }`}
+                            >
+                              <Bookmark className={`h-4 w-4 ${isSaved ? 'fill-current' : ''}`} />
+                            </button>
+                          </div>
+                        </div>
+                        <p
+                          dir="rtl"
+                          className={`font-arabic text-right text-xl leading-[2.05] text-[#14201D] dark:text-[#FCF9F2] ${
+                            isUsed ? 'opacity-65' : ''
+                          }`}
+                        >
+                          {ayah.arabic}
+                        </p>
+                        <p
+                          className={`text-sm leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 line-clamp-3 ${
+                            isUsed ? 'opacity-65' : ''
+                          }`}
+                        >
+                          {ayah.translationId}
+                        </p>
                       </div>
+
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-[#14201D]/58 dark:text-[#F3EFE6]/58">
+                          <span className="truncate">Tema: {themeRec.themeLabel}</span>
+                          <span className="inline-flex items-center gap-1.5 shrink-0 font-medium text-[#14201D]/75 dark:text-[#F3EFE6]/75">
+                            <span
+                              className="h-2.5 w-2.5 rounded-full border border-white/25 shrink-0"
+                              style={{ background: tpl.previewBg }}
+                            />
+                            {tpl.name}
+                          </span>
+                        </div>
+
+                        {isUsed ? (
+                          <div className="space-y-1.5">
+                            <button
+                              type="button"
+                              disabled
+                              className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#14201D]/10 dark:bg-white/8 text-[#14201D]/55 dark:text-[#F3EFE6]/55 text-xs font-semibold cursor-not-allowed"
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                              <span>Sudah Dibuat (Terkunci)</span>
+                            </button>
+                            <div className="flex items-center justify-end gap-2">
+                              {confirmingUnlock && (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmUnlockKey(null)}
+                                  className="text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55 hover:underline cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleUnlockClick(ayahKey)}
+                                className={`inline-flex items-center gap-1 text-[11px] cursor-pointer hover:underline ${
+                                  confirmingUnlock
+                                    ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                                    : 'text-[#14201D]/50 dark:text-[#F3EFE6]/45'
+                                }`}
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>{confirmingUnlock ? 'Ya, buka kunci' : 'Buka kunci'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUseAyahInStudio(
+                                ayah.surahNumber,
+                                ayah.ayahNumber,
+                                themeRec.backdropId,
+                                themeRec.templateId,
+                                themeRec.scrimOpacity
+                              )
+                            }
+                            className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            <span>Pakai di Studio + Template</span>
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+
+        {subTab === 'favorit' && (
+          <div className="space-y-4">
+            {bookmarks.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#14201D]/15 dark:border-white/15 py-16 px-6 text-center space-y-2.5">
+                <Bookmark className="h-8 w-8 mx-auto opacity-30" />
+                <p className="text-sm font-medium">Belum ada ayat favorit</p>
+                <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 max-w-sm mx-auto">
+                  Ketuk ikon pita simpan pada ayat di tab <strong>Menurut Tema</strong> atau di dalam daftar ayat <strong>Studio</strong> untuk menyimpannya di sini.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0C201E] border border-[#E5C670]/35 p-4">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold">
+                      Gabungkan Ayat Favorit (maks. 7 ayat, boleh beda surah)
+                    </p>
+                    <p className="text-[11px] opacity-65 tabular-nums">
+                      {selectedIds.length > 0
+                        ? `${selectedIds.length} ayat dipilih untuk dibuat satu video/carousel.`
+                        : 'Centang beberapa ayat yang belum dibuat video lalu ketuk Gabungkan.'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {selectedIds.length > 0 && (
                       <button
                         type="button"
-                        onClick={() =>
-                          onUseAyahInStudio(
-                            ayah.surahNumber,
-                            ayah.ayahNumber,
-                            themeRec.backdropId,
-                            themeRec.templateId,
-                            themeRec.scrimOpacity
-                          )
-                        }
-                        className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                        onClick={() => setSelectedIds([])}
+                        className="min-h-[38px] px-3 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium cursor-pointer"
                       >
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        <span>Pakai di Studio + Template</span>
+                        Reset
                       </button>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </>
-        ) : (
+                    )}
+                    <button
+                      type="button"
+                      disabled={selectedIds.length === 0}
+                      onClick={handleUseSelectedBookmarks}
+                      className="min-h-[38px] px-4 rounded-xl btn-gold-primary text-xs font-semibold disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                    >
+                      Pakai Gabungan ({selectedIds.length})
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {bookmarks.map((bm) => {
+                    const isUsed = usedAyahKeys.has(bm.id);
+                    const checked = !isUsed && selectedIds.includes(bm.id);
+                    const themeRec = getSurahThemeRecommendation(bm.surahNumber);
+                    const confirmingUnlock = confirmUnlockKey === bm.id;
+
+                    return (
+                      <article
+                        key={bm.id}
+                        className={`surface-card rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-colors ${
+                          isUsed
+                            ? 'bg-[#EAE7E0]/75 dark:bg-[#0A1816]/80 border-emerald-700/25 dark:border-emerald-500/25'
+                            : checked
+                              ? 'bg-white dark:bg-[#0C201E] border-[#E5C670] ring-2 ring-[#E5C670]/25'
+                              : 'bg-white dark:bg-[#0C201E] border-[#14201D]/8 dark:border-white/8'
+                        }`}
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              disabled={isUsed}
+                              onClick={() => toggleSelectId(bm.id)}
+                              className={`inline-flex items-center gap-2 text-xs font-semibold ${
+                                isUsed
+                                  ? 'text-emerald-700 dark:text-emerald-300 cursor-not-allowed'
+                                  : 'text-[#9A7426] dark:text-[#E5C670] cursor-pointer'
+                              }`}
+                            >
+                              <span
+                                className={`h-5 w-5 rounded-md border flex items-center justify-center transition-colors ${
+                                  isUsed
+                                    ? 'bg-emerald-600/15 border-emerald-600/35 text-emerald-700 dark:text-emerald-300'
+                                    : checked
+                                      ? 'bg-[#E5C670] border-[#E5C670] text-[#041C1A]'
+                                      : 'border-[#14201D]/25 dark:border-white/25'
+                                }`}
+                              >
+                                {isUsed ? (
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                ) : (
+                                  checked && <Check className="h-3.5 w-3.5" />
+                                )}
+                              </span>
+                              <span>
+                                {bm.surahNameLatin} · {bm.surahNumber}:{bm.ayahNumber}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedIds((prev) => prev.filter((id) => id !== bm.id));
+                                onToggleBookmark(bookmarkToReelAyah(bm));
+                              }}
+                              aria-label="Hapus bookmark"
+                              className="h-8 w-8 flex items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          <p
+                            dir="rtl"
+                            className={`font-arabic text-right text-xl leading-[2.05] text-[#14201D] dark:text-[#FCF9F2] ${
+                              isUsed ? 'opacity-65' : ''
+                            }`}
+                          >
+                            {bm.arabic}
+                          </p>
+                          <p
+                            className={`text-sm leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 line-clamp-3 ${
+                              isUsed ? 'opacity-65' : ''
+                            }`}
+                          >
+                            {bm.translationId}
+                          </p>
+                        </div>
+
+                        {isUsed ? (
+                          <div className="space-y-1.5">
+                            <button
+                              type="button"
+                              disabled
+                              className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#14201D]/10 dark:bg-white/8 text-[#14201D]/55 dark:text-[#F3EFE6]/55 text-xs font-semibold cursor-not-allowed"
+                            >
+                              <Lock className="h-3.5 w-3.5" />
+                              <span>Sudah Dibuat (Terkunci)</span>
+                            </button>
+                            <div className="flex items-center justify-end gap-2">
+                              {confirmingUnlock && (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmUnlockKey(null)}
+                                  className="text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55 hover:underline cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleUnlockClick(bm.id)}
+                                className={`inline-flex items-center gap-1 text-[11px] cursor-pointer hover:underline ${
+                                  confirmingUnlock
+                                    ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                                    : 'text-[#14201D]/50 dark:text-[#F3EFE6]/45'
+                                }`}
+                              >
+                                <RotateCcw className="h-3 w-3" />
+                                <span>{confirmingUnlock ? 'Ya, buka kunci' : 'Buka kunci'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUseAyahInStudio(
+                                bm.surahNumber,
+                                bm.ayahNumber,
+                                themeRec.backdropId,
+                                themeRec.templateId,
+                                themeRec.scrimOpacity
+                              )
+                            }
+                            className="w-full min-h-[40px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#042A27] text-[#F4F1E8] dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold hover:opacity-90 cursor-pointer"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            <span>Pakai Ayat Ini</span>
+                          </button>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
+        {subTab === 'seri' && (
+          <SurahSeriesPanel
+            usedAyahKeys={usedAyahKeys}
+            onOpenEpisodeInStudio={onUseRangeInStudio}
+          />
+        )}
+
+        {subTab === 'jadwal' && (
+          <WeeklySchedulePanel
+            schedule={weeklySchedule}
+            usedAyahKeys={usedAyahKeys}
+            onSaveSchedule={onSaveWeeklySchedule}
+            onOpenInStudio={onUseRangeInStudio}
+            onNotify={onNotify}
+          />
+        )}
+
+        {subTab === 'surah' && (
           <div className="space-y-5">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 opacity-45" />

@@ -3,11 +3,14 @@ import {
   Bookmark,
   Film,
   Image as ImageIcon,
+  Images,
   LayoutGrid,
   Loader2,
+  Lock,
   Palette,
   Pause,
   Play,
+  RotateCcw,
   Search,
   SlidersHorizontal,
   Square,
@@ -15,6 +18,7 @@ import {
   Type,
   Upload,
   Video,
+  Volume2,
   X,
 } from 'lucide-react';
 import { REEL_BACKDROPS, SOCIAL_PLATFORM_OPTIONS } from '../data/backdrops';
@@ -27,6 +31,11 @@ import {
   VIDEO_TEMPLATES,
 } from '../data/templates';
 import {
+  AMBIENT_SOUND_OPTIONS,
+  createAmbientAudioBuffer,
+  getEffectiveAmbientGain,
+} from '../services/ambientAudio';
+import {
   createStylePresetFromConfig,
   loadStylePresets,
   saveStylePresets,
@@ -34,15 +43,20 @@ import {
 import {
   fetchAndCacheAudioBlob,
   drawReelFrame,
+  getPreviewDimensions,
   type RenderPhase,
 } from '../services/videoRenderer';
 import type {
+  AmbientSoundId,
+  AspectRatioId,
+  BookmarkedAyah,
   HighlightStyle,
   LanguageMode,
   ReelAyah,
   SocialPlatformId,
   StudioConfig,
   StylePreset,
+  TextPosition,
   VideoQuality,
 } from '../types/quran';
 
@@ -52,10 +66,18 @@ interface StudioViewProps {
   config: StudioConfig;
   onChangeConfig: (patch: Partial<StudioConfig>) => void;
   ayahs: ReelAyah[];
+  isCustomQueue: boolean;
+  onClearCustomQueue: () => void;
+  onRemoveFromCustomQueue: (id: string) => void;
+  bookmarks: BookmarkedAyah[];
+  usedAyahKeys: Set<string>;
+  onToggleBookmark: (ayah: ReelAyah) => void;
+  onGoToTema: () => void;
   loadingAyahs: boolean;
   ayahsError: string | null;
   onRetryLoadAyahs: () => void;
   onGenerateVideo: () => void;
+  onOpenCarousel: () => void;
   onNotify: (msg: string) => void;
 }
 
@@ -78,10 +100,18 @@ export function StudioView({
   config,
   onChangeConfig,
   ayahs,
+  isCustomQueue,
+  onClearCustomQueue,
+  onRemoveFromCustomQueue,
+  bookmarks,
+  usedAyahKeys,
+  onToggleBookmark,
+  onGoToTema,
   loadingAyahs,
   ayahsError,
   onRetryLoadAyahs,
   onGenerateVideo,
+  onOpenCarousel,
   onNotify,
 }: StudioViewProps) {
   const [editorTab, setEditorTab] = useState<StudioTab>('ayat');
@@ -95,9 +125,20 @@ export function StudioView({
   const [stylePresets, setStylePresets] = useState<StylePreset[]>(() => loadStylePresets());
   const [presetNameInput, setPresetNameInput] = useState('');
 
+  const bookmarkedIds = useMemo(() => new Set(bookmarks.map((b) => b.id)), [bookmarks]);
+  const usedInSelection = useMemo(
+    () => ayahs.filter((a) => usedAyahKeys.has(`${a.surahNumber}:${a.ayahNumber}`)),
+    [ayahs, usedAyahKeys]
+  );
+  const isSelectionLocked = usedInSelection.length > 0;
+  const previewDims = useMemo(() => getPreviewDimensions(config.aspectRatio), [config.aspectRatio]);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgMediaRef = useRef<HTMLImageElement | HTMLVideoElement | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const ambientCtxRef = useRef<AudioContext | null>(null);
+  const ambientSrcRef = useRef<AudioBufferSourceNode | null>(null);
+  const ambientGainRef = useRef<GainNode | null>(null);
   const audioBlobUrlRef = useRef<string | null>(null);
   const rafRef = useRef<number>(0);
   const pauseTimerRef = useRef<number | null>(null);
@@ -230,6 +271,11 @@ export function StudioView({
       socialPlatforms: Array.isArray(preset.socialPlatforms) ? [...preset.socialPlatforms] : [],
       playbackRate: preset.playbackRate,
       quality: preset.quality,
+      aspectRatio: preset.aspectRatio || '9:16',
+      textPosition: preset.textPosition || 'center',
+      textOffsetY: typeof preset.textOffsetY === 'number' ? preset.textOffsetY : 0,
+      ambientSound: preset.ambientSound || 'none',
+      ambientVolume: typeof preset.ambientVolume === 'number' ? preset.ambientVolume : 0.16,
       ayahPauseSec:
         typeof preset.ayahPauseSec === 'number' ? preset.ayahPauseSec : config.ayahPauseSec,
       ayahRepeatCount:
@@ -239,6 +285,8 @@ export function StudioView({
       showIntro: Boolean(preset.showIntro),
       showOutro: Boolean(preset.showOutro),
       outroText: typeof preset.outroText === 'string' ? preset.outroText : 'Semoga bermanfaat',
+      transitionStyle: preset.transitionStyle || 'slide-up',
+      slowZoomBg: typeof preset.slowZoomBg === 'boolean' ? preset.slowZoomBg : true,
     });
     onNotify(`Preset "${preset.name}" diterapkan`);
   };
@@ -250,6 +298,52 @@ export function StudioView({
     onNotify('Preset favorit dihapus');
   };
 
+  const stopAmbientPreview = useCallback(() => {
+    try {
+      ambientSrcRef.current?.stop();
+    } catch {
+      // Ignore
+    }
+    ambientSrcRef.current = null;
+    ambientGainRef.current = null;
+    if (ambientCtxRef.current) {
+      void ambientCtxRef.current.close().catch(() => {});
+      ambientCtxRef.current = null;
+    }
+  }, []);
+
+  const startAmbientPreview = useCallback(
+    (soundId: AmbientSoundId, uiVolume: number) => {
+      stopAmbientPreview();
+      if (soundId === 'none') return;
+      try {
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new AudioCtx();
+        const buf = createAmbientAudioBuffer(ctx, soundId, 16);
+        if (!buf) {
+          void ctx.close().catch(() => {});
+          return;
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        const gain = ctx.createGain();
+        gain.gain.value = getEffectiveAmbientGain(soundId, uiVolume);
+        src.connect(gain);
+        gain.connect(ctx.destination);
+        src.start();
+        ambientCtxRef.current = ctx;
+        ambientSrcRef.current = src;
+        ambientGainRef.current = gain;
+      } catch {
+        // Safe fallback if device blocks AudioContext
+      }
+    },
+    [stopAmbientPreview]
+  );
+
   const stopPreview = useCallback(() => {
     cancelAnimationFrame(rafRef.current);
     if (pauseTimerRef.current !== null) {
@@ -257,6 +351,7 @@ export function StudioView({
       pauseTimerRef.current = null;
     }
     repeatCursorRef.current = 0;
+    stopAmbientPreview();
     const el = audioElRef.current;
     if (el) {
       el.pause();
@@ -268,18 +363,29 @@ export function StudioView({
     setIsPreviewPlaying(false);
     setIsLoadingPreviewAudio(false);
     setPreviewProgress(0.28);
-  }, []);
+  }, [stopAmbientPreview]);
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
       cancelAnimationFrame(rafRef.current);
       if (pauseTimerRef.current !== null) window.clearTimeout(pauseTimerRef.current);
+      stopAmbientPreview();
       audioElRef.current?.pause();
       if (audioBlobUrlRef.current) URL.revokeObjectURL(audioBlobUrlRef.current);
       if (customVideoUrlRef.current) URL.revokeObjectURL(customVideoUrlRef.current);
     };
-  }, []);
+  }, [stopAmbientPreview]);
+
+  // Sync ambient volume live while previewing
+  useEffect(() => {
+    if (ambientGainRef.current) {
+      ambientGainRef.current.gain.value = getEffectiveAmbientGain(
+        config.ambientSound,
+        config.ambientVolume
+      );
+    }
+  }, [config.ambientSound, config.ambientVolume]);
 
   // Sync playbackRate live if user adjusts speed while previewing
   useEffect(() => {
@@ -292,7 +398,7 @@ export function StudioView({
   useEffect(() => {
     stopPreview();
     setPreviewIdx(0);
-  }, [config.surahNumber, config.startAyah, config.endAyah, config.reciterId, stopPreview]);
+  }, [config.surahNumber, config.startAyah, config.endAyah, config.reciterId, isCustomQueue, stopPreview]);
 
   // Draw current canvas frame helper (reads latest configRef so RAF preview stays reactive)
   const renderCurrentCanvasFrame = useCallback(
@@ -481,6 +587,9 @@ export function StudioView({
         }
 
         await el.play();
+        if (!ambientSrcRef.current && configRef.current.ambientSound !== 'none') {
+          startAmbientPreview(configRef.current.ambientSound, configRef.current.ambientVolume);
+        }
         setIsLoadingPreviewAudio(false);
         setIsPreviewPlaying(true);
 
@@ -501,7 +610,14 @@ export function StudioView({
         onNotify('Gagal memuat audio qari. Periksa koneksi internet untuk audio baru.');
       }
     },
-    [config.reciterId, config.playbackRate, onNotify, renderCurrentCanvasFrame, stopPreview]
+    [
+      config.reciterId,
+      config.playbackRate,
+      onNotify,
+      renderCurrentCanvasFrame,
+      startAmbientPreview,
+      stopPreview,
+    ]
   );
 
   const togglePreview = () => {
@@ -614,13 +730,21 @@ export function StudioView({
 
   return (
     <div className="h-full flex flex-col lg:flex-row bg-[#F6F4EF] dark:bg-[#061312] text-[#14201D] dark:text-[#F3EFE6] overflow-y-auto lg:overflow-hidden animate-view-enter">
-      {/* Left / Top: Live 9:16 Preview Stage */}
+      {/* Left / Top: Live Preview Stage */}
       <section className="shrink-0 lg:flex-1 flex flex-col items-center justify-center px-4 pt-4 pb-3 lg:p-6 gap-3.5 bg-[radial-gradient(ellipse_at_top,_rgba(229,198,112,0.12),_transparent_62%)] bg-[#ECEAE2]/75 dark:bg-[#040E0D] border-b lg:border-b-0 lg:border-r border-[#14201D]/10 dark:border-white/8">
-        <div className="relative w-full max-w-[235px] sm:max-w-[270px] lg:max-w-[330px] xl:max-w-[360px] aspect-[9/16] rounded-2xl overflow-hidden bg-[#031B1A] ambient-stage border border-black/15 dark:border-[#E5C670]/22">
+        <div
+          className={`relative w-full rounded-2xl overflow-hidden bg-[#031B1A] ambient-stage border border-black/15 dark:border-[#E5C670]/22 transition-[aspect-ratio,max-width] duration-300 ${
+            config.aspectRatio === '1:1'
+              ? 'max-w-[260px] sm:max-w-[300px] lg:max-w-[360px] xl:max-w-[390px] aspect-square'
+              : config.aspectRatio === '4:5'
+                ? 'max-w-[250px] sm:max-w-[290px] lg:max-w-[345px] xl:max-w-[375px] aspect-[4/5]'
+                : 'max-w-[235px] sm:max-w-[270px] lg:max-w-[330px] xl:max-w-[360px] aspect-[9/16]'
+          }`}
+        >
           <canvas
             ref={canvasRef}
-            width={540}
-            height={960}
+            width={previewDims.width}
+            height={previewDims.height}
             className="h-full w-full block"
           />
 
@@ -762,18 +886,65 @@ export function StudioView({
             disabled={loadingAyahs || ayahs.length === 0}
             onClick={() => {
               stopPreview();
+              onOpenCarousel();
+            }}
+            aria-label="Ekspor paket gambar slide"
+            title="Ekspor Slide Gambar (JPG/PNG)"
+            className="min-h-[46px] min-w-[44px] px-2.5 inline-flex items-center justify-center rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D2220] opacity-85 hover:opacity-100 hover:border-[#E5C670] transition-colors cursor-pointer shrink-0 disabled:opacity-45"
+          >
+            <Images className="h-4 w-4 text-[#9A7426] dark:text-[#E5C670]" />
+          </button>
+
+          <button
+            type="button"
+            disabled={loadingAyahs || ayahs.length === 0 || isSelectionLocked}
+            onClick={() => {
+              stopPreview();
               onGenerateVideo();
             }}
-            className="flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl btn-gold-primary text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+            className={`flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl text-sm font-semibold disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap ${
+              isSelectionLocked
+                ? 'bg-[#14201D]/12 dark:bg-white/10 text-[#14201D]/70 dark:text-[#F3EFE6]/70'
+                : 'btn-gold-primary'
+            }`}
           >
-            <Film className="h-4 w-4 shrink-0" />
-            <span>Buat video</span>
+            {isSelectionLocked ? (
+              <>
+                <Lock className="h-4 w-4 shrink-0" />
+                <span>Sudah dibuat</span>
+              </>
+            ) : (
+              <>
+                <Film className="h-4 w-4 shrink-0" />
+                <span>Buat video</span>
+              </>
+            )}
           </button>
         </div>
 
+        {isSelectionLocked && (
+          <div className="w-full max-w-[340px] rounded-xl bg-emerald-600/12 dark:bg-emerald-500/14 border border-emerald-700/25 dark:border-emerald-400/30 px-3 py-2 flex items-center justify-between gap-2 text-[11px] text-emerald-900 dark:text-emerald-200">
+            <span className="min-w-0 truncate">
+              Sudah dibuat video ({usedInSelection.map((a) => `${a.surahNameLatin} ${a.ayahNumber}`).slice(0, 2).join(', ')}
+              {usedInSelection.length > 2 ? ` +${usedInSelection.length - 2}` : ''})
+            </span>
+            <button
+              type="button"
+              onClick={onGoToTema}
+              className="shrink-0 font-semibold underline cursor-pointer whitespace-nowrap"
+            >
+              Pilih lain
+            </button>
+          </div>
+        )}
+
         <p className="text-[11px] text-[#14201D]/60 dark:text-[#F3EFE6]/60 text-center tabular-nums">
-          9:16 ({config.quality}) · {surahMeta.nameLatin} {config.startAyah}
-          {config.endAyah !== config.startAyah ? `–${config.endAyah}` : ''}
+          {config.aspectRatio} ({config.quality}) ·{' '}
+          {isCustomQueue
+            ? `${ayahs.length} ayat gabungan`
+            : `${surahMeta.nameLatin} ${config.startAyah}${
+                config.endAyah !== config.startAyah ? `–${config.endAyah}` : ''
+              }`}
           {config.ayahRepeatCount > 1 ? ` ×${config.ayahRepeatCount}` : ''}
           {estimatedDurationSec > 0 ? ` · ~${estimatedDurationSec} dtk` : ''} · {selectedReciter.name}
         </p>
@@ -818,6 +989,25 @@ export function StudioView({
         >
           {editorTab === 'ayat' && (
             <>
+              {isCustomQueue && (
+                <div className="rounded-2xl bg-[#E5C670]/14 border border-[#E5C670]/50 p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-[#8A6623] dark:text-[#E5C670]">
+                      Mode Gabungan Favorit ({ayahs.length} ayat)
+                    </p>
+                    <p className="text-[11px] opacity-75">
+                      Menampilkan ayat pilihan khusus (boleh beda surah / tidak berurutan).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onClearCustomQueue}
+                    className="shrink-0 min-h-[34px] px-3 rounded-lg bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 text-[11px] font-semibold cursor-pointer"
+                  >
+                    Kembali ke Surah
+                  </button>
+                </div>
+              )}
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <label
@@ -981,35 +1171,66 @@ export function StudioView({
                 </div>
               </div>
 
-              {/* Preview of selected ayahs list */}
+              {/* Preview of selected ayahs list with bookmark & remove buttons */}
               {ayahs.length > 0 && (
                 <div className="space-y-2 pt-2 border-t border-[#14201D]/8 dark:border-white/8">
                   <p className="text-xs font-semibold text-[#14201D]/75 dark:text-[#F3EFE6]/75">
-                    Urutan Ayat di Video
+                    Urutan Ayat di Video &amp; Slide
                   </p>
                   <div className="divide-y divide-[#14201D]/8 dark:divide-white/8 rounded-2xl border border-[#14201D]/10 dark:border-white/10 bg-white dark:bg-[#0D201E] overflow-hidden">
-                    {ayahs.map((a, idx) => (
-                      <button
-                        key={a.id}
-                        type="button"
-                        onClick={() => {
-                          setPreviewIdx(idx);
-                          renderCurrentCanvasFrame(0.28, idx);
-                        }}
-                        className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
-                          previewIdx === idx
-                            ? 'bg-[#E5C670]/14'
-                            : 'hover:bg-[#14201D]/3 dark:hover:bg-white/4'
-                        }`}
-                      >
-                        <p className="text-xs font-semibold text-[#9A7426] dark:text-[#E5C670] tabular-nums">
-                          {a.surahNameLatin} : {a.ayahNumber}
-                        </p>
-                        <p className="mt-1 text-xs leading-relaxed opacity-80 line-clamp-2">
-                          {a.translationId}
-                        </p>
-                      </button>
-                    ))}
+                    {ayahs.map((a, idx) => {
+                      const isSaved = bookmarkedIds.has(`${a.surahNumber}:${a.ayahNumber}`);
+                      return (
+                        <div
+                          key={a.id}
+                          className={`flex items-start gap-2 px-4 py-3 transition-colors ${
+                            previewIdx === idx
+                              ? 'bg-[#E5C670]/14'
+                              : 'hover:bg-[#14201D]/3 dark:hover:bg-white/4'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPreviewIdx(idx);
+                              renderCurrentCanvasFrame(0.28, idx);
+                            }}
+                            className="flex-1 min-w-0 text-left cursor-pointer"
+                          >
+                            <p className="text-xs font-semibold text-[#9A7426] dark:text-[#E5C670] tabular-nums">
+                              {a.surahNameLatin} : {a.ayahNumber}
+                            </p>
+                            <p className="mt-1 text-xs leading-relaxed opacity-80 line-clamp-2">
+                              {a.translationId}
+                            </p>
+                          </button>
+                          <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => onToggleBookmark(a)}
+                              aria-label={isSaved ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+                              className={`h-8 w-8 flex items-center justify-center rounded-lg cursor-pointer transition-colors ${
+                                isSaved
+                                  ? 'bg-[#E5C670]/22 text-[#9A7426] dark:text-[#E5C670]'
+                                  : 'opacity-45 hover:opacity-100 hover:bg-[#14201D]/8 dark:hover:bg-white/8'
+                              }`}
+                            >
+                              <Bookmark className={`h-3.5 w-3.5 ${isSaved ? 'fill-current' : ''}`} />
+                            </button>
+                            {isCustomQueue && (
+                              <button
+                                type="button"
+                                onClick={() => onRemoveFromCustomQueue(a.id)}
+                                aria-label="Keluarkan dari daftar gabungan"
+                                className="h-8 w-8 flex items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -1597,6 +1818,147 @@ export function StudioView({
                 </div>
               </div>
 
+              {/* Text Vertical Position & Fine Offset */}
+              <div className="space-y-2.5 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold">Posisi Teks di Layar</span>
+                  <div className="flex p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                    {(
+                      [
+                        { id: 'top', label: 'Atas' },
+                        { id: 'center', label: 'Tengah' },
+                        { id: 'bottom', label: 'Bawah' },
+                      ] as { id: TextPosition; label: string }[]
+                    ).map((pos) => (
+                      <button
+                        key={pos.id}
+                        type="button"
+                        onClick={() => onChangeConfig({ textPosition: pos.id })}
+                        className={`min-h-[34px] px-3 rounded-lg text-xs font-medium cursor-pointer ${
+                          config.textPosition === pos.id
+                            ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670]'
+                            : 'opacity-65'
+                        }`}
+                      >
+                        {pos.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="opacity-70">Geser Halus Vertikal</span>
+                    <div className="flex items-center gap-2">
+                      <span className="tabular-nums opacity-70">{config.textOffsetY}px</span>
+                      {config.textOffsetY !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onChangeConfig({ textOffsetY: 0 })}
+                          className="inline-flex items-center gap-1 text-[#9A7426] dark:text-[#E5C670] font-medium cursor-pointer"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>Reset</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={-120}
+                    max={120}
+                    step={10}
+                    value={config.textOffsetY}
+                    onChange={(e) => onChangeConfig({ textOffsetY: Number(e.target.value) })}
+                    className="w-full accent-[#E5C670] cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* Aspect Ratio Format */}
+              <div className="space-y-2 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold">Format Rasio Video &amp; Slide</span>
+                  <span className="text-[11px] opacity-55">
+                    {config.aspectRatio === '9:16'
+                      ? 'Reels / TikTok / Shorts'
+                      : config.aspectRatio === '4:5'
+                        ? 'Feed Instagram'
+                        : 'Kotak WA / FB'}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                  {(
+                    [
+                      { id: '9:16', label: '9:16 Vertikal' },
+                      { id: '4:5', label: '4:5 Feed' },
+                      { id: '1:1', label: '1:1 Kotak' },
+                    ] as { id: AspectRatioId; label: string }[]
+                  ).map((ar) => (
+                    <button
+                      key={ar.id}
+                      type="button"
+                      onClick={() => onChangeConfig({ aspectRatio: ar.id })}
+                      className={`min-h-[38px] rounded-lg text-xs font-medium cursor-pointer tabular-nums ${
+                        config.aspectRatio === ar.id
+                          ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670] shadow-xs'
+                          : 'opacity-65'
+                      }`}
+                    >
+                      {ar.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Optional Ambient Nature Sound */}
+              <div className="space-y-2.5 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                    <Volume2 className="h-3.5 w-3.5 text-[#9A7426] dark:text-[#E5C670]" />
+                    <span>Suara Latar Tenang (Opsional)</span>
+                  </span>
+                  <span className="text-[11px] opacity-55">Offline · Sangat Pelan</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                  {AMBIENT_SOUND_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        onChangeConfig({ ambientSound: opt.id });
+                        if (isPreviewPlaying) {
+                          startAmbientPreview(opt.id, config.ambientVolume);
+                        }
+                      }}
+                      className={`min-h-[36px] rounded-lg text-xs font-medium cursor-pointer ${
+                        config.ambientSound === opt.id
+                          ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670] shadow-xs'
+                          : 'opacity-65'
+                      }`}
+                    >
+                      {opt.short}
+                    </button>
+                  ))}
+                </div>
+                {config.ambientSound !== 'none' && (
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[11px] opacity-70">
+                      <span>Volume suara alam (tetap di bawah qari)</span>
+                      <span className="tabular-nums">{Math.round(config.ambientVolume * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.05}
+                      max={0.35}
+                      step={0.02}
+                      value={config.ambientVolume}
+                      onChange={(e) => onChangeConfig({ ambientVolume: Number(e.target.value) })}
+                      className="w-full accent-[#E5C670] cursor-pointer"
+                    />
+                  </div>
+                )}
+              </div>
+
               {/* Quality & Speed */}
               <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#14201D]/8 dark:border-white/8">
                 <div className="space-y-1.5">
@@ -1739,6 +2101,38 @@ export function StudioView({
                     />
                   </div>
                 )}
+              </div>
+
+              {/* Animasi Transisi & Gerak Latar */}
+              <div className="space-y-2.5 pt-3 border-t border-[#14201D]/10 dark:border-white/8">
+                <p className="text-xs font-semibold">Animasi Transisi &amp; Latar</p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'slide-up', label: 'Geser Atas' },
+                      { id: 'fade', label: 'Fade Lembut' },
+                      { id: 'none', label: 'Statis' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeConfig({ transitionStyle: opt.id })}
+                      className={`min-h-[38px] rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors ${
+                        (config.transitionStyle ?? 'slide-up') === opt.id
+                          ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
+                          : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <SmallToggle
+                  label="Slow Zoom Latar Foto"
+                  checked={config.slowZoomBg !== false}
+                  onChange={(v) => onChangeConfig({ slowZoomBg: v })}
+                />
               </div>
             </div>
           )}

@@ -37,6 +37,14 @@ export type HighlightStyle = 'gold' | 'underline' | 'bright' | 'none';
 
 export type VideoQuality = '720p' | '1080p';
 
+export type AspectRatioId = '9:16' | '4:5' | '1:1';
+
+export type AmbientSoundId = 'none' | 'rain' | 'wind' | 'ocean';
+
+export type TextPosition = 'top' | 'center' | 'bottom';
+
+export type TransitionStyle = 'fade' | 'slide-up' | 'none';
+
 export type CaptionPlatform = 'instagram' | 'tiktok' | 'shorts' | 'whatsapp';
 
 export type SocialPlatformId = 'instagram' | 'tiktok' | 'facebook' | 'youtube' | 'whatsapp';
@@ -72,11 +80,18 @@ export interface StudioConfig {
   autoMatchTheme: boolean;
   playbackRate: number; // 0.85 | 1 | 1.15 | 1.25
   quality: VideoQuality;
+  aspectRatio: AspectRatioId;
+  textPosition: TextPosition;
+  textOffsetY: number; // -120 .. 120 logical px on 1080w canvas
+  ambientSound: AmbientSoundId;
+  ambientVolume: number; // 0.05 .. 0.35
   ayahPauseSec: number; // 0.3 | 0.5 | 1
   ayahRepeatCount: 1 | 2 | 3;
   showIntro: boolean;
   showOutro: boolean;
   outroText: string;
+  transitionStyle: TransitionStyle;
+  slowZoomBg: boolean;
 }
 
 export interface StylePreset {
@@ -104,11 +119,36 @@ export interface StylePreset {
   socialPlatforms: SocialPlatformId[];
   playbackRate: number;
   quality: VideoQuality;
+  aspectRatio: AspectRatioId;
+  textPosition: TextPosition;
+  textOffsetY: number;
+  ambientSound: AmbientSoundId;
+  ambientVolume: number;
   ayahPauseSec: number;
   ayahRepeatCount: 1 | 2 | 3;
   showIntro: boolean;
   showOutro: boolean;
   outroText: string;
+  transitionStyle: TransitionStyle;
+  slowZoomBg: boolean;
+}
+
+export interface BookmarkedAyah {
+  id: string; // `${surahNumber}:${ayahNumber}`
+  surahNumber: number;
+  ayahNumber: number;
+  globalNumber: number;
+  surahNameLatin: string;
+  surahNameArabic: string;
+  surahMeaningId: string;
+  revelationType: 'Makkiyah' | 'Madaniyah';
+  juz: number;
+  arabic: string;
+  transliteration?: string;
+  translationId: string;
+  translationEn?: string;
+  backdropIndex: number;
+  savedAt: string;
 }
 
 export interface ReelAyah {
@@ -171,9 +211,19 @@ export interface RenderHistoryItem {
   fileSizeBytes: number;
   thumbnailDataUrl: string;
   hasVideoBlob: boolean;
+  uploadedPlatforms?: SocialPlatformId[];
   configSnapshot: Omit<StudioConfig, 'background'> & {
     background: Omit<BackgroundConfig, 'customUrl'>;
   };
+}
+
+export interface ScheduledContentItem {
+  id: string;
+  date: string; // YYYY-MM-DD
+  surahNumber: number;
+  startAyah: number;
+  endAyah: number;
+  note?: string;
 }
 
 export interface AppSettings {
@@ -183,6 +233,9 @@ export interface AppSettings {
   githubRepo: string;
   autoDownloadUpdate: boolean;
   lastCheckedUpdate: string | null;
+  dailyReminderEnabled: boolean;
+  dailyReminderTime: string; // HH:mm
+  lastReminderDate: string | null; // YYYY-MM-DD
 }
 
 export interface UpdateInfo {

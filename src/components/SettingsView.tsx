@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  Bell,
   Check,
   ChevronDown,
   ChevronUp,
@@ -12,8 +13,11 @@ import {
   ShieldCheck,
   Sun,
   Trash2,
+  Upload,
 } from 'lucide-react';
+import { getDailyCuratedAyah } from '../data/curatedReels';
 import { RECITERS } from '../data/reciters';
+import { downloadBackupJson, restoreBackupFromJsonText } from '../services/backupService';
 import {
   clearAudioCache,
   clearVideoHistory,
@@ -34,21 +38,30 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsViewProps {
   settings: AppSettings;
+  usedAyahKeys: Set<string>;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   updateInfo: UpdateInfo | null;
   onUpdateInfo: (info: UpdateInfo) => void;
   onHistoryCleared: () => void;
+  onBackupRestored: () => void;
+  onUseDailyAyah: (surahNumber: number, ayahNumber: number) => void;
   onNotify: (msg: string) => void;
 }
 
 export function SettingsView({
   settings,
+  usedAyahKeys,
   onUpdateSettings,
   updateInfo,
   onUpdateInfo,
   onHistoryCleared,
+  onBackupRestored,
+  onUseDailyAyah,
   onNotify,
 }: SettingsViewProps) {
+  const backupInputRef = useRef<HTMLInputElement | null>(null);
+  const dailyAyah = getDailyCuratedAyah(new Date(), usedAyahKeys);
+  const dailyAlreadyUsed = usedAyahKeys.has(`${dailyAyah.surahNumber}:${dailyAyah.ayahNumber}`);
   const [repoInput, setRepoInput] = useState(settings.githubRepo || DEFAULT_GITHUB_REPO);
   const [showRepoConfig, setShowRepoConfig] = useState(false);
   const [showKeystoreGuide, setShowKeystoreGuide] = useState(false);
@@ -437,6 +450,93 @@ export function SettingsView({
           </div>
         </section>
 
+        {/* Pengingat Konten Harian */}
+        <section className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 sm:p-6 space-y-4">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <Bell className="h-5 w-5 text-[#9A7426] dark:text-[#E5C670] shrink-0 mt-0.5" />
+              <div>
+                <h2 className="font-display text-lg font-semibold">Pengingat Konten Harian</h2>
+                <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 mt-0.5">
+                  Pengingat lokal di perangkat + saran ayat harian untuk membuat konten rutin.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={settings.dailyReminderEnabled}
+              onClick={async () => {
+                const next = !settings.dailyReminderEnabled;
+                onUpdateSettings({ dailyReminderEnabled: next });
+                if (next && typeof Notification !== 'undefined' && Notification.permission === 'default') {
+                  try {
+                    const perm = await Notification.requestPermission();
+                    onNotify(
+                      perm === 'granted'
+                        ? `Pengingat harian aktif pukul ${settings.dailyReminderTime}`
+                        : `Pengingat dalam aplikasi aktif pukul ${settings.dailyReminderTime}`
+                    );
+                  } catch {
+                    onNotify(`Pengingat dalam aplikasi aktif pukul ${settings.dailyReminderTime}`);
+                  }
+                } else {
+                  onNotify(
+                    next
+                      ? `Pengingat harian aktif pukul ${settings.dailyReminderTime}`
+                      : 'Pengingat harian dimatikan'
+                  );
+                }
+              }}
+              className={`h-6 w-11 rounded-full relative transition-colors cursor-pointer shrink-0 ${
+                settings.dailyReminderEnabled ? 'bg-[#E5C670]' : 'bg-[#14201D]/20 dark:bg-white/20'
+              }`}
+            >
+              <span
+                className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-transform ${
+                  settings.dailyReminderEnabled ? 'translate-x-5.5' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#14201D]/8 dark:border-white/8">
+            <label
+              htmlFor="daily-reminder-time"
+              className="text-xs font-medium text-[#14201D]/75 dark:text-[#F3EFE6]/75"
+            >
+              Waktu pengingat setiap hari
+            </label>
+            <input
+              id="daily-reminder-time"
+              type="time"
+              value={settings.dailyReminderTime}
+              onChange={(e) => {
+                onUpdateSettings({ dailyReminderTime: e.target.value || '06:00' });
+              }}
+              className="min-h-[40px] rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/12 dark:border-white/12 px-3 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+            />
+          </div>
+
+          <div className="rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/8 dark:border-white/8 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <p className="text-[11px] font-semibold text-[#9A7426] dark:text-[#E5C670]">
+                Saran Ayat Hari Ini · QS. {dailyAyah.surahNameLatin} {dailyAyah.surahNumber}:{dailyAyah.ayahNumber}
+                {dailyAlreadyUsed ? ' (Sudah Dibuat)' : ' (Belum Dibuat)'}
+              </p>
+              <p className="text-xs opacity-75 line-clamp-2">{dailyAyah.translationId}</p>
+            </div>
+            <button
+              type="button"
+              disabled={dailyAlreadyUsed}
+              onClick={() => onUseDailyAyah(dailyAyah.surahNumber, dailyAyah.ayahNumber)}
+              className="shrink-0 min-h-[38px] px-3.5 rounded-xl bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed"
+            >
+              {dailyAlreadyUsed ? 'Sudah Dibuat' : 'Buat Sekarang'}
+            </button>
+          </div>
+        </section>
+
         {/* Penyimpanan Lokal (HP) */}
         <section className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 sm:p-6 space-y-4">
           <div>
@@ -480,6 +580,62 @@ export function SettingsView({
                 <span>Hapus Semua</span>
               </button>
             </div>
+          </div>
+        </section>
+
+        {/* Cadangkan & Pulihkan Data Lokal */}
+        <section className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-5 sm:p-6 space-y-4">
+          <div>
+            <h2 className="font-display text-lg font-semibold">Cadangkan &amp; Pulihkan Data</h2>
+            <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 mt-0.5">
+              Simpan daftar ayat Sudah Dibuat, Favorit, Preset Tampilan, Jadwal 7 Hari, dan Setelan ke satu file cadangan (.json) agar aman saat ganti HP.
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  const res = downloadBackupJson();
+                  onNotify(`Cadangan diunduh (${res.summary})`);
+                } catch {
+                  onNotify('Gagal membuat file cadangan.');
+                }
+              }}
+              className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold cursor-pointer"
+            >
+              <Download className="h-4 w-4" />
+              <span>Ekspor Cadangan (.json)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => backupInputRef.current?.click()}
+              className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-semibold cursor-pointer"
+            >
+              <Upload className="h-4 w-4" />
+              <span>Pulihkan dari File</span>
+            </button>
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                try {
+                  const text = await file.text();
+                  const restored = restoreBackupFromJsonText(text);
+                  onBackupRestored();
+                  onNotify(
+                    `Data dipulihkan: ${restored.usedAyahKeys.length} terkunci, ${restored.bookmarks.length} favorit, ${restored.weeklySchedule.length} jadwal`
+                  );
+                } catch (err) {
+                  onNotify(err instanceof Error ? err.message : 'Gagal memulihkan cadangan.');
+                }
+              }}
+            />
           </div>
         </section>
 

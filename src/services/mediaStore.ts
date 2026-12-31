@@ -122,6 +122,32 @@ export async function getRenderVideoBlob(id: string): Promise<Blob | null> {
   }
 }
 
+export async function updateRenderHistoryUploadedPlatforms(
+  id: string,
+  platforms: string[]
+): Promise<void> {
+  try {
+    const db = await openDB();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_HISTORY, 'readwrite');
+      const store = tx.objectStore(STORE_HISTORY);
+      const getReq = store.get(id);
+      getReq.onsuccess = () => {
+        if (getReq.result) {
+          store.put({
+            ...getReq.result,
+            uploadedPlatforms: platforms,
+          });
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Ignore
+  }
+}
+
 export async function deleteRenderHistoryItem(id: string): Promise<void> {
   try {
     const db = await openDB();

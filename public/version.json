@@ -1,16 +1,17 @@
 {
   "appId": "id.reelquran.app",
-  "version": "1.5.0",
-  "versionCode": 10012,
-  "releaseDate": "2026-12-30",
+  "version": "1.7.0",
+  "versionCode": 10016,
+  "releaseDate": "2026-12-31",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Simpan video langsung ke Galeri HP (Movies/ReelQuran) dan sampul JPG ke Pictures/ReelQuran dengan cadangan otomatis ke Dokumen/ReelQuran.",
-    "Fitur Intro opsional (nama surah & Basmalah, otomatis melewati Surah At-Taubah) dan Outro opsional dengan kalimat penutup & nama akun.",
-    "Garis bantu Area Aman (Safe Zone) Reels/TikTok/Shorts di pratinjau Studio agar teks tidak tertutup tombol medsos (tidak ikut terekam di video).",
-    "Jeda tenang antar ayat (0,3d / 0,5d / 1d), pengulangan tiap ayat (1x / 2x / 3x), dan Preset Tampilan Favorit 1-ketuk.",
-    "Panduan & ringkasan status GitHub Secrets keystore (tanpa membocorkan nilai secret) di Setelan & GitHub Actions Summary."
+    "Tandai status Sudah Diunggah per platform (IG, TikTok, FB, YT, WA) di halaman Riwayat lengkap dengan filter status.",
+    "Kalender Antrean Konten 7 Hari dengan fitur Isi Otomatis dari ayat yang belum pernah dibuat.",
+    "Mode Seri Surah Bersambung (pilih surah & jumlah ayat 3/4/5 per episode) untuk membagi surah panjang otomatis.",
+    "Ekspor Cover Thumbnail khusus grid profil Reels/TikTok di dalam panel Paket Gambar (Carousel).",
+    "Pilihan animasi transisi teks antar ayat (Geser Atas / Fade Lembut / Statis) dan sakelar Slow Zoom latar foto.",
+    "Ekspor & pulihkan cadangan data lokal (.json) untuk mengamankan daftar Sudah Dibuat, Favorit, Preset, Jadwal, dan Setelan."
   ]
 }

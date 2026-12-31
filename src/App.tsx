@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import {
+  Bell,
   Compass,
   Download,
   Film,
@@ -11,12 +12,13 @@ import {
   Sun,
   WifiOff,
 } from 'lucide-react';
+import { CarouselModal } from './components/CarouselModal';
 import { HistoryView } from './components/HistoryView';
 import { RenderModal } from './components/RenderModal';
 import { SettingsView } from './components/SettingsView';
 import { StudioView } from './components/StudioView';
 import { TemaSuggestionsView } from './components/TemaSuggestionsView';
-import { CURATED_REELS } from './data/curatedReels';
+import { CURATED_REELS, getDailyCuratedAyah } from './data/curatedReels';
 import { getReciterById } from './data/reciters';
 import { getSurahMeta } from './data/surahs';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
@@ -25,13 +27,22 @@ import {
   deleteRenderHistoryItem,
   listRenderHistory,
   saveRenderHistoryItem,
+  updateRenderHistoryUploadedPlatforms,
 } from './services/mediaStore';
 import { fetchSurahReels } from './services/quranApi';
 import {
+  getAyahKey,
+  loadBookmarks,
   loadSettings,
   loadStudioDraft,
+  loadUsedAyahKeys,
+  loadWeeklySchedule,
+  reelAyahToBookmark,
+  saveBookmarks,
   saveSettings,
   saveStudioDraft,
+  saveUsedAyahKeys,
+  saveWeeklySchedule,
 } from './services/storage';
 import {
   APP_VERSION,
@@ -47,8 +58,11 @@ import {
 } from './services/videoRenderer';
 import type {
   AppSettings,
+  BookmarkedAyah,
   ReelAyah,
   RenderHistoryItem,
+  ScheduledContentItem,
+  SocialPlatformId,
   StudioConfig,
   TabId,
   UpdateInfo,
@@ -68,6 +82,14 @@ export default function App() {
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const [historyItems, setHistoryItems] = useState<RenderHistoryItem[]>([]);
+  const [bookmarks, setBookmarks] = useState<BookmarkedAyah[]>(() => loadBookmarks());
+  const [usedAyahList, setUsedAyahList] = useState<string[]>(() => loadUsedAyahKeys());
+  const [weeklySchedule, setWeeklySchedule] = useState<ScheduledContentItem[]>(() =>
+    loadWeeklySchedule()
+  );
+  const [customQueue, setCustomQueue] = useState<ReelAyah[] | null>(null);
+  const [carouselOpen, setCarouselOpen] = useState(false);
+  const [dailyReminderCard, setDailyReminderCard] = useState<ReelAyah | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [dismissUpdateBanner, setDismissUpdateBanner] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -103,12 +125,64 @@ export default function App() {
     });
   }, []);
 
-  // Load render history from IndexedDB
+  const usedAyahKeys = useMemo(() => new Set(usedAyahList), [usedAyahList]);
+
+  // Load render history from IndexedDB and ensure existing history ayahs are locked as used
   const refreshHistory = useCallback(() => {
     listRenderHistory()
-      .then(setHistoryItems)
+      .then((items) => {
+        setHistoryItems(items);
+        if (items.length > 0) {
+          setUsedAyahList((prev) => {
+            const next = new Set(prev);
+            let changed = false;
+            for (const item of items) {
+              const start = Math.max(1, item.startAyah);
+              const end = Math.max(start, item.endAyah);
+              if (end - start <= 20) {
+                for (let n = start; n <= end; n++) {
+                  const key = getAyahKey(item.surahNumber, n);
+                  if (!next.has(key)) {
+                    next.add(key);
+                    changed = true;
+                  }
+                }
+              }
+            }
+            if (!changed) return prev;
+            const arr = Array.from(next);
+            saveUsedAyahKeys(arr);
+            return arr;
+          });
+        }
+      })
       .catch(() => {});
   }, []);
+
+  const markAyahsAsUsed = useCallback((list: ReelAyah[]) => {
+    if (list.length === 0) return;
+    setUsedAyahList((prev) => {
+      const next = new Set(prev);
+      for (const a of list) {
+        next.add(getAyahKey(a.surahNumber, a.ayahNumber));
+      }
+      const arr = Array.from(next);
+      saveUsedAyahKeys(arr);
+      return arr;
+    });
+  }, []);
+
+  const handleUnlockUsedAyah = useCallback(
+    (key: string) => {
+      setUsedAyahList((prev) => {
+        const next = prev.filter((k) => k !== key);
+        saveUsedAyahKeys(next);
+        return next;
+      });
+      notify('Kunci dibuka — ayat ini dapat dibuat video kembali');
+    },
+    [notify]
+  );
 
   useEffect(() => {
     refreshHistory();
@@ -186,8 +260,68 @@ export default function App() {
     };
   }, [config.surahNumber, reloadNonce]);
 
-  // Slice the exact chosen ayah range
+  // Daily content creation reminder check (local, offline-ready)
+  useEffect(() => {
+    if (!settings.dailyReminderEnabled) {
+      setDailyReminderCard(null);
+      return;
+    }
+    const checkReminder = () => {
+      const now = new Date();
+      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      if (settings.lastReminderDate === today) return;
+      const [rh, rm] = (settings.dailyReminderTime || '06:00').split(':').map(Number);
+      const targetMin = (rh || 6) * 60 + (rm || 0);
+      const currentMin = now.getHours() * 60 + now.getMinutes();
+      if (currentMin >= targetMin) {
+        const daily = getDailyCuratedAyah(now, usedAyahKeys);
+        setDailyReminderCard(daily);
+        updateSettings({ lastReminderDate: today });
+        if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+          try {
+            new Notification('Waktunya buat konten Reel Quran', {
+              body: `Saran hari ini: QS. ${daily.surahNameLatin} ${daily.surahNumber}:${daily.ayahNumber}`,
+            });
+          } catch {
+            // Ignore notification errors in restricted WebViews
+          }
+        }
+      }
+    };
+    checkReminder();
+    const id = window.setInterval(checkReminder, 30_000);
+    return () => window.clearInterval(id);
+  }, [
+    settings.dailyReminderEnabled,
+    settings.dailyReminderTime,
+    settings.lastReminderDate,
+    updateSettings,
+    usedAyahKeys,
+  ]);
+
+  const handleToggleBookmark = useCallback(
+    (ayah: ReelAyah) => {
+      const targetId = `${ayah.surahNumber}:${ayah.ayahNumber}`;
+      setBookmarks((prev) => {
+        const exists = prev.some((b) => b.id === targetId);
+        const next = exists
+          ? prev.filter((b) => b.id !== targetId)
+          : [reelAyahToBookmark(ayah), ...prev];
+        saveBookmarks(next);
+        notify(
+          exists
+            ? `Dihapus dari favorit: ${ayah.surahNameLatin} ${ayah.ayahNumber}`
+            : `Disimpan ke favorit: ${ayah.surahNameLatin} ${ayah.ayahNumber}`
+        );
+        return next;
+      });
+    },
+    [notify]
+  );
+
+  // Slice the exact chosen ayah range (or use multi-surah custom favorite queue if active)
   const activeAyahs = useMemo<ReelAyah[]>(() => {
+    if (customQueue && customQueue.length > 0) return customQueue;
     const start = Math.max(1, config.startAyah);
     const end = Math.max(start, config.endAyah);
     const inRange = surahAyahs.filter(
@@ -198,11 +332,18 @@ export default function App() {
       (a) => a.surahNumber === config.surahNumber && a.ayahNumber >= start && a.ayahNumber <= end
     );
     return curatedInRange;
-  }, [surahAyahs, config.surahNumber, config.startAyah, config.endAyah]);
+  }, [customQueue, surahAyahs, config.surahNumber, config.startAyah, config.endAyah]);
 
   const handleGenerateVideo = useCallback(async () => {
     if (activeAyahs.length === 0) {
       notify('Ayat belum tersedia. Tunggu selesai memuat atau periksa internet.');
+      return;
+    }
+    const alreadyUsed = activeAyahs.filter((a) =>
+      usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+    );
+    if (alreadyUsed.length > 0) {
+      notify('Ayat ini sudah pernah dibuat video. Pilih ayat lain di tab Tema.');
       return;
     }
 
@@ -267,8 +408,9 @@ export default function App() {
       };
 
       await saveRenderHistoryItem(historyItem, result.blob);
+      markAyahsAsUsed(activeAyahs);
       refreshHistory();
-      notify('Video selesai dibuat dan tersimpan di Riwayat');
+      notify('Video selesai dibuat & ayat otomatis ditandai Sudah Dibuat');
     } catch (err) {
       setIsRendering(false);
       const msg = err instanceof Error ? err.message : 'Gagal membuat video.';
@@ -279,7 +421,7 @@ export default function App() {
         setRenderError(msg);
       }
     }
-  }, [activeAyahs, config, notify, refreshHistory]);
+  }, [activeAyahs, config, markAyahsAsUsed, notify, refreshHistory, usedAyahKeys]);
 
   const handleCancelRender = useCallback(() => {
     renderAbortRef.current?.abort();
@@ -293,6 +435,7 @@ export default function App() {
       templateId?: VideoTemplateId,
       scrimOpacity?: number
     ) => {
+      setCustomQueue(null);
       updateConfig({
         surahNumber,
         startAyah: ayahNumber,
@@ -315,6 +458,24 @@ export default function App() {
     [config.background, notify, updateConfig]
   );
 
+  const handleUseCustomAyahs = useCallback(
+    (picked: ReelAyah[]) => {
+      if (picked.length === 0) return;
+      setCustomQueue(picked);
+      setTab('studio');
+      notify(`${picked.length} ayat favorit digabung ke Studio`);
+    },
+    [notify]
+  );
+
+  const handleRemoveFromCustomQueue = useCallback((id: string) => {
+    setCustomQueue((prev) => {
+      if (!prev) return null;
+      const next = prev.filter((item) => item.id !== id);
+      return next.length > 0 ? next : null;
+    });
+  }, []);
+
   const handleReopenHistory = useCallback(
     (item: RenderHistoryItem) => {
       const snap = item.configSnapshot;
@@ -330,6 +491,72 @@ export default function App() {
     },
     [notify, updateConfig]
   );
+
+  const handleUseRangeInStudio = useCallback(
+    (
+      surahNumber: number,
+      startAyah: number,
+      endAyah: number,
+      presetId?: number,
+      templateId?: VideoTemplateId,
+      scrimOpacity?: number
+    ) => {
+      setCustomQueue(null);
+      updateConfig({
+        surahNumber,
+        startAyah,
+        endAyah,
+        ...(templateId ? { templateId } : {}),
+        ...(typeof scrimOpacity === 'number' ? { scrimOpacity } : {}),
+        ...(typeof presetId === 'number'
+          ? {
+              background: {
+                ...config.background,
+                kind: 'preset',
+                presetId,
+              },
+            }
+          : {}),
+      });
+      setTab('studio');
+      notify(
+        startAyah === endAyah
+          ? 'Ayat dimuat ke Studio'
+          : `Episode ${startAyah}–${endAyah} dimuat ke Studio`
+      );
+    },
+    [config.background, notify, updateConfig]
+  );
+
+  const handleSaveWeeklySchedule = useCallback((items: ScheduledContentItem[]) => {
+    setWeeklySchedule(items);
+    saveWeeklySchedule(items);
+  }, []);
+
+  const handleToggleUploadedPlatform = useCallback(
+    (id: string, platform: SocialPlatformId) => {
+      setHistoryItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== id) return item;
+          const current = new Set(item.uploadedPlatforms ?? []);
+          if (current.has(platform)) current.delete(platform);
+          else current.add(platform);
+          const nextPlatforms = Array.from(current);
+          void updateRenderHistoryUploadedPlatforms(id, nextPlatforms);
+          return { ...item, uploadedPlatforms: nextPlatforms };
+        })
+      );
+    },
+    []
+  );
+
+  const handleBackupRestored = useCallback(() => {
+    setSettings(loadSettings());
+    setBookmarks(loadBookmarks());
+    setUsedAyahList(loadUsedAyahKeys());
+    setWeeklySchedule(loadWeeklySchedule());
+    refreshHistory();
+  }, [refreshHistory]);
 
   const handleDeleteHistory = useCallback(
     async (id: string) => {
@@ -487,27 +714,83 @@ export default function App() {
           </div>
         )}
 
+        {dailyReminderCard && !updateInfo?.available && (
+          <div className="fixed top-14 lg:top-4 left-3 right-3 lg:left-auto lg:right-5 z-40 lg:max-w-sm rounded-2xl bg-[#042624] border border-[#E5C670]/55 text-[#F3EFE6] p-3.5 shadow-2xl flex items-center justify-between gap-3 animate-subtle-fade">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Bell className="h-4 w-4 text-[#E5C670] shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#E5C670]">
+                  Saran Ayat Hari Ini
+                </p>
+                <p className="text-[11px] text-[#F3EFE6]/85 truncate">
+                  QS. {dailyReminderCard.surahNameLatin} {dailyReminderCard.surahNumber}:{dailyReminderCard.ayahNumber}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = dailyReminderCard;
+                  setDailyReminderCard(null);
+                  handleUseSuggestion(target.surahNumber, target.ayahNumber);
+                }}
+                className="min-h-[34px] px-3 rounded-lg btn-gold-primary text-xs font-semibold cursor-pointer"
+              >
+                Buat
+              </button>
+              <button
+                type="button"
+                onClick={() => setDailyReminderCard(null)}
+                className="min-h-[34px] px-2 text-xs text-[#F3EFE6]/60 hover:text-white cursor-pointer"
+              >
+                Nanti
+              </button>
+            </div>
+          </div>
+        )}
+
         {tab === 'studio' && (
           <StudioView
             config={config}
             onChangeConfig={updateConfig}
             ayahs={activeAyahs}
-            loadingAyahs={loadingAyahs}
-            ayahsError={ayahsError}
+            isCustomQueue={Boolean(customQueue && customQueue.length > 0)}
+            onClearCustomQueue={() => setCustomQueue(null)}
+            onRemoveFromCustomQueue={handleRemoveFromCustomQueue}
+            bookmarks={bookmarks}
+            usedAyahKeys={usedAyahKeys}
+            onToggleBookmark={handleToggleBookmark}
+            onGoToTema={() => setTab('tema')}
+            loadingAyahs={loadingAyahs && !(customQueue && customQueue.length > 0)}
+            ayahsError={customQueue && customQueue.length > 0 ? null : ayahsError}
             onRetryLoadAyahs={() => setReloadNonce((n) => n + 1)}
             onGenerateVideo={() => void handleGenerateVideo()}
+            onOpenCarousel={() => setCarouselOpen(true)}
             onNotify={notify}
           />
         )}
 
         {tab === 'tema' && (
-          <TemaSuggestionsView onUseAyahInStudio={handleUseSuggestion} />
+          <TemaSuggestionsView
+            bookmarks={bookmarks}
+            usedAyahKeys={usedAyahKeys}
+            weeklySchedule={weeklySchedule}
+            onSaveWeeklySchedule={handleSaveWeeklySchedule}
+            onToggleBookmark={handleToggleBookmark}
+            onUnlockUsedAyah={handleUnlockUsedAyah}
+            onUseCustomAyahsInStudio={handleUseCustomAyahs}
+            onUseRangeInStudio={handleUseRangeInStudio}
+            onUseAyahInStudio={handleUseSuggestion}
+            onNotify={notify}
+          />
         )}
 
         {tab === 'riwayat' && (
           <HistoryView
             items={historyItems}
             onReopenInStudio={handleReopenHistory}
+            onToggleUploadedPlatform={handleToggleUploadedPlatform}
             onDeleteItem={(id) => void handleDeleteHistory(id)}
             onNotify={notify}
           />
@@ -516,10 +799,13 @@ export default function App() {
         {tab === 'setelan' && (
           <SettingsView
             settings={settings}
+            usedAyahKeys={usedAyahKeys}
             onUpdateSettings={updateSettings}
             updateInfo={updateInfo}
             onUpdateInfo={setUpdateInfo}
             onHistoryCleared={refreshHistory}
+            onBackupRestored={handleBackupRestored}
+            onUseDailyAyah={(s, a) => handleUseSuggestion(s, a)}
             onNotify={notify}
           />
         )}
@@ -577,6 +863,14 @@ export default function App() {
         onCancel={handleCancelRender}
         onRetry={() => void handleGenerateVideo()}
         onClose={() => setRenderOpen(false)}
+        onNotify={notify}
+      />
+      <CarouselModal
+        open={carouselOpen}
+        ayahs={activeAyahs}
+        config={config}
+        reciterName={activeReciter.name}
+        onClose={() => setCarouselOpen(false)}
         onNotify={notify}
       />
     </div>

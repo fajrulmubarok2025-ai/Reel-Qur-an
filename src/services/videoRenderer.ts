@@ -3,12 +3,34 @@ import { REEL_BACKDROPS } from '../data/backdrops';
 import { getAudioUrl } from '../data/reciters';
 import { getGradientById, getTemplateById } from '../data/templates';
 import type {
+  AspectRatioId,
   HighlightStyle,
   ReelAyah,
   SocialPlatformId,
   StudioConfig,
+  VideoQuality,
 } from '../types/quran';
+import { createAmbientAudioBuffer, getEffectiveAmbientGain } from './ambientAudio';
 import { getCachedAudioBlob, putCachedAudioBlob } from './mediaStore';
+
+export function getCanvasDimensions(
+  aspectRatio: AspectRatioId = '9:16',
+  quality: VideoQuality = '720p'
+): { width: number; height: number } {
+  const baseW = quality === '1080p' ? 1080 : 720;
+  if (aspectRatio === '1:1') return { width: baseW, height: baseW };
+  if (aspectRatio === '4:5') return { width: baseW, height: Math.round((baseW * 5) / 4) };
+  return { width: baseW, height: Math.round((baseW * 16) / 9) };
+}
+
+export function getPreviewDimensions(aspectRatio: AspectRatioId = '9:16'): {
+  width: number;
+  height: number;
+} {
+  if (aspectRatio === '1:1') return { width: 540, height: 540 };
+  if (aspectRatio === '4:5') return { width: 540, height: 675 };
+  return { width: 540, height: 960 };
+}
 
 export type RenderPhase = 'intro' | 'ayah' | 'outro';
 
@@ -214,7 +236,7 @@ export function drawReelFrame(
   } else if (frame.bgMedia) {
     // Soft Ken Burns zoom on photos for gentle cinematic breathing motion
     const isPhoto = !(frame.bgMedia instanceof HTMLVideoElement);
-    if (isPhoto) {
+    if (isPhoto && config.slowZoomBg !== false) {
       const globalT =
         typeof frame.overallProgress === 'number'
           ? frame.overallProgress
@@ -285,36 +307,42 @@ export function drawReelFrame(
     ctx.restore();
   }
 
-  // 3. Template Frame Ornaments (lifted slightly at bottom to make room for social footer bar)
+  // 3. Template Frame Ornaments (proportioned cleanly across 9:16, 4:5, and 1:1)
+  const isCompactH = canvasH / canvasW < 1.35;
   const hasBottomFooter =
     config.handlePosition !== 'top' &&
     (config.accountHandle.trim().length > 0 || (config.socialPlatforms?.length ?? 0) > 0);
-  const frameBottomMargin = hasBottomFooter ? 132 : 94;
+  const frameBottomMargin = hasBottomFooter ? (isCompactH ? 114 : 132) : isCompactH ? 64 : 94;
+  const frameTopMargin = isCompactH ? 58 : 118;
 
   ctx.save();
   if (tpl.frameStyle === 'thin') {
-    const pad = 64 * scale;
-    const bottomPad = (hasBottomFooter ? 132 : 64) * scale;
+    const pad = (isCompactH ? 44 : 64) * scale;
+    const bottomPad = (hasBottomFooter ? (isCompactH ? 114 : 132) : isCompactH ? 44 : 64) * scale;
     ctx.strokeStyle = tpl.isLightSurface ? 'rgba(154,116,38,0.28)' : 'rgba(229,198,112,0.32)';
     ctx.lineWidth = Math.max(1.5, 2.2 * scale);
     ctx.strokeRect(pad, pad, canvasW - pad * 2, canvasH - pad - bottomPad);
   } else if (tpl.frameStyle === 'editorial') {
     const padX = 76 * scale;
-    const bottomLineY = canvasH - (hasBottomFooter ? 134 : 118) * scale;
+    const topLineY = frameTopMargin * scale;
+    const bottomLineY =
+      canvasH - (hasBottomFooter ? (isCompactH ? 116 : 134) : isCompactH ? 62 : 118) * scale;
     ctx.strokeStyle = tpl.isLightSurface ? 'rgba(139,94,34,0.35)' : 'rgba(222,180,103,0.38)';
     ctx.lineWidth = Math.max(1.5, 2 * scale);
     ctx.beginPath();
-    ctx.moveTo(padX, 118 * scale);
-    ctx.lineTo(canvasW - padX, 118 * scale);
+    ctx.moveTo(padX, topLineY);
+    ctx.lineTo(canvasW - padX, topLineY);
     ctx.moveTo(padX, bottomLineY);
     ctx.lineTo(canvasW - padX, bottomLineY);
     ctx.stroke();
   } else if (tpl.frameStyle === 'mihrab') {
     // Signature Islamic pointed arch inspired by the official Reel Quran icon
-    const padX = 74 * scale;
+    const padX = (isCompactH ? 56 : 74) * scale;
     const archBottom = canvasH - frameBottomMargin * scale;
-    const archShoulderY = 390 * scale;
-    const apexY = 128 * scale;
+    const apexY = (isCompactH ? 54 : 128) * scale;
+    const archHeight = Math.max(200 * scale, archBottom - apexY);
+    const archShoulderY = apexY + Math.min(262 * scale, archHeight * 0.24);
+    const ctrlY = apexY + (archShoulderY - apexY) * 0.36;
     ctx.strokeStyle = tpl.accentColor;
     ctx.globalAlpha = 0.52;
     ctx.lineWidth = Math.max(2, 5 * scale);
@@ -322,8 +350,8 @@ export function drawReelFrame(
     ctx.beginPath();
     ctx.moveTo(padX, archBottom);
     ctx.lineTo(padX, archShoulderY);
-    ctx.quadraticCurveTo(padX, 222 * scale, canvasW / 2, apexY);
-    ctx.quadraticCurveTo(canvasW - padX, 222 * scale, canvasW - padX, archShoulderY);
+    ctx.quadraticCurveTo(padX, ctrlY, canvasW / 2, apexY);
+    ctx.quadraticCurveTo(canvasW - padX, ctrlY, canvasW - padX, archShoulderY);
     ctx.lineTo(canvasW - padX, archBottom);
     ctx.closePath();
     ctx.stroke();
@@ -349,13 +377,20 @@ export function drawReelFrame(
     });
   }
 
-  // 5. Animated content group (smooth fade + subtle vertical glide between ayahs)
+  // 5. Animated content group (configurable transition style between ayahs)
   ctx.save();
   const safeAlpha = Math.max(0, Math.min(1, frame.fadeAlpha));
   const easeAlpha = safeAlpha * safeAlpha * (3 - 2 * safeAlpha);
-  const glideOffsetY = (1 - easeAlpha) * 24 * scale;
-  ctx.globalAlpha = easeAlpha;
-  ctx.translate(0, glideOffsetY);
+  const tStyle = config.transitionStyle ?? 'slide-up';
+  if (tStyle === 'none') {
+    ctx.globalAlpha = 1;
+  } else if (tStyle === 'fade') {
+    ctx.globalAlpha = easeAlpha;
+  } else {
+    const glideOffsetY = (1 - easeAlpha) * 26 * scale;
+    ctx.globalAlpha = easeAlpha;
+    ctx.translate(0, glideOffsetY);
+  }
   if (!tpl.isLightSurface) {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
     ctx.shadowBlur = 16 * scale;
@@ -431,20 +466,35 @@ export function drawReelFrame(
     }
   }
 
-  // Total vertical height to center harmoniously inside safe zone
+  // Total vertical height to place harmoniously inside safe zone with user-chosen position & offset
   const refHeight = config.showReference ? 76 * scale : 0;
   const arabicHeight = arabicLines.length * arabicLineH;
   const dividerHeight =
     config.showArabic && (transLines.length > 0 || trIdLines.length > 0 || trEnLines.length > 0)
-      ? 72 * scale
+      ? (isCompactH ? 54 : 72) * scale
       : 0;
-  const transHeight = transLines.length > 0 ? transLines.length * transLineH + 28 * scale : 0;
+  const transHeight = transLines.length > 0 ? transLines.length * transLineH + 24 * scale : 0;
   const trIdHeight = trIdLines.length > 0 ? trIdLines.length * trLineH : 0;
   const trEnHeight =
-    trEnLines.length > 0 ? trEnLines.length * trLineH + (trIdLines.length > 0 ? 22 * scale : 0) : 0;
+    trEnLines.length > 0 ? trEnLines.length * trLineH + (trIdLines.length > 0 ? 20 * scale : 0) : 0;
 
   const totalH = refHeight + arabicHeight + dividerHeight + transHeight + trIdHeight + trEnHeight;
-  let cursorY = Math.max(320 * scale, (canvasH - totalH) / 2);
+  const hasTopHandle =
+    config.handlePosition === 'top' &&
+    (config.accountHandle.trim().length > 0 || (config.socialPlatforms?.length ?? 0) > 0);
+  const safeTopY = (hasTopHandle ? 136 : isCompactH ? 96 : 220) * scale;
+  const safeBottomY = canvasH - (hasBottomFooter ? (isCompactH ? 156 : 220) : isCompactH ? 96 : 160) * scale;
+  const availableH = Math.max(totalH, safeBottomY - safeTopY);
+
+  let anchorY = safeTopY + (availableH - totalH) / 2;
+  if (config.textPosition === 'top') {
+    anchorY = safeTopY + availableH * 0.08;
+  } else if (config.textPosition === 'bottom') {
+    anchorY = safeBottomY - totalH - availableH * 0.06;
+  }
+  const offsetPx = Math.max(-140, Math.min(140, config.textOffsetY || 0)) * scale;
+  const maxCursorY = Math.max(safeTopY, safeBottomY - totalH);
+  let cursorY = Math.max(safeTopY, Math.min(maxCursorY, anchorY + offsetPx));
 
   // Reference Header
   if (config.showReference) {
@@ -595,7 +645,9 @@ function drawIntroOutroContent(
 ) {
   const { ayah } = frame;
   const centerX = canvasW / 2;
-  const centerY = canvasH * 0.48;
+  const isCompactH = canvasH / canvasW < 1.35;
+  const centerY = canvasH * (isCompactH ? 0.47 : 0.48);
+  const spreadScale = isCompactH ? 0.78 : 1;
   const rangeStr = frame.rangeLabel || `${ayah.ayahNumber}`;
   const handleClean = config.accountHandle.trim();
   const handleText = handleClean
@@ -639,39 +691,39 @@ function drawIntroOutroContent(
     // Surah badge
     ctx.fillStyle = tpl.accentColor;
     ctx.font = `600 ${26 * scale}px "Plus Jakarta Sans", sans-serif`;
-    ctx.fillText(`QS. ${ayah.surahNumber} · ${ayah.revelationType.toUpperCase()}`, centerX, centerY - 176 * scale);
+    ctx.fillText(`QS. ${ayah.surahNumber} · ${ayah.revelationType.toUpperCase()}`, centerX, centerY - 176 * spreadScale * scale);
 
     // Surah Arabic Name
     ctx.direction = 'rtl';
     ctx.fillStyle = tpl.arabicColor;
-    ctx.font = `400 ${86 * scale}px "Amiri Quran", "Scheherazade New", serif`;
-    ctx.fillText(`سورة ${ayah.surahNameArabic}`, centerX, centerY - 82 * scale);
+    ctx.font = `400 ${(isCompactH ? 76 : 86) * scale}px "Amiri Quran", "Scheherazade New", serif`;
+    ctx.fillText(`سورة ${ayah.surahNameArabic}`, centerX, centerY - 82 * spreadScale * scale);
 
     // Surah Latin Name & range
     ctx.direction = 'ltr';
     ctx.fillStyle = tpl.textColor;
-    ctx.font = `700 ${48 * scale}px "Fraunces", Georgia, serif`;
-    ctx.fillText(ayah.surahNameLatin, centerX, centerY + 12 * scale);
+    ctx.font = `700 ${(isCompactH ? 42 : 48) * scale}px "Fraunces", Georgia, serif`;
+    ctx.fillText(ayah.surahNameLatin, centerX, centerY + 12 * spreadScale * scale);
 
     ctx.fillStyle = tpl.mutedColor;
     ctx.font = `500 ${28 * scale}px "Plus Jakarta Sans", sans-serif`;
-    ctx.fillText(`${ayah.surahMeaningId} · Ayat ${rangeStr}`, centerX, centerY + 66 * scale);
+    ctx.fillText(`${ayah.surahMeaningId} · Ayat ${rangeStr}`, centerX, centerY + 66 * spreadScale * scale);
 
-    drawCrestDivider(centerY + 122 * scale, 110 * scale);
+    drawCrestDivider(centerY + 122 * spreadScale * scale, 110 * scale);
 
     // Respect Mushaf convention: omit Basmalah for Surah 9 (At-Taubah) and avoid duplicating Al-Fatihah 1
     const omitBasmalah = ayah.surahNumber === 9 || (ayah.surahNumber === 1 && ayah.ayahNumber === 1);
     if (!omitBasmalah) {
       ctx.direction = 'rtl';
       ctx.fillStyle = tpl.accentColor;
-      ctx.font = `400 ${52 * scale}px "Amiri Quran", "Scheherazade New", serif`;
-      ctx.fillText('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', centerX, centerY + 196 * scale);
+      ctx.font = `400 ${(isCompactH ? 44 : 52) * scale}px "Amiri Quran", "Scheherazade New", serif`;
+      ctx.fillText('بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ', centerX, centerY + 196 * spreadScale * scale);
     }
     return;
   }
 
   // Outro card
-  drawCrestDivider(centerY - 130 * scale, 100 * scale);
+  drawCrestDivider(centerY - 130 * spreadScale * scale, 100 * scale);
 
   const outroMsg = config.outroText.trim() || 'Semoga bermanfaat';
   ctx.fillStyle = tpl.arabicColor;
@@ -1089,7 +1141,7 @@ async function renderWithWebCodecsMp4(params: {
 
   onProgress?.({ stage: 'recording', label: 'Menyusun trek audio jernih...', percent: 36 });
 
-  // Mix all Qari segments accurately into one gapless stereo PCM buffer (intro/outro stay serene silence)
+  // Mix all Qari segments accurately into one gapless stereo PCM buffer (plus optional calm nature ambience)
   const offlineCtx = new OfflineAudioContext(numberOfChannels, totalSamples, sampleRate);
   for (const seg of segments) {
     if (!seg.buffer) continue;
@@ -1098,6 +1150,19 @@ async function renderWithWebCodecsMp4(params: {
     src.playbackRate.value = rate;
     src.connect(offlineCtx.destination);
     src.start(seg.startSec);
+  }
+  const ambGainVal = getEffectiveAmbientGain(config.ambientSound, config.ambientVolume);
+  if (config.ambientSound !== 'none' && ambGainVal > 0) {
+    const ambBuffer = createAmbientAudioBuffer(offlineCtx, config.ambientSound, totalDurationSec);
+    if (ambBuffer) {
+      const ambSrc = offlineCtx.createBufferSource();
+      ambSrc.buffer = ambBuffer;
+      const ambGain = offlineCtx.createGain();
+      ambGain.gain.value = ambGainVal;
+      ambSrc.connect(ambGain);
+      ambGain.connect(offlineCtx.destination);
+      ambSrc.start(0);
+    }
   }
   const mixedAudio = await offlineCtx.startRendering();
   if (signal?.aborted) throw new Error('Pembuatan video dibatalkan.');
@@ -1415,9 +1480,11 @@ export async function renderReelVideo(params: {
 
   const totalDurationSec = Math.max(1, cursor - (outroSec > 0 ? 0.2 : gapSec) + tailOutSec);
 
-  // Prepare offscreen canvas at target 9:16 resolution
-  const canvasW = config.quality === '1080p' ? 1080 : 720;
-  const canvasH = config.quality === '1080p' ? 1920 : 1280;
+  // Prepare offscreen canvas at target aspect ratio & resolution
+  const { width: canvasW, height: canvasH } = getCanvasDimensions(
+    config.aspectRatio,
+    config.quality
+  );
   const canvas = document.createElement('canvas');
   canvas.width = canvasW;
   canvas.height = canvasH;
@@ -1540,6 +1607,22 @@ export async function renderReelVideo(params: {
     src.connect(audioDest);
     src.start(audioStartCtxTime + seg.startSec);
     activeSources.push(src);
+  }
+
+  // Optional calm ambient nature bed underneath Qari voice
+  const ambGainValFallback = getEffectiveAmbientGain(config.ambientSound, config.ambientVolume);
+  if (config.ambientSound !== 'none' && ambGainValFallback > 0) {
+    const ambBuffer = createAmbientAudioBuffer(audioCtx, config.ambientSound, totalDurationSec + 0.5);
+    if (ambBuffer) {
+      const ambSrc = audioCtx.createBufferSource();
+      ambSrc.buffer = ambBuffer;
+      const ambGain = audioCtx.createGain();
+      ambGain.gain.value = ambGainValFallback;
+      ambSrc.connect(ambGain);
+      ambGain.connect(audioDest);
+      ambSrc.start(audioStartCtxTime);
+      activeSources.push(ambSrc);
+    }
   }
 
   onProgress?.({ stage: 'recording', label: 'Merekam video 9:16...', percent: 38 });

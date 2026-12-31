@@ -266,7 +266,15 @@ export function RenderModal({
             <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
               {/* Video Preview */}
               <div className="md:col-span-5 flex flex-col items-center gap-3">
-                <div className="w-full max-w-[240px] aspect-[9/16] rounded-2xl overflow-hidden bg-black border border-white/10 shadow-xl">
+                <div
+                  className={`w-full rounded-2xl overflow-hidden bg-black border border-white/10 shadow-xl ${
+                    config.aspectRatio === '1:1'
+                      ? 'max-w-[260px] aspect-square'
+                      : config.aspectRatio === '4:5'
+                        ? 'max-w-[250px] aspect-[4/5]'
+                        : 'max-w-[240px] aspect-[9/16]'
+                  }`}
+                >
                   <video
                     src={videoUrl}
                     controls
@@ -275,7 +283,7 @@ export function RenderModal({
                   />
                 </div>
                 <p className="text-[11px] text-[#14201D]/60 dark:text-[#F3EFE6]/60 tabular-nums">
-                  {result.durationSec.toFixed(1)} detik · {sizeMB} MB · {ext.toUpperCase()}
+                  {config.aspectRatio} · {result.durationSec.toFixed(1)} detik · {sizeMB} MB · {ext.toUpperCase()}
                 </p>
               </div>
 

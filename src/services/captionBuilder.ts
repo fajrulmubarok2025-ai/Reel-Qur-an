@@ -19,34 +19,45 @@ export function buildAutoCaption(options: {
   if (ayahs.length === 0) return '';
 
   const first = ayahs[0];
-  const last = ayahs[ayahs.length - 1];
-  const rangeLabel =
-    first.ayahNumber === last.ayahNumber
-      ? `${first.ayahNumber}`
-      : `${first.ayahNumber}–${last.ayahNumber}`;
-  const ref = `QS. ${first.surahNameLatin}: ${rangeLabel}`;
+  const sameSurah = ayahs.every((a) => a.surahNumber === first.surahNumber);
+  const isContiguous =
+    sameSurah &&
+    ayahs.every((a, i) => i === 0 || a.ayahNumber === ayahs[i - 1].ayahNumber + 1);
 
-  // Include ALL selected ayahs in Arabic (not just 1-ayah clips!)
+  const ref = sameSurah
+    ? isContiguous
+      ? `QS. ${first.surahNameLatin}: ${
+          ayahs.length === 1
+            ? first.ayahNumber
+            : `${first.ayahNumber}–${ayahs[ayahs.length - 1].ayahNumber}`
+        }`
+      : `QS. ${first.surahNameLatin}: ${ayahs.map((a) => a.ayahNumber).join(', ')}`
+    : Array.from(new Set(ayahs.map((a) => `${a.surahNameLatin} ${a.ayahNumber}`))).join(' · ');
+
+  // Include ALL selected ayahs in Arabic (with clear markers when multiple ayahs)
   const arabicBlock = ayahs
-    .map((a) =>
-      ayahs.length > 1 ? `${a.arabic} ﴿${toArabicDigits(a.ayahNumber)}﴾` : a.arabic
-    )
+    .map((a) => {
+      if (ayahs.length === 1) return a.arabic;
+      if (!sameSurah) return `${a.arabic} ﴿${a.surahNameLatin} ${toArabicDigits(a.ayahNumber)}﴾`;
+      return `${a.arabic} ﴿${toArabicDigits(a.ayahNumber)}﴾`;
+    })
     .join('\n')
     .trim();
 
   // Include full translation(s) matching the chosen languageMode
+  const labelFor = (a: ReelAyah) =>
+    ayahs.length === 1
+      ? ''
+      : sameSurah
+        ? `(${a.ayahNumber}) `
+        : `(QS. ${a.surahNameLatin}:${a.ayahNumber}) `;
+
   const idParts = ayahs
-    .map((a) => (ayahs.length > 1 ? `(${a.ayahNumber}) ${a.translationId}` : a.translationId))
+    .map((a) => (a.translationId ? `${labelFor(a)}${a.translationId}` : ''))
     .filter(Boolean)
     .join(' ');
   const enParts = ayahs
-    .map((a) =>
-      a.translationEn
-        ? ayahs.length > 1
-          ? `(${a.ayahNumber}) ${a.translationEn}`
-          : a.translationEn
-        : ''
-    )
+    .map((a) => (a.translationEn ? `${labelFor(a)}${a.translationEn}` : ''))
     .filter(Boolean)
     .join(' ');
 

@@ -1,16 +1,16 @@
 {
   "appId": "id.reelquran.app",
-  "version": "1.9.1",
-  "versionCode": 10020,
+  "version": "2.0.0",
+  "versionCode": 10021,
   "releaseDate": "2026-12-31",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Perbaikan input Ayat Mulai & Ayat Selesai: kini bisa dihapus dan diketik bebas (mis. 55–56) tanpa angka meloncat, ditambah tombol +/- untuk ubah cepat di HP.",
-    "Perbaikan tampilan nama Arab surah (RTL) agar tidak terbalik dan penyembunyian otomatis bilah navigasi bawah saat keyboard terbuka di HP.",
-    "Perbaikan bug penyimpanan suara alam baru (Gemericik Air, Rimbun Hutan, Sunyi Malam, Fajar Tenang) agar tidak kembali ke Mati saat aplikasi dibuka ulang.",
-    "Optimasi performa pratinjau canvas (tanpa render ulang React 60x/detik), cache koneksi IndexedDB tunggal, serta pembersihan memori URL video di Riwayat.",
-    "Validasi penuh ke-4 secret keystore (termasuk KEY_PASSWORD) & deteksi perbandingan tanda tangan APK terpasang vs rilis GitHub agar penyebab update uninstall terlihat jelas."
+    "Efek video otomatis beraneka ragam menyesuaikan surah & tema: efek atmosfer (Cahaya, Hujan, Bintang, Denyut), gerak latar (Zoom Masuk, Zoom Keluar, Geser Halus), transisi Zoom Halus, sorot kata, ornamen sudut, dan posisi garis progres.",
+    "Batas pilihan ayat ditingkatkan hingga maksimal 10 ayat berurutan (juga pada Gabungan Ayat Favorit & episode Seri Surah 3/5/7/10 ayat) disertai pengingat durasi & resolusi hemat.",
+    "Perbaikan Kartu Hikmah: ringkasan hikmah ayat kurasi tidak lagi hilang saat data API dimuat, serta otomatis mengambil 1 kalimat tafsir ringkas untuk ayat lainnya.",
+    "Slider pratinjau 0–100% di Studio untuk mengecek efek & sorot kata tanpa memutar audio, serta menu lipat Efek Lanjutan agar kontrol tetap ringkas.",
+    "Preset Favorit kini menyimpan semua pengaturan efek terbaru. Status tanda tangan APK di Setelan & judul rilis GitHub [DEBUG] kini tampil dinamis dan akurat."
   ]
 }

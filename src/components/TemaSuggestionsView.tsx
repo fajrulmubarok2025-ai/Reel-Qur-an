@@ -19,7 +19,11 @@ import {
   type CuratedReelGroup,
 } from '../data/curatedReels';
 import { JUZ_LIST, matchesSurahQuery, SURAHS } from '../data/surahs';
-import { getAyahThemeRecommendation, getTemplateById } from '../data/templates';
+import {
+  AMBIENT_EFFECT_OPTIONS,
+  getAyahThemeRecommendation,
+  getTemplateById,
+} from '../data/templates';
 import { getAmbientSoundLabel } from '../services/ambientAudio';
 import { bookmarkToReelAyah, getAyahKey } from '../services/storage';
 import type {
@@ -136,7 +140,7 @@ export function TemaSuggestionsView({
     setSelectedIds((prev) =>
       prev.includes(id)
         ? prev.filter((item) => item !== id)
-        : prev.length >= 7
+        : prev.length >= 10
           ? prev
           : [...prev, id]
     );
@@ -570,7 +574,9 @@ export function TemaSuggestionsView({
                           </span>
                         </div>
                         <p className="text-[10px] text-[#14201D]/50 dark:text-[#F3EFE6]/50 truncate">
-                          Otomatis: latar tema + suara {getAmbientSoundLabel(themeRec.ambientSound)}
+                          Otomatis: suara {getAmbientSoundLabel(themeRec.ambientSound)} · efek{' '}
+                          {AMBIENT_EFFECT_OPTIONS.find((e) => e.id === themeRec.ambientEffect)?.label ??
+                            'Cahaya'}
                         </p>
 
                         {isUsed ? (
@@ -680,7 +686,7 @@ export function TemaSuggestionsView({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-white dark:bg-[#0C201E] border border-[#E5C670]/35 p-4">
                   <div className="space-y-0.5">
                     <p className="text-xs font-semibold">
-                      Gabungkan Ayat Favorit (maks. 7 ayat, boleh beda surah)
+                      Gabungkan Ayat Favorit (maks. 10 ayat, boleh beda surah)
                     </p>
                     <p className="text-[11px] opacity-65 tabular-nums">
                       {selectedIds.length > 0

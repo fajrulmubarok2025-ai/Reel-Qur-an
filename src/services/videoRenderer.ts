@@ -235,17 +235,38 @@ export function drawReelFrame(
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, canvasW, canvasH);
   } else if (frame.bgMedia) {
-    // Soft Ken Burns zoom on photos for gentle cinematic breathing motion
+    // Configurable gentle cinematic background motion (zoom-in, zoom-out, pan-slow, none)
     const isPhoto = !(frame.bgMedia instanceof HTMLVideoElement);
-    if (isPhoto && config.slowZoomBg !== false) {
-      const globalT =
-        typeof frame.overallProgress === 'number'
-          ? frame.overallProgress
-          : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
-      const zoom = 1.0 + globalT * 0.055;
-      ctx.translate(canvasW / 2, canvasH / 2);
-      ctx.scale(zoom, zoom);
-      ctx.translate(-canvasW / 2, -canvasH / 2);
+    const motion =
+      config.slowZoomBg === false ? 'none' : config.bgMotion ?? 'zoom-in';
+    if (isPhoto && motion !== 'none') {
+      const globalT = Math.max(
+        0,
+        Math.min(
+          1,
+          typeof frame.overallProgress === 'number'
+            ? frame.overallProgress
+            : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs)
+        )
+      );
+      if (motion === 'zoom-out') {
+        const zoom = 1.075 - globalT * 0.065;
+        ctx.translate(canvasW / 2, canvasH / 2);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-canvasW / 2, -canvasH / 2);
+      } else if (motion === 'pan-slow') {
+        const zoom = 1.06;
+        const shiftX = (globalT - 0.5) * canvasW * 0.036;
+        const shiftY = Math.sin(globalT * Math.PI) * canvasH * 0.01;
+        ctx.translate(canvasW / 2 + shiftX, canvasH / 2 + shiftY);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-canvasW / 2, -canvasH / 2);
+      } else {
+        const zoom = 1.0 + globalT * 0.06;
+        ctx.translate(canvasW / 2, canvasH / 2);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-canvasW / 2, -canvasH / 2);
+      }
     }
     drawCoverMedia(ctx, frame.bgMedia, canvasW, canvasH);
   } else {
@@ -271,41 +292,143 @@ export function drawReelFrame(
   ctx.fillStyle = scrimGrad;
   ctx.fillRect(0, 0, canvasW, canvasH);
 
-  // Subtle center luminous glow (dark themes only) + slow drifting golden bokeh motes
-  if (!tpl.isLightSurface) {
-    const globalT =
-      typeof frame.overallProgress === 'number'
-        ? frame.overallProgress
-        : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs);
-    const halo = ctx.createRadialGradient(
-      canvasW / 2,
-      canvasH * 0.48,
-      20 * scale,
-      canvasW / 2,
-      canvasH * 0.48,
-      canvasW * 0.62
+  // Deterministic lightweight atmospheric effects matched to surah/mood
+  const ambientEffect = config.ambientEffect ?? (tpl.isLightSurface ? 'none' : 'dust');
+  if (ambientEffect !== 'none') {
+    const globalT = Math.max(
+      0,
+      Math.min(
+        1,
+        typeof frame.overallProgress === 'number'
+          ? frame.overallProgress
+          : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs)
+      )
     );
-    halo.addColorStop(0, 'rgba(229, 198, 112, 0.08)');
-    halo.addColorStop(1, 'rgba(229, 198, 112, 0)');
-    ctx.fillStyle = halo;
-    ctx.fillRect(0, 0, canvasW, canvasH);
 
-    // Deterministic gentle floating light dust (zero jitter)
-    ctx.save();
-    for (let p = 0; p < 14; p++) {
-      const seedX = ((p * 73 + 19) % 100) / 100;
-      const seedY = ((p * 41 + 7) % 100) / 100;
-      const radius = (2 + (p % 4) * 1.4) * scale;
-      const driftY = (seedY - globalT * (0.14 + (p % 3) * 0.05) + 1) % 1;
-      const driftX = seedX + Math.sin(globalT * Math.PI * 2 + p) * 0.015;
-      const twinkle = 0.45 + 0.55 * Math.sin(globalT * Math.PI * 4 + p * 1.7);
-      const alpha = (0.045 + (p % 3) * 0.025) * twinkle;
-      ctx.fillStyle = `rgba(240, 212, 132, ${alpha.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(driftX * canvasW, driftY * canvasH, radius, 0, Math.PI * 2);
-      ctx.fill();
+    if (ambientEffect === 'dust') {
+      if (!tpl.isLightSurface) {
+        const halo = ctx.createRadialGradient(
+          canvasW / 2,
+          canvasH * 0.48,
+          20 * scale,
+          canvasW / 2,
+          canvasH * 0.48,
+          canvasW * 0.62
+        );
+        halo.addColorStop(0, 'rgba(229, 198, 112, 0.085)');
+        halo.addColorStop(1, 'rgba(229, 198, 112, 0)');
+        ctx.fillStyle = halo;
+        ctx.fillRect(0, 0, canvasW, canvasH);
+      }
+      ctx.save();
+      for (let p = 0; p < 16; p++) {
+        const seedX = ((p * 73 + 19) % 100) / 100;
+        const seedY = ((p * 41 + 7) % 100) / 100;
+        const radius = (2 + (p % 4) * 1.4) * scale;
+        const driftY = (seedY - globalT * (0.16 + (p % 3) * 0.05) + 1) % 1;
+        const driftX = seedX + Math.sin(globalT * Math.PI * 2 + p) * 0.015;
+        const twinkle = 0.45 + 0.55 * Math.sin(globalT * Math.PI * 4 + p * 1.7);
+        const alpha = (tpl.isLightSurface ? 0.08 : 0.055 + (p % 3) * 0.025) * twinkle;
+        ctx.fillStyle = tpl.isLightSurface
+          ? `rgba(154, 116, 38, ${alpha.toFixed(3)})`
+          : `rgba(240, 212, 132, ${alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(driftX * canvasW, driftY * canvasH, radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (ambientEffect === 'rain') {
+      // Soft diagonal mist/rain streaks for sabar, healing, doa, and ketenangan
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = tpl.isLightSurface
+        ? 'rgba(40, 72, 68, 0.14)'
+        : 'rgba(210, 236, 240, 0.14)';
+      ctx.lineWidth = Math.max(1, 1.5 * scale);
+      for (let r = 0; r < 22; r++) {
+        const seedX = ((r * 67 + 13) % 100) / 100;
+        const seedY = ((r * 29 + 11) % 100) / 100;
+        const speed = 0.48 + (r % 4) * 0.11;
+        const y = ((seedY + globalT * speed * 1.8) % 1.15 - 0.08) * canvasH;
+        const x = ((seedX - globalT * 0.09 + 1) % 1) * canvasW;
+        const len = (24 + (r % 3) * 16) * scale;
+        ctx.globalAlpha = 0.28 + (r % 4) * 0.14;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - len * 0.18, y + len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (ambientEffect === 'stars') {
+      // Calm twinkling night sky stars for langit, cahaya, and tahajud surahs
+      ctx.save();
+      for (let s = 0; s < 28; s++) {
+        const sx = (((s * 59 + 17) % 96) + 2) / 100 * canvasW;
+        const sy = (((s * 37 + 9) % 72) + 4) / 100 * canvasH;
+        const pulse = 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(globalT * Math.PI * (3 + (s % 4)) + s * 1.9), 2);
+        const r = (1.3 + (s % 3) * 0.9) * scale;
+        ctx.fillStyle = tpl.isLightSurface
+          ? `rgba(139, 94, 34, ${(pulse * 0.22).toFixed(3)})`
+          : `rgba(226, 238, 255, ${(pulse * 0.58).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+        if (s % 5 === 0 && pulse > 0.7) {
+          ctx.strokeStyle = tpl.isLightSurface
+            ? `rgba(139, 94, 34, ${(pulse * 0.18).toFixed(3)})`
+            : `rgba(240, 246, 255, ${(pulse * 0.42).toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.8, 1.1 * scale);
+          const arm = r * 3.1;
+          ctx.beginPath();
+          ctx.moveTo(sx - arm, sy);
+          ctx.lineTo(sx + arm, sy);
+          ctx.moveTo(sx, sy - arm);
+          ctx.lineTo(sx, sy + arm);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    } else if (ambientEffect === 'vignette-glow') {
+      // Soft breathing halo & edge vignette for muhasabah, akhirat, sholat, and maaf
+      ctx.save();
+      const breath = 0.5 + 0.5 * Math.sin(globalT * Math.PI * 4);
+      const centerGlow = ctx.createRadialGradient(
+        canvasW / 2,
+        canvasH * 0.48,
+        30 * scale,
+        canvasW / 2,
+        canvasH * 0.48,
+        canvasW * (0.58 + breath * 0.1)
+      );
+      centerGlow.addColorStop(
+        0,
+        tpl.isLightSurface
+          ? `rgba(154, 116, 38, ${(0.04 + breath * 0.04).toFixed(3)})`
+          : `rgba(229, 198, 112, ${(0.06 + breath * 0.065).toFixed(3)})`
+      );
+      centerGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = centerGlow;
+      ctx.fillRect(0, 0, canvasW, canvasH);
+
+      const edgeVig = ctx.createRadialGradient(
+        canvasW / 2,
+        canvasH / 2,
+        canvasW * 0.34,
+        canvasW / 2,
+        canvasH / 2,
+        canvasH * 0.68
+      );
+      edgeVig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      edgeVig.addColorStop(
+        1,
+        tpl.isLightSurface
+          ? `rgba(34, 26, 16, ${(0.12 + breath * 0.05).toFixed(3)})`
+          : `rgba(0, 0, 0, ${(0.28 + breath * 0.12).toFixed(3)})`
+      );
+      ctx.fillStyle = edgeVig;
+      ctx.fillRect(0, 0, canvasW, canvasH);
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // 3. Template Frame Ornaments (proportioned cleanly across 9:16, 4:5, and 1:1)
@@ -392,6 +515,12 @@ export function drawReelFrame(
     ctx.globalAlpha = 1;
   } else if (tStyle === 'fade') {
     ctx.globalAlpha = easeAlpha;
+  } else if (tStyle === 'zoom-soft') {
+    const zScale = 0.96 + easeAlpha * 0.04;
+    ctx.globalAlpha = easeAlpha;
+    ctx.translate(canvasW / 2, canvasH / 2);
+    ctx.scale(zScale, zScale);
+    ctx.translate(-canvasW / 2, -canvasH / 2);
   } else {
     const glideOffsetY = (1 - easeAlpha) * 26 * scale;
     ctx.globalAlpha = easeAlpha;

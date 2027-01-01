@@ -108,6 +108,13 @@ export function BatchRenderModal({
           templateId: themeRec.templateId,
           scrimOpacity: themeRec.scrimOpacity,
           ambientSound: themeRec.ambientSound,
+          transitionStyle: themeRec.transitionStyle,
+          highlightStyle: themeRec.highlightStyle,
+          cornerOrnament: themeRec.cornerOrnament,
+          progressBarPosition: themeRec.progressBarPosition,
+          ambientEffect: themeRec.ambientEffect,
+          bgMotion: themeRec.bgMotion,
+          slowZoomBg: themeRec.bgMotion !== 'none',
           background: {
             ...cfg.background,
             kind: 'preset',
@@ -316,8 +323,13 @@ export function BatchRenderModal({
             />
           </div>
           <p className="text-[11px] text-[#14201D]/60 dark:text-[#F3EFE6]/60">
-            Tiap kartu dirender berurutan memakai template, latar &amp; suara otomatis sesuai temanya, lalu disimpan ke Riwayat.
+            Tiap kartu dirender berurutan memakai template, latar, efek &amp; suara otomatis sesuai temanya, lalu disimpan ke Riwayat.
           </p>
+          {entries.reduce((s, e) => s + e.group.ayahs.length, 0) >= 12 && (
+            <p className="text-[10px] text-amber-700 dark:text-amber-300">
+              Antrean berisi {entries.reduce((s, e) => s + e.group.ayahs.length, 0)} ayat total — biarkan layar tetap menyala selama proses render ({baseConfig.quality}).
+            </p>
+          )}
         </div>
 
         {/* Queue List */}

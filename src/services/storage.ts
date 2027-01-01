@@ -78,6 +78,8 @@ export function createDefaultStudioConfig(settings: AppSettings): StudioConfig {
     showHikmahCard: false,
     cornerOrnament: true,
     splitLongAyah: true,
+    ambientEffect: 'dust',
+    bgMotion: 'zoom-in',
   };
 }
 
@@ -181,6 +183,7 @@ export function loadStudioDraft(settings: AppSettings): StudioConfig {
     if (
       merged.transitionStyle !== 'fade' &&
       merged.transitionStyle !== 'slide-up' &&
+      merged.transitionStyle !== 'zoom-soft' &&
       merged.transitionStyle !== 'none'
     ) {
       merged.transitionStyle = 'slide-up';
@@ -209,6 +212,14 @@ export function loadStudioDraft(settings: AppSettings): StudioConfig {
     }
     if (typeof merged.splitLongAyah !== 'boolean') {
       merged.splitLongAyah = true;
+    }
+    const validAmbientEffects = ['none', 'dust', 'rain', 'stars', 'vignette-glow'];
+    if (!merged.ambientEffect || !validAmbientEffects.includes(merged.ambientEffect)) {
+      merged.ambientEffect = 'dust';
+    }
+    const validBgMotions = ['zoom-in', 'zoom-out', 'pan-slow', 'none'];
+    if (!merged.bgMotion || !validBgMotions.includes(merged.bgMotion)) {
+      merged.bgMotion = merged.slowZoomBg ? 'zoom-in' : 'none';
     }
     // Avoid stale blob URLs across page reloads
     if (merged.background.kind === 'video') {
@@ -382,6 +393,13 @@ export function createStylePresetFromConfig(name: string, config: StudioConfig):
     outroText: config.outroText,
     transitionStyle: config.transitionStyle,
     slowZoomBg: config.slowZoomBg,
+    progressBarPosition: config.progressBarPosition ?? 'bottom',
+    cornerOrnament: config.cornerOrnament !== false,
+    splitLongAyah: config.splitLongAyah !== false,
+    showHook: Boolean(config.showHook),
+    showHikmahCard: Boolean(config.showHikmahCard),
+    ambientEffect: config.ambientEffect ?? 'dust',
+    bgMotion: config.bgMotion ?? (config.slowZoomBg ? 'zoom-in' : 'none'),
   };
 }
 

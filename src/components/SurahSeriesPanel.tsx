@@ -26,7 +26,7 @@ export function SurahSeriesPanel({
   onOpenEpisodeInStudio,
 }: SurahSeriesPanelProps) {
   const [surahNumber, setSurahNumber] = useState(67); // Al-Mulk default
-  const [chunkSize, setChunkSize] = useState<3 | 4 | 5>(3);
+  const [chunkSize, setChunkSize] = useState<3 | 5 | 7 | 10>(3);
 
   const surahMeta = useMemo(() => getSurahMeta(surahNumber), [surahNumber]);
   const themeRec = useMemo(() => getSurahThemeRecommendation(surahNumber), [surahNumber]);
@@ -118,8 +118,8 @@ export function SurahSeriesPanel({
 
           <div className="space-y-1">
             <span className="block text-[11px] font-medium opacity-70">Jumlah Ayat per Episode</span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {([3, 4, 5] as const).map((n) => (
+            <div className="grid grid-cols-4 gap-1.5">
+              {([3, 5, 7, 10] as const).map((n) => (
                 <button
                   key={n}
                   type="button"

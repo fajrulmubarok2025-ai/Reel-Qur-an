@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
+  ChevronDown,
+  ChevronUp,
   Film,
   Image as ImageIcon,
   Images,
@@ -28,9 +30,12 @@ import { getCuratedMoodForAyah } from '../data/curatedReels';
 import { getReciterById, RECITERS } from '../data/reciters';
 import { getSurahMeta, matchesSurahQuery, SURAHS } from '../data/surahs';
 import {
+  AMBIENT_EFFECT_OPTIONS,
+  BG_MOTION_OPTIONS,
   getAyahThemeRecommendation,
   getTemplateById,
   GRADIENT_BACKGROUNDS,
+  TRANSITION_OPTIONS,
   VIDEO_TEMPLATES,
 } from '../data/templates';
 import {
@@ -134,6 +139,8 @@ export function StudioView({
   const [fontsVersion, setFontsVersion] = useState(0);
   const [stylePresets, setStylePresets] = useState<StylePreset[]>(() => loadStylePresets());
   const [presetNameInput, setPresetNameInput] = useState('');
+  const [showAdvancedEffects, setShowAdvancedEffects] = useState(false);
+  const [scrubValue, setScrubValue] = useState(28);
 
   const bookmarkedIds = useMemo(() => new Set(bookmarks.map((b) => b.id)), [bookmarks]);
   const usedInSelection = useMemo(
@@ -191,12 +198,22 @@ export function StudioView({
     config.templateId === surahThemeRec.templateId &&
     config.background.kind === 'preset' &&
     config.background.presetId === surahThemeRec.backdropId &&
-    config.ambientSound === surahThemeRec.ambientSound;
+    config.ambientSound === surahThemeRec.ambientSound &&
+    (config.ambientEffect ?? 'dust') === surahThemeRec.ambientEffect &&
+    config.transitionStyle === surahThemeRec.transitionStyle &&
+    (config.bgMotion ?? 'zoom-in') === surahThemeRec.bgMotion;
   const applySurahTheme = useCallback(() => {
     onChangeConfig({
       templateId: surahThemeRec.templateId,
       scrimOpacity: surahThemeRec.scrimOpacity,
       ambientSound: surahThemeRec.ambientSound,
+      transitionStyle: surahThemeRec.transitionStyle,
+      highlightStyle: surahThemeRec.highlightStyle,
+      cornerOrnament: surahThemeRec.cornerOrnament,
+      progressBarPosition: surahThemeRec.progressBarPosition,
+      ambientEffect: surahThemeRec.ambientEffect,
+      bgMotion: surahThemeRec.bgMotion,
+      slowZoomBg: surahThemeRec.bgMotion !== 'none',
       background: {
         ...config.background,
         kind:
@@ -210,8 +227,10 @@ export function StudioView({
     if (isPreviewPlaying) {
       startAmbientPreview(surahThemeRec.ambientSound, config.ambientVolume);
     }
+    const effectLabel =
+      AMBIENT_EFFECT_OPTIONS.find((e) => e.id === surahThemeRec.ambientEffect)?.label ?? 'Cahaya';
     onNotify(
-      `Paket diterapkan: ${recommendedTemplate.name} · ${recommendedBackdrop.label} · ${getAmbientSoundLabel(surahThemeRec.ambientSound)}`
+      `Paket diterapkan: ${recommendedTemplate.name} · ${getAmbientSoundLabel(surahThemeRec.ambientSound)} · Efek ${effectLabel}`
     );
   }, [
     config.ambientVolume,
@@ -323,6 +342,18 @@ export function StudioView({
       outroText: typeof preset.outroText === 'string' ? preset.outroText : 'Semoga bermanfaat',
       transitionStyle: preset.transitionStyle || 'slide-up',
       slowZoomBg: typeof preset.slowZoomBg === 'boolean' ? preset.slowZoomBg : true,
+      progressBarPosition: preset.progressBarPosition ?? config.progressBarPosition ?? 'bottom',
+      cornerOrnament:
+        typeof preset.cornerOrnament === 'boolean' ? preset.cornerOrnament : config.cornerOrnament ?? true,
+      splitLongAyah:
+        typeof preset.splitLongAyah === 'boolean' ? preset.splitLongAyah : config.splitLongAyah ?? true,
+      showHook: typeof preset.showHook === 'boolean' ? preset.showHook : Boolean(config.showHook),
+      showHikmahCard:
+        typeof preset.showHikmahCard === 'boolean'
+          ? preset.showHikmahCard
+          : Boolean(config.showHikmahCard),
+      ambientEffect: preset.ambientEffect ?? config.ambientEffect ?? 'dust',
+      bgMotion: preset.bgMotion ?? config.bgMotion ?? (preset.slowZoomBg === false ? 'none' : 'zoom-in'),
     });
     onNotify(`Preset "${preset.name}" diterapkan`);
   };
@@ -403,6 +434,7 @@ export function StudioView({
         totalAyahs: list.length,
         rangeLabel,
         progress: progressVal,
+        overallProgress: (safeIdx + progressVal) / Math.max(1, list.length),
         fadeAlpha: 1,
         bgMedia: bgMediaRef.current,
       });
@@ -744,6 +776,13 @@ export function StudioView({
         templateId: rec.templateId,
         scrimOpacity: rec.scrimOpacity,
         ambientSound: rec.ambientSound,
+        transitionStyle: rec.transitionStyle,
+        highlightStyle: rec.highlightStyle,
+        cornerOrnament: rec.cornerOrnament,
+        progressBarPosition: rec.progressBarPosition,
+        ambientEffect: rec.ambientEffect,
+        bgMotion: rec.bgMotion,
+        slowZoomBg: rec.bgMotion !== 'none',
         background: isCustomMedia
           ? config.background
           : {
@@ -781,7 +820,7 @@ export function StudioView({
   const applyStartAyah = (start: number, matchTheme: boolean) => {
     const maxAyah = surahMeta.ayahCount;
     const clampedStart = Math.max(1, Math.min(maxAyah, start));
-    const maxEnd = Math.min(maxAyah, clampedStart + 6);
+    const maxEnd = Math.min(maxAyah, clampedStart + 9);
     const nextEnd = Math.max(clampedStart, Math.min(maxEnd, config.endAyah));
     if (matchTheme && config.autoMatchTheme !== false) {
       const mood = getCuratedMoodForAyah(config.surahNumber, clampedStart);
@@ -795,6 +834,13 @@ export function StudioView({
           templateId: rec.templateId,
           scrimOpacity: rec.scrimOpacity,
           ambientSound: rec.ambientSound,
+          transitionStyle: rec.transitionStyle,
+          highlightStyle: rec.highlightStyle,
+          cornerOrnament: rec.cornerOrnament,
+          progressBarPosition: rec.progressBarPosition,
+          ambientEffect: rec.ambientEffect,
+          bgMotion: rec.bgMotion,
+          slowZoomBg: rec.bgMotion !== 'none',
           background: isCustomMedia
             ? config.background
             : {
@@ -824,13 +870,13 @@ export function StudioView({
 
   const handleEndAyahChange = (end: number) => {
     const maxAyah = surahMeta.ayahCount;
-    const maxAllowed = Math.min(maxAyah, config.startAyah + 6);
+    const maxAllowed = Math.min(maxAyah, config.startAyah + 9);
     const clamped = Math.max(config.startAyah, Math.min(maxAllowed, end));
     onChangeConfig({ endAyah: clamped });
     setEndAyahText(String(clamped));
   };
 
-  const maxAllowedEnd = Math.min(surahMeta.ayahCount, config.startAyah + 6);
+  const maxAllowedEnd = Math.min(surahMeta.ayahCount, config.startAyah + 9);
 
   const handleStartInputChange = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, 3);
@@ -1060,6 +1106,30 @@ export function StudioView({
                 Outro
               </button>
             )}
+          </div>
+        )}
+
+        {/* Lightweight preview scrubber (0-100%) to inspect motion, atmosphere, and long-ayah split */}
+        {ayahs.length > 0 && previewPhase === 'ayah' && !isPreviewPlaying && (
+          <div className="w-full max-w-[330px] xl:max-w-[360px] flex items-center gap-2.5 px-1">
+            <span className="text-[10px] opacity-55 tabular-nums w-8 shrink-0">
+              {scrubValue}%
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={scrubValue}
+              aria-label="Geser posisi pratinjau efek dan sorot kata"
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setScrubValue(v);
+                const prog = v / 100;
+                previewProgressRef.current = prog;
+                renderCurrentCanvasFrame(prog, previewIdxRef.current, 'ayah');
+              }}
+              className="flex-1 h-1.5 accent-[#E5C670] cursor-pointer"
+            />
           </div>
         )}
 
@@ -1469,8 +1539,16 @@ export function StudioView({
                 </div>
               </div>
               <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 tabular-nums -mt-2">
-                {rangeCount} ayat dipilih (maksimal 7 ayat berurutan agar video ringkas untuk Reels/Shorts).
+                {rangeCount} ayat dipilih (maksimal 10 ayat berurutan).
               </p>
+              {(rangeCount >= 8 || estimatedDurationSec > 90) && (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 -mt-1">
+                  Perkiraan durasi ~{estimatedDurationSec} dtk.
+                  {config.quality === '1080p'
+                    ? ' Untuk 8–10 ayat di HP, pertimbangkan 720p agar render lebih cepat dan ukuran file hemat.'
+                    : ' Pastikan layar HP tetap menyala saat membuat video panjang.'}
+                </p>
+              )}
 
               {/* 1-tap Surah-Adaptive Theme Shortcut */}
               <div className="flex items-center justify-between gap-3 rounded-xl bg-white dark:bg-[#0D201E] border border-[#E5C670]/35 px-3.5 py-2.5">
@@ -1608,10 +1686,17 @@ export function StudioView({
                         Template: {recommendedTemplate.name}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-[#14201D]/6 dark:bg-white/8">
-                        Latar: {recommendedBackdrop.label}
+                        Suara: {getAmbientSoundLabel(surahThemeRec.ambientSound)}
                       </span>
                       <span className="px-2 py-0.5 rounded-md bg-[#14201D]/6 dark:bg-white/8">
-                        Suara: {getAmbientSoundLabel(surahThemeRec.ambientSound)}
+                        Efek:{' '}
+                        {AMBIENT_EFFECT_OPTIONS.find((e) => e.id === surahThemeRec.ambientEffect)
+                          ?.label ?? 'Cahaya'}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-md bg-[#14201D]/6 dark:bg-white/8">
+                        Gerak:{' '}
+                        {BG_MOTION_OPTIONS.find((m) => m.id === surahThemeRec.bgMotion)?.label ??
+                          'Zoom Masuk'}
                       </span>
                     </div>
                   </div>
@@ -1622,8 +1707,8 @@ export function StudioView({
                   className="w-full min-h-[40px] rounded-xl btn-gold-primary text-xs font-semibold cursor-pointer"
                 >
                   {isUsingRecommendedTheme
-                    ? `Sedang Dipakai: ${recommendedTemplate.name} + Suara Tema`
-                    : `Terapkan Semua (${recommendedTemplate.name} + Latar + Suara)`}
+                    ? `Sedang Dipakai: ${recommendedTemplate.name} + Paket Efek`
+                    : `Terapkan Semua (${recommendedTemplate.name} + Efek + Suara)`}
                 </button>
                 <div className="pt-2 border-t border-[#14201D]/8 dark:border-white/8">
                   <SmallToggle
@@ -2521,78 +2606,134 @@ export function StudioView({
                 )}
               </div>
 
-              {/* Garis Progres, Ornamen Sudut & Ayat Panjang */}
-              <div className="space-y-2.5 pt-3 border-t border-[#14201D]/10 dark:border-white/8">
-                <p className="text-xs font-semibold">Garis Progres &amp; Ornamen Islami</p>
-                <div className="space-y-1">
-                  <span className="text-[11px] opacity-65">Posisi garis progres durasi video</span>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(
-                      [
-                        { id: 'none', label: 'Mati' },
-                        { id: 'bottom', label: 'Bawah' },
-                        { id: 'top', label: 'Atas' },
-                      ] as { id: ProgressBarPosition; label: string }[]
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => onChangeConfig({ progressBarPosition: opt.id })}
-                        className={`min-h-[36px] rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors ${
-                          (config.progressBarPosition ?? 'bottom') === opt.id
-                            ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
-                            : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <SmallToggle
-                    label="Ornamen Sudut"
-                    checked={config.cornerOrnament !== false}
-                    onChange={(v) => onChangeConfig({ cornerOrnament: v })}
-                  />
-                  <SmallToggle
-                    label="Pecah Ayat Panjang"
-                    checked={config.splitLongAyah !== false}
-                    onChange={(v) => onChangeConfig({ splitLongAyah: v })}
-                  />
-                </div>
-              </div>
+              {/* Collapsible Efek Lanjutan (Atmosphere, Motion, Transition, Progress Bar, Ornaments) */}
+              <div className="pt-3 border-t border-[#14201D]/10 dark:border-white/8">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvancedEffects((v) => !v)}
+                  className="w-full min-h-[42px] px-3.5 flex items-center justify-between gap-2 rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/10 dark:border-white/10 text-xs font-semibold cursor-pointer hover:border-[#E5C670]/50 transition-colors"
+                >
+                  <span>Efek Lanjutan (Atmosfer, Transisi, Ornamen)</span>
+                  {showAdvancedEffects ? (
+                    <ChevronUp className="h-4 w-4 opacity-70 shrink-0" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 opacity-70 shrink-0" />
+                  )}
+                </button>
 
-              {/* Animasi Transisi & Gerak Latar */}
-              <div className="space-y-2.5 pt-3 border-t border-[#14201D]/10 dark:border-white/8">
-                <p className="text-xs font-semibold">Animasi Transisi &amp; Latar</p>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(
-                    [
-                      { id: 'slide-up', label: 'Geser Atas' },
-                      { id: 'fade', label: 'Fade Lembut' },
-                      { id: 'none', label: 'Statis' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onChangeConfig({ transitionStyle: opt.id })}
-                      className={`min-h-[38px] rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors ${
-                        (config.transitionStyle ?? 'slide-up') === opt.id
-                          ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
-                          : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <SmallToggle
-                  label="Slow Zoom Latar Foto"
-                  checked={config.slowZoomBg !== false}
-                  onChange={(v) => onChangeConfig({ slowZoomBg: v })}
-                />
+                {showAdvancedEffects && (
+                  <div className="mt-3 space-y-4">
+                    {/* Efek Atmosfer */}
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-medium opacity-70">Efek Atmosfer</span>
+                      <div className="grid grid-cols-5 gap-1">
+                        {AMBIENT_EFFECT_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onChangeConfig({ ambientEffect: opt.id })}
+                            className={`min-h-[34px] px-1 rounded-xl text-[10px] font-semibold border cursor-pointer transition-colors ${
+                              (config.ambientEffect ?? 'dust') === opt.id
+                                ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
+                                : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Gerak Latar Foto */}
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-medium opacity-70">Gerak Latar Foto</span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {BG_MOTION_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() =>
+                              onChangeConfig({
+                                bgMotion: opt.id,
+                                slowZoomBg: opt.id !== 'none',
+                              })
+                            }
+                            className={`min-h-[34px] px-1 rounded-xl text-[10px] font-semibold border cursor-pointer transition-colors ${
+                              (config.bgMotion ?? (config.slowZoomBg === false ? 'none' : 'zoom-in')) ===
+                              opt.id
+                                ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
+                                : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Transisi Antar Ayat */}
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-medium opacity-70">Transisi Antar Ayat</span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {TRANSITION_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onChangeConfig({ transitionStyle: opt.id })}
+                            className={`min-h-[36px] px-1 rounded-xl text-[10px] font-semibold border cursor-pointer transition-colors ${
+                              (config.transitionStyle ?? 'slide-up') === opt.id
+                                ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
+                                : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Garis Progres, Ornamen Sudut & Ayat Panjang */}
+                    <div className="space-y-2">
+                      <span className="text-[11px] font-medium opacity-70">
+                        Posisi garis progres durasi video
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(
+                          [
+                            { id: 'none', label: 'Mati' },
+                            { id: 'bottom', label: 'Bawah' },
+                            { id: 'top', label: 'Atas' },
+                          ] as { id: ProgressBarPosition; label: string }[]
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onChangeConfig({ progressBarPosition: opt.id })}
+                            className={`min-h-[36px] rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors ${
+                              (config.progressBarPosition ?? 'bottom') === opt.id
+                                ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
+                                : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <SmallToggle
+                          label="Ornamen Sudut"
+                          checked={config.cornerOrnament !== false}
+                          onChange={(v) => onChangeConfig({ cornerOrnament: v })}
+                        />
+                        <SmallToggle
+                          label="Pecah Ayat Panjang"
+                          checked={config.splitLongAyah !== false}
+                          onChange={(v) => onChangeConfig({ splitLongAyah: v })}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}

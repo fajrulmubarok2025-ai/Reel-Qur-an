@@ -69,7 +69,11 @@ export type AmbientSoundId =
 
 export type TextPosition = 'top' | 'center' | 'bottom';
 
-export type TransitionStyle = 'fade' | 'slide-up' | 'none';
+export type TransitionStyle = 'fade' | 'slide-up' | 'zoom-soft' | 'none';
+
+export type AmbientEffectId = 'none' | 'dust' | 'rain' | 'stars' | 'vignette-glow';
+
+export type BgMotionId = 'zoom-in' | 'zoom-out' | 'pan-slow' | 'none';
 
 export type ProgressBarPosition = 'bottom' | 'top' | 'none';
 
@@ -128,6 +132,8 @@ export interface StudioConfig {
   showHikmahCard?: boolean;
   cornerOrnament?: boolean;
   splitLongAyah?: boolean;
+  ambientEffect?: AmbientEffectId;
+  bgMotion?: BgMotionId;
 }
 
 export interface StylePreset {
@@ -167,6 +173,13 @@ export interface StylePreset {
   outroText: string;
   transitionStyle: TransitionStyle;
   slowZoomBg: boolean;
+  progressBarPosition?: ProgressBarPosition;
+  cornerOrnament?: boolean;
+  splitLongAyah?: boolean;
+  showHook?: boolean;
+  showHikmahCard?: boolean;
+  ambientEffect?: AmbientEffectId;
+  bgMotion?: BgMotionId;
 }
 
 export interface BookmarkedAyah {

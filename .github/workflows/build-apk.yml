@@ -401,7 +401,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
-          name: "Reel Quran v${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.version_code }})"
+          name: "Reel Quran v${{ steps.version.outputs.version }} (Build ${{ steps.version.outputs.version_code }})${{ steps.signing.outputs.signed_release == 'true' && '' || ' [DEBUG]' }}"
           body_path: release-notes.md
           files: |
             ReelQuran.apk

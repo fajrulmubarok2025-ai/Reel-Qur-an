@@ -153,10 +153,25 @@ export function SettingsView({
                 className="h-12 w-12 rounded-xl shrink-0"
               />
               <div>
-                <div className="flex items-center gap-1.5 text-xs font-medium text-[#2F7D66] dark:text-[#6CC4A8]">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>Update Langsung Tanpa Ekstrak &amp; Tanpa Uninstall</span>
-                </div>
+                {APP_SIGNING_MODE === 'debug' || updateInfo?.signingMode === 'debug' ? (
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+                    <KeyRound className="h-4 w-4 shrink-0" />
+                    <span>
+                      {APP_SIGNING_MODE === 'debug'
+                        ? 'Build Debug Sementara (perlu 4 GitHub Secrets)'
+                        : 'Rilis Terbaru Masih Debug (lengkapi Secrets)'}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#2F7D66] dark:text-[#6CC4A8]">
+                    <ShieldCheck className="h-4 w-4 shrink-0" />
+                    <span>
+                      {APP_SIGNING_MODE === 'release'
+                        ? 'Update Langsung Tanpa Ekstrak & Tanpa Uninstall'
+                        : 'Update Langsung APK (Cek Status Rilis di Bawah)'}
+                    </span>
+                  </div>
+                )}
                 <h2 className="mt-0.5 font-display text-xl font-semibold tabular-nums">
                   Reel Quran v{APP_VERSION}
                 </h2>

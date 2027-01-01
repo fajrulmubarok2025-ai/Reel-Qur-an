@@ -27,6 +27,7 @@ import {
 } from './data/curatedReels';
 import { getReciterById } from './data/reciters';
 import { getSurahMeta } from './data/surahs';
+import { getAyahThemeRecommendation } from './data/templates';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { buildAutoCaption } from './services/captionBuilder';
 import {
@@ -35,7 +36,7 @@ import {
   saveRenderHistoryItem,
   updateRenderHistoryUploadedPlatforms,
 } from './services/mediaStore';
-import { fetchSurahReels } from './services/quranApi';
+import { fetchShortHikmahSummary, fetchSurahReels } from './services/quranApi';
 import {
   getAyahKey,
   loadBookmarks,
@@ -377,6 +378,31 @@ export default function App() {
     return curatedInRange;
   }, [customQueue, surahAyahs, config.surahNumber, config.startAyah, config.endAyah]);
 
+  // Auto-load a concise 1-sentence tafsir summary for non-curated ayahs when Kartu Hikmah is enabled
+  const firstActiveId = activeAyahs[0]?.id;
+  const firstActiveHasHikmah = Boolean((activeAyahs[0]?.tafsirShortId || '').trim());
+  const firstActiveSurah = activeAyahs[0]?.surahNumber;
+  const firstActiveAyahNum = activeAyahs[0]?.ayahNumber;
+  useEffect(() => {
+    if (!config.showHikmahCard || !firstActiveId || firstActiveHasHikmah) return;
+    if (!firstActiveSurah || !firstActiveAyahNum) return;
+    const controller = new AbortController();
+    fetchShortHikmahSummary(firstActiveSurah, firstActiveAyahNum, controller.signal)
+      .then((summary) => {
+        if (!summary || controller.signal.aborted) return;
+        setSurahAyahs((prev) =>
+          prev.map((a) => (a.id === firstActiveId ? { ...a, tafsirShortId: summary } : a))
+        );
+        setCustomQueue((prev) =>
+          prev
+            ? prev.map((a) => (a.id === firstActiveId ? { ...a, tafsirShortId: summary } : a))
+            : prev
+        );
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [config.showHikmahCard, firstActiveId, firstActiveHasHikmah, firstActiveSurah, firstActiveAyahNum]);
+
   const handleGenerateVideo = useCallback(async () => {
     if (activeAyahs.length === 0) {
       notify('Ayat belum tersedia. Tunggu selesai memuat atau periksa internet.');
@@ -484,13 +510,35 @@ export default function App() {
       gradientId?: string
     ) => {
       setCustomQueue(null);
+      const mood = getCuratedMoodForAyah(surahNumber, ayahNumber);
+      const rec = getAyahThemeRecommendation(surahNumber, ayahNumber, mood);
+      const applyEffects = Boolean(templateId) || config.autoMatchTheme !== false;
       updateConfig({
         surahNumber,
         startAyah: ayahNumber,
         endAyah: ayahNumber,
-        ...(templateId ? { templateId } : {}),
-        ...(typeof scrimOpacity === 'number' ? { scrimOpacity } : {}),
-        ...(ambientSound ? { ambientSound } : {}),
+        ...(templateId ? { templateId } : applyEffects ? { templateId: rec.templateId } : {}),
+        ...(typeof scrimOpacity === 'number'
+          ? { scrimOpacity }
+          : applyEffects
+            ? { scrimOpacity: rec.scrimOpacity }
+            : {}),
+        ...(ambientSound
+          ? { ambientSound }
+          : applyEffects
+            ? { ambientSound: rec.ambientSound }
+            : {}),
+        ...(applyEffects
+          ? {
+              transitionStyle: rec.transitionStyle,
+              highlightStyle: rec.highlightStyle,
+              cornerOrnament: rec.cornerOrnament,
+              progressBarPosition: rec.progressBarPosition,
+              ambientEffect: rec.ambientEffect,
+              bgMotion: rec.bgMotion,
+              slowZoomBg: rec.bgMotion !== 'none',
+            }
+          : {}),
         ...(typeof presetId === 'number'
           ? {
               background: {
@@ -500,16 +548,25 @@ export default function App() {
                 ...(gradientId ? { gradientId } : {}),
               },
             }
-          : {}),
+          : applyEffects
+            ? {
+                background: {
+                  ...config.background,
+                  kind: 'preset',
+                  presetId: rec.backdropId,
+                  gradientId: rec.gradientId,
+                },
+              }
+            : {}),
       });
       setTab('studio');
       notify(
-        templateId
-          ? 'Ayat, template, latar & suara tema dimuat ke Studio'
+        applyEffects
+          ? 'Ayat, template, efek, latar & suara tema dimuat ke Studio'
           : 'Ayat dimuat ke Studio'
       );
     },
-    [config.background, notify, updateConfig]
+    [config.autoMatchTheme, config.background, notify, updateConfig]
   );
 
   const handleUseCustomAyahs = useCallback(
@@ -558,13 +615,35 @@ export default function App() {
       gradientId?: string
     ) => {
       setCustomQueue(null);
+      const mood = getCuratedMoodForAyah(surahNumber, startAyah);
+      const rec = getAyahThemeRecommendation(surahNumber, startAyah, mood);
+      const applyEffects = Boolean(templateId) || config.autoMatchTheme !== false;
       updateConfig({
         surahNumber,
         startAyah,
         endAyah,
-        ...(templateId ? { templateId } : {}),
-        ...(typeof scrimOpacity === 'number' ? { scrimOpacity } : {}),
-        ...(ambientSound ? { ambientSound } : {}),
+        ...(templateId ? { templateId } : applyEffects ? { templateId: rec.templateId } : {}),
+        ...(typeof scrimOpacity === 'number'
+          ? { scrimOpacity }
+          : applyEffects
+            ? { scrimOpacity: rec.scrimOpacity }
+            : {}),
+        ...(ambientSound
+          ? { ambientSound }
+          : applyEffects
+            ? { ambientSound: rec.ambientSound }
+            : {}),
+        ...(applyEffects
+          ? {
+              transitionStyle: rec.transitionStyle,
+              highlightStyle: rec.highlightStyle,
+              cornerOrnament: rec.cornerOrnament,
+              progressBarPosition: rec.progressBarPosition,
+              ambientEffect: rec.ambientEffect,
+              bgMotion: rec.bgMotion,
+              slowZoomBg: rec.bgMotion !== 'none',
+            }
+          : {}),
         ...(typeof presetId === 'number'
           ? {
               background: {
@@ -574,20 +653,29 @@ export default function App() {
                 ...(gradientId ? { gradientId } : {}),
               },
             }
-          : {}),
+          : applyEffects
+            ? {
+                background: {
+                  ...config.background,
+                  kind: 'preset',
+                  presetId: rec.backdropId,
+                  gradientId: rec.gradientId,
+                },
+              }
+            : {}),
       });
       setTab('studio');
       notify(
-        templateId
+        applyEffects
           ? startAyah === endAyah
-            ? 'Ayat, template, latar & suara dimuat ke Studio'
-            : `Ayat ${startAyah}–${endAyah} beserta tema & suara dimuat ke Studio`
+            ? 'Ayat, template, efek, latar & suara dimuat ke Studio'
+            : `Ayat ${startAyah}–${endAyah} beserta efek & suara tema dimuat ke Studio`
           : startAyah === endAyah
             ? 'Ayat dimuat ke Studio'
             : `Episode ${startAyah}–${endAyah} dimuat ke Studio`
       );
     },
-    [config.background, notify, updateConfig]
+    [config.autoMatchTheme, config.background, notify, updateConfig]
   );
 
   const handleSaveWeeklySchedule = useCallback((items: ScheduledContentItem[]) => {

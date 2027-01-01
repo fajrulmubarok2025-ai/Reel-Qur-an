@@ -188,6 +188,8 @@ export async function exportCoverThumbnail(params: {
     highlightStyle: 'none',
     transitionStyle: 'none',
     slowZoomBg: false,
+    ambientEffect: 'none',
+    bgMotion: 'none',
   };
 
   drawReelFrame(ctx, width, height, coverConfig, {

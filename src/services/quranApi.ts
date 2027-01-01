@@ -1,4 +1,5 @@
 import type { ReelAyah } from '../types/quran';
+import { CURATED_REELS } from '../data/curatedReels';
 import { getGlobalAyahNumber, getSurahMeta } from '../data/surahs';
 import {
   getCachedSurah,
@@ -73,6 +74,25 @@ async function fetchWithTimeout(url: string, timeoutMs = 10000, signal?: AbortSi
   }
 }
 
+function mergeCuratedMeta(surahNumber: number, ayahs: ReelAyah[]): ReelAyah[] {
+  const curatedMap = new Map<number, ReelAyah>();
+  for (const c of CURATED_REELS) {
+    if (c.surahNumber === surahNumber) {
+      curatedMap.set(c.ayahNumber, c);
+    }
+  }
+  if (curatedMap.size === 0) return ayahs;
+  return ayahs.map((a) => {
+    const curated = curatedMap.get(a.ayahNumber);
+    if (!curated) return a;
+    return {
+      ...a,
+      mood: a.mood ?? curated.mood,
+      tafsirShortId: a.tafsirShortId || curated.tafsirShortId,
+    };
+  });
+}
+
 export async function fetchSurahReels(
   surahNumber: number,
   options?: { signal?: AbortSignal; forceRefresh?: boolean }
@@ -80,7 +100,7 @@ export async function fetchSurahReels(
   const safeNum = Math.max(1, Math.min(114, surahNumber));
   const cached = !options?.forceRefresh ? getCachedSurah(safeNum) : null;
   if (cached) {
-    return { ayahs: cached, fromCache: true };
+    return { ayahs: mergeCuratedMeta(safeNum, cached), fromCache: true };
   }
 
   const meta = getSurahMeta(safeNum);
@@ -166,8 +186,9 @@ export async function fetchSurahReels(
   }
 
   if (ayahs.length > 0) {
-    setCachedSurah(safeNum, ayahs);
-    return { ayahs, fromCache: false };
+    const enriched = mergeCuratedMeta(safeNum, ayahs);
+    setCachedSurah(safeNum, enriched);
+    return { ayahs: enriched, fromCache: false };
   }
 
   throw new Error('Tidak dapat memuat ayat surah. Periksa koneksi internet Anda.');
@@ -201,6 +222,29 @@ export async function fetchAyahTafsir(
   setCachedTafsir(surahNumber, map);
 
   return map[ayahNumber] ?? 'Tafsir lengkap untuk ayat ini belum tersedia.';
+}
+
+export async function fetchShortHikmahSummary(
+  surahNumber: number,
+  ayahNumber: number,
+  signal?: AbortSignal
+): Promise<string> {
+  const full = await fetchAyahTafsir(surahNumber, ayahNumber, signal);
+  const cleaned = full.replace(/\s+/g, ' ').trim();
+  if (!cleaned || cleaned.startsWith('Tafsir lengkap untuk ayat ini belum tersedia')) {
+    return '';
+  }
+  const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
+  let summary = sentences[0] ?? cleaned;
+  if (summary.length < 75 && sentences[1]) {
+    summary = `${summary} ${sentences[1]}`;
+  }
+  if (summary.length > 165) {
+    const cut = summary.slice(0, 162);
+    const lastSpace = cut.lastIndexOf(' ');
+    summary = `${(lastSpace > 80 ? cut.slice(0, lastSpace) : cut).replace(/[,;:\s]+$/, '')}…`;
+  }
+  return summary;
 }
 
 export interface SearchAyahHit {

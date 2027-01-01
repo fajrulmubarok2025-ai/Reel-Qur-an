@@ -265,7 +265,9 @@ export async function fetchShortHikmahSummary(
   if (!cleaned || cleaned.startsWith('Tafsir lengkap untuk ayat ini belum tersedia')) {
     return '';
   }
-  const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const sentences = (cleaned.match(/[^.!?]+[.!?]*/g) ?? [cleaned])
+    .map((s) => s.trim())
+    .filter(Boolean);
   let summary = sentences[0] ?? cleaned;
   if (summary.length < 75 && sentences[1]) {
     summary = `${summary} ${sentences[1]}`;

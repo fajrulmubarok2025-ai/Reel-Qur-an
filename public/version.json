@@ -1,15 +1,15 @@
 {
   "appId": "id.reelquran.app",
-  "version": "2.1.0",
-  "versionCode": 10022,
+  "version": "2.1.1",
+  "versionCode": 10023,
   "releaseDate": "2027-01-01",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Sinkronisasi suara qari & teks Arab diperbaiki: deteksi awal/akhir suara otomatis (memangkas jeda sunyi MP3), penyelarasan energi suara terhadap jeda waqf, bobot tajwid (mad, tasydid, tanwin, waqf), pemisahan Basmalah ayat 1 surah 2–114 yang tidak dibaca qari, serta slider Geser Waktu Sorot Kata (-0,8d s/d +0,8d).",
-    "Efek video otomatis jauh lebih realistis dan sesuai isi ayat: 4 efek atmosfer baru (Sinar Fajar, Kabut, Bulan, Riak Air) ditambah peningkatan Bokeh Emas, Hujan 2 lapis, Bintang + bintang jatuh, dan Lentera.",
-    "Pemilihan efek & suara alam kini juga memeriksa kata kunci terjemahan ayat (hujan, sungai/laut, malam/bulan, fajar/cahaya, taman/hutan, pengingat akhirat) secara otomatis.",
-    "Perbaikan diagnostik & pengamanan tanda tangan APK: normalisasi sidik jari SHA-256, verifikasi wajib V1+V2 & apksigner di GitHub Actions, indikator Terpasang vs Rilis Terbaru langsung di atas Setelan, serta konfirmasi cadangan (.json) sebelum mengunduh APK dengan kunci berbeda."
+    "Perbaikan crash Android System WebView (peringatan Device Care): menambahkan pemulihan otomatis onRenderProcessGone di APK, dukungan memori largeHeap & akselerasi hardware, serta layar pemulihan aman jika terjadi kendala tampilan.",
+    "Pembersihan cache Service Worker lama otomatis saat dibuka sebagai APK agar aset web dan WebView tidak bentrok setelah pembaruan.",
+    "Optimalisasi stabilitas GPU & audio di HP Android: penggunaan ulang satu AudioContext untuk analisis sinkronisasi suara qari, efek Bokeh Emas & Kabut lebih ringan tanpa beban gradien per frame, pembersihan VideoFrame aman, dan penggantian regex agar kompatibel dengan semua versi WebView.",
+    "Mempertahankan seluruh fitur v2.1.0 (sinkronisasi suara qari & tajwid, 9 efek atmosfer otomatis, dan pengamanan tanda tangan APK V1+V2)."
   ]
 }

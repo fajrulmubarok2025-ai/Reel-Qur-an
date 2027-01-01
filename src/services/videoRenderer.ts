@@ -57,6 +57,26 @@ export interface AudioSpeechAnalysis {
 
 const speechAnalysisCache = new Map<string, AudioSpeechAnalysis>();
 
+// Reuse one lazy AudioContext for preview speech analysis to stay under Android WebView's hardware context cap
+let sharedDecodeCtx: AudioContext | null = null;
+let decodeQueue: Promise<unknown> = Promise.resolve();
+
+function getSharedDecodeContext(): AudioContext | null {
+  try {
+    if (sharedDecodeCtx && sharedDecodeCtx.state !== 'closed') {
+      return sharedDecodeCtx;
+    }
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    sharedDecodeCtx = new AudioCtx();
+    return sharedDecodeCtx;
+  } catch {
+    return null;
+  }
+}
+
 export function analyzeAudioBuffer(buffer: AudioBuffer): AudioSpeechAnalysis {
   const durationSec = Math.max(0.05, buffer.duration);
   const sampleRate = buffer.sampleRate;
@@ -172,15 +192,12 @@ export async function analyzeAudioBlobCached(
   const key = `${reciterId}:${surahNumber}:${ayahNumber}`;
   const cached = speechAnalysisCache.get(key);
   if (cached) return cached;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-    const tempCtx = new AudioCtx();
+  const run = async (): Promise<AudioSpeechAnalysis | null> => {
     try {
+      const ctx = getSharedDecodeContext();
+      if (!ctx) return null;
       const arrayBuf = await blob.arrayBuffer();
-      const decoded = await tempCtx.decodeAudioData(arrayBuf.slice(0));
+      const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
       const analysis = analyzeAudioBuffer(decoded);
       if (speechAnalysisCache.size > 160) {
         const firstKey = speechAnalysisCache.keys().next().value;
@@ -188,12 +205,14 @@ export async function analyzeAudioBlobCached(
       }
       speechAnalysisCache.set(key, analysis);
       return analysis;
-    } finally {
-      void tempCtx.close().catch(() => {});
+    } catch {
+      return null;
     }
-  } catch {
-    return null;
-  }
+  };
+
+  const resultPromise = decodeQueue.then(run, run);
+  decodeQueue = resultPromise.catch(() => null);
+  return resultPromise;
 }
 
 export function mapAudioTimeToSyncedProgress(
@@ -564,18 +583,23 @@ export function drawReelFrame(
         ctx.fillStyle = halo;
         ctx.fillRect(0, 0, canvasW, canvasH);
       }
-      // Back bokeh layer (soft large glowing spheres)
+      // Back bokeh layer (lightweight layered translucent circles — avoids per-frame gradient allocations on Mali/Exynos WebView)
       for (let b = 0; b < 8; b++) {
         const bx = (((b * 83 + 11) % 94) + 3) / 100 * canvasW + Math.sin(globalT * Math.PI * 2 + b) * 18 * scale;
         const by = (((b * 47 + 19) % 100) / 100 - globalT * (0.09 + (b % 3) * 0.025) + 1) % 1 * canvasH;
         const br = (22 + (b % 3) * 14) * scale;
         const ba = (tpl.isLightSurface ? 0.055 : 0.065) * (0.55 + 0.45 * Math.sin(globalT * Math.PI * 3 + b * 2.1));
-        const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
-        g.addColorStop(0, tpl.isLightSurface ? `rgba(176, 130, 48, ${ba.toFixed(3)})` : `rgba(248, 222, 146, ${ba.toFixed(3)})`);
-        g.addColorStop(1, 'rgba(248, 222, 146, 0)');
-        ctx.fillStyle = g;
+        ctx.fillStyle = tpl.isLightSurface
+          ? `rgba(176, 130, 48, ${(ba * 0.45).toFixed(3)})`
+          : `rgba(248, 222, 146, ${(ba * 0.45).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = tpl.isLightSurface
+          ? `rgba(176, 130, 48, ${(ba * 0.72).toFixed(3)})`
+          : `rgba(248, 222, 146, ${(ba * 0.72).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(bx, by, br * 0.52, 0, Math.PI * 2);
         ctx.fill();
       }
       // Crisp micro dust sparkles
@@ -663,24 +687,19 @@ export function drawReelFrame(
         const cy = canvasH * (0.58 + (m % 3) * 0.14) + Math.sin(globalT * Math.PI * 2 + m) * 14 * scale;
         const rx = (280 + (m % 3) * 90) * scale;
         const ry = (110 + (m % 2) * 45) * scale;
-        const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx);
-        const alpha = tpl.isLightSurface ? 0.06 : 0.095;
-        grad.addColorStop(
-          0,
-          tpl.isLightSurface
-            ? `rgba(80, 118, 106, ${alpha.toFixed(3)})`
-            : `rgba(196, 232, 222, ${alpha.toFixed(3)})`
-        );
-        grad.addColorStop(1, 'rgba(196, 232, 222, 0)');
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.scale(1, ry / rx);
-        ctx.translate(-cx, -cy);
-        ctx.fillStyle = grad;
+        const alpha = tpl.isLightSurface ? 0.045 : 0.068;
+        ctx.fillStyle = tpl.isLightSurface
+          ? `rgba(80, 118, 106, ${(alpha * 0.55).toFixed(3)})`
+          : `rgba(196, 232, 222, ${(alpha * 0.55).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(cx, cy, rx, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.restore();
+        ctx.fillStyle = tpl.isLightSurface
+          ? `rgba(80, 118, 106, ${(alpha * 0.72).toFixed(3)})`
+          : `rgba(196, 232, 222, ${(alpha * 0.72).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rx * 0.58, ry * 0.58, 0, 0, Math.PI * 2);
+        ctx.fill();
       }
       // Subtle floating dew motes
       for (let p = 0; p < 14; p++) {
@@ -1017,9 +1036,9 @@ export function drawReelFrame(
     ctx.translate(0, glideOffsetY);
   }
   if (!tpl.isLightSurface) {
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
-    ctx.shadowBlur = 16 * scale;
-    ctx.shadowOffsetY = 3 * scale;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
+    ctx.shadowBlur = 8 * scale;
+    ctx.shadowOffsetY = 2 * scale;
   }
 
   const phase = frame.phase ?? 'ayah';
@@ -1377,11 +1396,21 @@ function getVisualAyahChunk(
     };
   }
 
-  // Split Arabic preferably on Qur'anic pause/waqf marks for natural reading cadence
-  const rawWaqfParts = ayah.arabic
-    .split(/(?<=[\u06D6-\u06DB])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  // Split Arabic preferably on Qur'anic pause/waqf marks (no regex lookbehind for older Android WebView compatibility)
+  const rawWaqfParts: string[] = [];
+  let waqfBuf: string[] = [];
+  for (const token of ayah.arabic.split(/\s+/)) {
+    const trimmedToken = token.trim();
+    if (!trimmedToken) continue;
+    waqfBuf.push(trimmedToken);
+    if (/[\u06D6-\u06DB]$/.test(trimmedToken)) {
+      rawWaqfParts.push(waqfBuf.join(' '));
+      waqfBuf = [];
+    }
+  }
+  if (waqfBuf.length > 0) {
+    rawWaqfParts.push(waqfBuf.join(' '));
+  }
 
   let arabicChunks: string[] = [];
   if (rawWaqfParts.length >= 2 && rawWaqfParts.length <= 3) {
@@ -2117,16 +2146,19 @@ async function renderWithWebCodecsMp4(params: {
         timestamp: i * frameDurationUs,
         duration: frameDurationUs,
       });
-      videoEncoder.encode(frame, { keyFrame: i % fps === 0 });
-      frame.close();
-
-      // Prevent memory spikes on Android devices
-      while (videoEncoder.encodeQueueSize > 8) {
-        if (fatalError) throw fatalError;
-        await new Promise((r) => window.setTimeout(r, 6));
+      try {
+        videoEncoder.encode(frame, { keyFrame: i % fps === 0 });
+      } finally {
+        frame.close();
       }
 
-      if (i % 3 === 0 || i === totalFrames - 1) {
+      // Prevent memory spikes and GPU stalls on Android WebView
+      while (videoEncoder.encodeQueueSize > 4) {
+        if (fatalError) throw fatalError;
+        await new Promise((r) => window.setTimeout(r, 8));
+      }
+
+      if (i % 2 === 0 || i === totalFrames - 1) {
         const pct = 38 + Math.round(((i + 1) / totalFrames) * 44);
         onProgress?.({
           stage: 'recording',
@@ -2265,27 +2297,31 @@ export async function renderReelVideo(params: {
 
   const buffers: AudioBuffer[] = [];
   const analyses: AudioSpeechAnalysis[] = [];
-  for (let i = 0; i < ayahs.length; i++) {
-    if (signal?.aborted) {
-      void audioCtx.close();
-      throw new Error('Pembuatan video dibatalkan.');
+  try {
+    for (let i = 0; i < ayahs.length; i++) {
+      if (signal?.aborted) {
+        throw new Error('Pembuatan video dibatalkan.');
+      }
+      const ayah = ayahs[i];
+      onProgress?.({
+        stage: 'audio',
+        label: `Mengunduh suara qari (${i + 1}/${ayahs.length})...`,
+        percent: 10 + Math.round((i / ayahs.length) * 24),
+      });
+      const blob = await fetchAndCacheAudioBlob(
+        config.reciterId,
+        ayah.surahNumber,
+        ayah.ayahNumber,
+        signal
+      );
+      const arrayBuf = await blob.arrayBuffer();
+      const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
+      buffers.push(decoded);
+      analyses.push(analyzeAudioBuffer(decoded));
     }
-    const ayah = ayahs[i];
-    onProgress?.({
-      stage: 'audio',
-      label: `Mengunduh suara qari (${i + 1}/${ayahs.length})...`,
-      percent: 10 + Math.round((i / ayahs.length) * 24),
-    });
-    const blob = await fetchAndCacheAudioBlob(
-      config.reciterId,
-      ayah.surahNumber,
-      ayah.ayahNumber,
-      signal
-    );
-    const arrayBuf = await blob.arrayBuffer();
-    const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
-    buffers.push(decoded);
-    analyses.push(analyzeAudioBuffer(decoded));
+  } catch (err) {
+    void audioCtx.close().catch(() => {});
+    throw err;
   }
 
   // Calculate timeline with optional intro, calm pause, ayah repeat count, and optional outro

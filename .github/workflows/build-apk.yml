@@ -209,7 +209,157 @@ jobs:
             if (!m.includes("android:requestLegacyExternalStorage")) {
               m = m.replace(/<application\b/, "<application\n        android:requestLegacyExternalStorage=\"true\"");
             }
+            if (!m.includes("android:largeHeap")) {
+              m = m.replace(/<application\b/, "<application\n        android:largeHeap=\"true\"");
+            }
+            if (!m.includes("android:hardwareAccelerated")) {
+              m = m.replace(/<application\b/, "<application\n        android:hardwareAccelerated=\"true\"");
+            }
             fs.writeFileSync(manifestPath, m);
+          '
+
+          # Add WebView renderer crash recovery (onRenderProcessGone) so Android/Samsung Device Care
+          # does not treat a WebView renderer reset as a fatal Reel Quran app crash.
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            function findFile(dir, name) {
+              if (!fs.existsSync(dir)) return null;
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  const found = findFile(full, name);
+                  if (found) return found;
+                } else if (entry.name === name) {
+                  return full;
+                }
+              }
+              return null;
+            }
+            const javaPath = findFile("android/app/src/main/java", "MainActivity.java");
+            const ktPath = findFile("android/app/src/main/java", "MainActivity.kt");
+            if (javaPath) {
+              let code = fs.readFileSync(javaPath, "utf8");
+              if (!code.includes("onRenderProcessGone")) {
+                const imports = [
+                  "import android.os.Bundle;",
+                  "import android.webkit.RenderProcessGoneDetail;",
+                  "import android.webkit.WebView;",
+                  "import com.getcapacitor.WebViewListener;"
+                ].filter((line) => !code.includes(line)).join("\n");
+                if (imports) {
+                  code = code.replace(/(package\s+[^\n;]+;\s*)/, `$1\n${imports}\n\n`);
+                }
+                const hookBlock = [
+                  "    private static long lastRenderRecoverMs = 0L;",
+                  "",
+                  "    @Override",
+                  "    public void onCreate(Bundle savedInstanceState) {",
+                  "        super.onCreate(savedInstanceState);",
+                  "        if (getBridge() != null) {",
+                  "            getBridge().addWebViewListener(new WebViewListener() {",
+                  "                @Override",
+                  "                public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {",
+                  "                    long now = System.currentTimeMillis();",
+                  "                    if (now - lastRenderRecoverMs > 3000L && !isFinishing()) {",
+                  "                        lastRenderRecoverMs = now;",
+                  "                        runOnUiThread(() -> {",
+                  "                            if (!isFinishing()) {",
+                  "                                recreate();",
+                  "                            }",
+                  "                        });",
+                  "                    }",
+                  "                    return true;",
+                  "                }",
+                  "            });",
+                  "        }",
+                  "    }"
+                ].join("\n");
+                if (/super\.onCreate\s*\(\s*savedInstanceState\s*\)\s*;/.test(code)) {
+                  const listenerOnly = [
+                    "        if (getBridge() != null) {",
+                    "            getBridge().addWebViewListener(new WebViewListener() {",
+                    "                @Override",
+                    "                public boolean onRenderProcessGone(WebView webView, RenderProcessGoneDetail detail) {",
+                    "                    runOnUiThread(() -> {",
+                    "                        if (!isFinishing()) {",
+                    "                            recreate();",
+                    "                        }",
+                    "                    });",
+                    "                    return true;",
+                    "                }",
+                    "            });",
+                    "        }"
+                  ].join("\n");
+                  code = code.replace(/super\.onCreate\s*\(\s*savedInstanceState\s*\)\s*;/, (m) => `${m}\n${listenerOnly}`);
+                } else if (/class\s+MainActivity\s+extends\s+BridgeActivity\s*\{\s*\}/.test(code)) {
+                  code = code.replace(/class\s+MainActivity\s+extends\s+BridgeActivity\s*\{\s*\}/, `class MainActivity extends BridgeActivity {\n${hookBlock}\n}`);
+                } else if (/class\s+MainActivity\s+extends\s+BridgeActivity\s*\{/.test(code)) {
+                  code = code.replace(/class\s+MainActivity\s+extends\s+BridgeActivity\s*\{/, (m) => `${m}\n${hookBlock}\n`);
+                } else {
+                  console.log("::warning::Format MainActivity.java tidak dikenali; hook WebViewListener dilewati.");
+                }
+                fs.writeFileSync(javaPath, code);
+                console.log(`Injected onRenderProcessGone recovery into ${javaPath}`);
+              } else {
+                console.log(`${javaPath} already has onRenderProcessGone handler`);
+              }
+            } else if (ktPath) {
+              let code = fs.readFileSync(ktPath, "utf8");
+              if (!code.includes("onRenderProcessGone")) {
+                const imports = [
+                  "import android.os.Bundle",
+                  "import android.webkit.RenderProcessGoneDetail",
+                  "import android.webkit.WebView",
+                  "import com.getcapacitor.WebViewListener"
+                ].filter((line) => !code.includes(line)).join("\n");
+                if (imports) {
+                  code = code.replace(/(package\s+[^\n]+\s*)/, `$1\n${imports}\n\n`);
+                }
+                const hookBlock = [
+                  "    companion object {",
+                  "        private var lastRenderRecoverMs: Long = 0L",
+                  "    }",
+                  "",
+                  "    override fun onCreate(savedInstanceState: Bundle?) {",
+                  "        super.onCreate(savedInstanceState)",
+                  "        bridge?.addWebViewListener(object : WebViewListener() {",
+                  "            override fun onRenderProcessGone(webView: WebView, detail: RenderProcessGoneDetail): Boolean {",
+                  "                val now = System.currentTimeMillis()",
+                  "                if (now - lastRenderRecoverMs > 3000L && !isFinishing) {",
+                  "                    lastRenderRecoverMs = now",
+                  "                    runOnUiThread { if (!isFinishing) recreate() }",
+                  "                }",
+                  "                return true",
+                  "            }",
+                  "        })",
+                  "    }"
+                ].join("\n");
+                if (/super\.onCreate\s*\(\s*savedInstanceState\s*\)/.test(code)) {
+                  const listenerOnly = [
+                    "        bridge?.addWebViewListener(object : WebViewListener() {",
+                    "            override fun onRenderProcessGone(webView: WebView, detail: RenderProcessGoneDetail): Boolean {",
+                    "                runOnUiThread { if (!isFinishing) recreate() }",
+                    "                return true",
+                    "            }",
+                    "        })"
+                  ].join("\n");
+                  code = code.replace(/super\.onCreate\s*\(\s*savedInstanceState\s*\)/, (m) => `${m}\n${listenerOnly}`);
+                } else if (/class\s+MainActivity\s*:\s*BridgeActivity\s*\(\s*\)\s*\{\s*\}/.test(code)) {
+                  code = code.replace(/class\s+MainActivity\s*:\s*BridgeActivity\s*\(\s*\)\s*\{\s*\}/, `class MainActivity : BridgeActivity() {\n${hookBlock}\n}`);
+                } else if (/class\s+MainActivity\s*:\s*BridgeActivity\s*\(\s*\)/.test(code)) {
+                  code = code.replace(/class\s+MainActivity\s*:\s*BridgeActivity\s*\(\s*\)/, `class MainActivity : BridgeActivity() {\n${hookBlock}\n}`);
+                } else {
+                  console.log("::warning::Format MainActivity.kt tidak dikenali; hook WebViewListener dilewati.");
+                }
+                fs.writeFileSync(ktPath, code);
+                console.log(`Injected onRenderProcessGone recovery into ${ktPath}`);
+              } else {
+                console.log(`${ktPath} already has onRenderProcessGone handler`);
+              }
+            } else {
+              console.log("::warning::MainActivity.java/kt tidak ditemukan; hook WebViewListener dilewati.");
+            }
           '
 
           # Patch applicationId, versionCode, and versionName in build.gradle (Groovy) or build.gradle.kts (Kotlin DSL)

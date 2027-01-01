@@ -3,9 +3,12 @@ import {
   Check,
   Copy,
   Download,
+  FileText,
   Image as ImageIcon,
   Loader2,
+  Maximize2,
   Share2,
+  SkipForward,
   X,
 } from 'lucide-react';
 import { getCuratedMoodForAyah } from '../data/curatedReels';
@@ -15,6 +18,7 @@ import {
   saveVideoToDevice,
   shareVideoFile,
 } from '../services/nativeShare';
+import { buildSrtContent, downloadSrtFile } from '../services/srtExport';
 import type { RenderProgress, RenderResult } from '../services/videoRenderer';
 import type { CaptionPlatform, ReelAyah, StudioConfig } from '../types/quran';
 
@@ -27,6 +31,11 @@ interface RenderModalProps {
   ayahs: ReelAyah[];
   config: StudioConfig;
   reciterName: string;
+  isTestRender?: boolean;
+  partNumber?: number;
+  onExportMultiRatio?: () => void;
+  onNextEpisode?: () => void;
+  nextEpisodeLabel?: string;
   onCancel: () => void;
   onRetry: () => void;
   onClose: () => void;
@@ -49,6 +58,11 @@ export function RenderModal({
   ayahs,
   config,
   reciterName,
+  isTestRender,
+  partNumber,
+  onExportMultiRatio,
+  onNextEpisode,
+  nextEpisodeLabel,
   onCancel,
   onRetry,
   onClose,
@@ -81,9 +95,10 @@ export function RenderModal({
         platform,
         languageMode: config.languageMode,
         mood,
+        partNumber,
       })
     );
-  }, [open, ayahs, reciterName, config.accountHandle, platform, config.languageMode]);
+  }, [open, ayahs, reciterName, config.accountHandle, platform, config.languageMode, partNumber]);
 
   if (!open) return null;
 
@@ -161,6 +176,22 @@ export function RenderModal({
     }
   };
 
+  const handleDownloadSrt = () => {
+    if (!result || ayahs.length === 0) return;
+    const srt = buildSrtContent({
+      ayahs,
+      languageMode: config.languageMode,
+      totalDurationSec: result.durationSec,
+    });
+    if (!srt.trim()) {
+      onNotify('Tidak ada teks subtitle untuk diekspor');
+      return;
+    }
+    const srtName = fileName.replace(/\.(mp4|webm)$/i, '.srt');
+    downloadSrtFile(srtName, srt);
+    onNotify(`Subtitle ${srtName} diunduh`);
+  };
+
   const handleCopyCaption = async () => {
     try {
       await navigator.clipboard.writeText(captionText);
@@ -190,7 +221,15 @@ export function RenderModal({
         <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-[#14201D]/10 dark:border-white/10">
           <div>
             <h2 className="font-display text-lg font-semibold">
-              {isRendering ? 'Membuat Video 9:16' : error ? 'Gagal Membuat Video' : 'Video Siap Dibagikan'}
+              {isRendering
+                ? isTestRender
+                  ? 'Uji Render 3 Detik'
+                  : `Membuat Video ${config.aspectRatio}`
+                : error
+                  ? 'Gagal Membuat Video'
+                  : isTestRender
+                    ? 'Hasil Uji Render 3 Detik'
+                    : 'Video Siap Dibagikan'}
             </h2>
             {first && (
               <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 mt-0.5 tabular-nums">
@@ -305,30 +344,77 @@ export function RenderModal({
                     Untuk Reels, TikTok, YouTube Shorts, atau WhatsApp
                   </p>
 
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"
                       disabled={saving}
                       onClick={() => void handleDownload()}
-                      className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-semibold hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-60 transition-colors cursor-pointer"
+                      className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-semibold hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-60 transition-colors cursor-pointer px-2"
                     >
                       {saving ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-4 w-4 animate-spin shrink-0" />
                       ) : (
-                        <Download className="h-4 w-4" />
+                        <Download className="h-4 w-4 shrink-0" />
                       )}
-                      <span>{saving ? 'Menyimpan...' : `Unduh ${ext.toUpperCase()}`}</span>
+                      <span className="truncate">{saving ? 'Simpan...' : ext.toUpperCase()}</span>
                     </button>
                     <button
                       type="button"
                       disabled={saving}
                       onClick={() => void handleDownloadThumb()}
-                      className="min-h-[44px] flex items-center justify-center gap-2 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-60 transition-colors cursor-pointer"
+                      className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium hover:bg-[#14201D]/5 dark:hover:bg-white/6 disabled:opacity-60 transition-colors cursor-pointer px-2"
                     >
-                      <ImageIcon className="h-4 w-4" />
-                      <span>Sampul JPG</span>
+                      <ImageIcon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">Sampul JPG</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadSrt}
+                      className="min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium hover:bg-[#14201D]/5 dark:hover:bg-white/6 transition-colors cursor-pointer px-2"
+                    >
+                      <FileText className="h-4 w-4 shrink-0" />
+                      <span className="truncate">Ekspor .SRT</span>
                     </button>
                   </div>
+
+                  {!isTestRender && (onExportMultiRatio || onNextEpisode) && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+                      {onExportMultiRatio && (
+                        <button
+                          type="button"
+                          onClick={onExportMultiRatio}
+                          className="min-h-[42px] flex items-center justify-center gap-1.5 rounded-xl bg-[#042A27]/8 dark:bg-white/8 border border-[#14201D]/12 dark:border-white/12 text-xs font-medium hover:border-[#E5C670] transition-colors cursor-pointer px-3"
+                        >
+                          <Maximize2 className="h-3.5 w-3.5 shrink-0 text-[#9A7426] dark:text-[#E5C670]" />
+                          <span className="truncate">
+                            {config.aspectRatio === '9:16'
+                              ? 'Buat Versi 4:5 (Feed)'
+                              : 'Buat Versi 9:16 (Reels)'}
+                          </span>
+                        </button>
+                      )}
+                      {onNextEpisode && (
+                        <button
+                          type="button"
+                          onClick={onNextEpisode}
+                          className="min-h-[42px] flex items-center justify-center gap-1.5 rounded-xl bg-[#E5C670]/15 border border-[#E5C670]/45 text-[#8A6623] dark:text-[#E5C670] text-xs font-semibold hover:bg-[#E5C670]/22 transition-colors cursor-pointer px-3"
+                        >
+                          <SkipForward className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">
+                            {nextEpisodeLabel
+                              ? `Lanjut ${nextEpisodeLabel}`
+                              : 'Lanjut Episode Berikutnya'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {isTestRender && (
+                    <p className="text-[11px] rounded-lg bg-[#E5C670]/12 border border-[#E5C670]/35 px-3 py-2 text-[#8A6623] dark:text-[#E5C670]">
+                      Ini hanya uji render 3 detik (tidak mengunci ayat &amp; tidak disimpan ke Riwayat).
+                    </p>
+                  )}
                 </div>
 
                 {/* Caption Otomatis */}

@@ -1,8 +1,12 @@
 import type {
   AmbientEffectId,
   AmbientSoundId,
+  ArabicFontId,
+  BgFilterId,
   BgMotionId,
+  FrameStyleOverride,
   HighlightStyle,
+  MomentPresetId,
   MoodId,
   ProgressBarPosition,
   TransitionStyle,
@@ -317,7 +321,156 @@ export interface SurahThemeRecommendation {
   progressBarPosition: ProgressBarPosition;
   ambientEffect: AmbientEffectId;
   bgMotion: BgMotionId;
+  reciterId?: string;
+  arabicFont?: ArabicFontId;
+  frameStyleOverride?: FrameStyleOverride;
+  bgFilter?: BgFilterId;
+  playbackRate?: number;
   reason: string;
+}
+
+export const ARABIC_FONT_OPTIONS: { id: ArabicFontId; label: string; family: string }[] = [
+  { id: 'amiri', label: 'Amiri', family: '"Amiri Quran", "Scheherazade New", serif' },
+  { id: 'scheherazade', label: 'Scheherazade', family: '"Scheherazade New", "Amiri Quran", serif' },
+  { id: 'naskh', label: 'Naskh', family: '"Noto Naskh Arabic", "Amiri Quran", serif' },
+];
+
+export function getArabicFontFamily(id?: ArabicFontId): string {
+  return ARABIC_FONT_OPTIONS.find((f) => f.id === id)?.family ?? ARABIC_FONT_OPTIONS[0].family;
+}
+
+export const FRAME_STYLE_OPTIONS: { id: FrameStyleOverride; label: string }[] = [
+  { id: 'auto', label: 'Otomatis' },
+  { id: 'mihrab', label: 'Mihrab' },
+  { id: 'geometric', label: 'Geometris' },
+  { id: 'thin', label: 'Klasik' },
+  { id: 'editorial', label: 'Garis' },
+  { id: 'none', label: 'Tanpa' },
+];
+
+export const BG_FILTER_OPTIONS: { id: BgFilterId; label: string }[] = [
+  { id: 'none', label: 'Asli' },
+  { id: 'warm-gold', label: 'Hangat Emas' },
+  { id: 'cool-night', label: 'Dingin Malam' },
+  { id: 'calm-sepia', label: 'Sepia Tenang' },
+  { id: 'mono-elegant', label: 'Monokrom' },
+];
+
+export interface MomentPreset {
+  id: MomentPresetId;
+  label: string;
+  timeHint: string;
+  moods: MoodId[];
+  templateId: VideoTemplateId;
+  backdropId: number;
+  gradientId: string;
+  reciterId: string;
+  arabicFont: ArabicFontId;
+  frameStyleOverride: FrameStyleOverride;
+  bgFilter: BgFilterId;
+  ambientEffect: AmbientEffectId;
+  ambientSound: AmbientSoundId;
+  playbackRate: number;
+  scrimOpacity: number;
+}
+
+export const MOMENT_PRESETS: MomentPreset[] = [
+  {
+    id: 'subuh',
+    label: 'Subuh',
+    timeHint: '04:00–06:30',
+    moods: ['cahaya', 'pagi-petang', 'doa', 'sholat'],
+    templateId: 'safir-langit',
+    backdropId: 5,
+    gradientId: 'safir',
+    reciterId: 'Alafasy_128kbps',
+    arabicFont: 'amiri',
+    frameStyleOverride: 'mihrab',
+    bgFilter: 'cool-night',
+    ambientEffect: 'god-rays',
+    ambientSound: 'dawn',
+    playbackRate: 1,
+    scrimOpacity: 0.60,
+  },
+  {
+    id: 'dhuha',
+    label: 'Dhuha',
+    timeHint: '07:00–11:00',
+    moods: ['rezeki', 'motivasi', 'karir', 'syukur', 'ilmu'],
+    templateId: 'fajar-emas',
+    backdropId: 8,
+    gradientId: 'fajar',
+    reciterId: 'Yasser_Ad-Dussary_128kbps',
+    arabicFont: 'scheherazade',
+    frameStyleOverride: 'editorial',
+    bgFilter: 'warm-gold',
+    ambientEffect: 'god-rays',
+    ambientSound: 'dawn',
+    playbackRate: 1,
+    scrimOpacity: 0.58,
+  },
+  {
+    id: 'jumat',
+    label: 'Jumat',
+    timeHint: 'Berkah Jumat',
+    moods: ['sedekah', 'doa', 'syukur', 'akhlak', 'keluarga'],
+    templateId: 'klasik-mihrab',
+    backdropId: 0,
+    gradientId: 'zamrud',
+    reciterId: 'Abdurrahmaan_As-Sudais_192kbps',
+    arabicFont: 'amiri',
+    frameStyleOverride: 'geometric',
+    bgFilter: 'warm-gold',
+    ambientEffect: 'dust',
+    ambientSound: 'forest',
+    playbackRate: 1,
+    scrimOpacity: 0.64,
+  },
+  {
+    id: 'malam',
+    label: 'Malam',
+    timeHint: '18:30–22:00',
+    moods: ['ketenangan', 'sabar', 'healing', 'maaf', 'orangtua'],
+    templateId: 'hutan-embun',
+    backdropId: 10,
+    gradientId: 'embun',
+    reciterId: 'Minshawy_Murattal_128kbps',
+    arabicFont: 'amiri',
+    frameStyleOverride: 'thin',
+    bgFilter: 'cool-night',
+    ambientEffect: 'stars',
+    ambientSound: 'rain',
+    playbackRate: 0.95,
+    scrimOpacity: 0.62,
+  },
+  {
+    id: 'tidur',
+    label: 'Sebelum Tidur',
+    timeHint: '22:00–03:30',
+    moods: ['malam', 'ketenangan', 'healing', 'akhirat'],
+    templateId: 'malam-lail',
+    backdropId: 13,
+    gradientId: 'lail',
+    reciterId: 'Husary_128kbps',
+    arabicFont: 'naskh',
+    frameStyleOverride: 'mihrab',
+    bgFilter: 'cool-night',
+    ambientEffect: 'moonlight',
+    ambientSound: 'night',
+    playbackRate: 0.9,
+    scrimOpacity: 0.66,
+  },
+];
+
+export function getMomentPresetForCurrentTime(date = new Date()): MomentPreset {
+  if (date.getDay() === 5 && date.getHours() >= 6 && date.getHours() < 15) {
+    return MOMENT_PRESETS.find((m) => m.id === 'jumat')!;
+  }
+  const h = date.getHours();
+  if (h >= 4 && h < 7) return MOMENT_PRESETS.find((m) => m.id === 'subuh')!;
+  if (h >= 7 && h < 16) return MOMENT_PRESETS.find((m) => m.id === 'dhuha')!;
+  if (h >= 16 && h < 22) return MOMENT_PRESETS.find((m) => m.id === 'malam')!;
+  return MOMENT_PRESETS.find((m) => m.id === 'tidur')!;
 }
 
 export const AMBIENT_EFFECT_OPTIONS: { id: AmbientEffectId; label: string }[] = [
@@ -967,10 +1120,90 @@ function refineEffectByTranslationKeywords(
   return base;
 }
 
+function pickSmartReciterAndStyle(
+  rec: SurahThemeRecommendation,
+  mood?: MoodId,
+  translationText?: string
+): SurahThemeRecommendation {
+  const len = (translationText || '').length;
+  // Deterministic pairing of qari vocal mood, Arabic calligraphy, frame & gentle color grade
+  let reciterId = 'Alafasy_128kbps';
+  let arabicFont: ArabicFontId = 'amiri';
+  let frameStyleOverride: FrameStyleOverride = 'auto';
+  let bgFilter: BgFilterId = 'none';
+  let playbackRate = 1;
+
+  if (mood === 'healing' || mood === 'malam' || mood === 'kesehatan' || mood === 'maaf' || mood === 'sabar') {
+    reciterId = 'Minshawy_Murattal_128kbps';
+    arabicFont = 'amiri';
+    frameStyleOverride = 'thin';
+    bgFilter = 'cool-night';
+    playbackRate = len > 240 ? 1 : 0.95;
+  } else if (mood === 'motivasi' || mood === 'karir' || mood === 'pemuda' || mood === 'harapan') {
+    reciterId = 'Yasser_Ad-Dussary_128kbps';
+    arabicFont = 'scheherazade';
+    frameStyleOverride = 'editorial';
+    bgFilter = 'warm-gold';
+    playbackRate = 1.05;
+  } else if (mood === 'akhirat' || mood === 'sholat' || mood === 'pagi-petang') {
+    reciterId = 'Abdul_Basit_Murattal_192kbps';
+    arabicFont = 'amiri';
+    frameStyleOverride = 'mihrab';
+    bgFilter = 'mono-elegant';
+    playbackRate = 1;
+  } else if (mood === 'kejujuran' || mood === 'ilmu' || mood === 'akhlak') {
+    reciterId = 'Husary_128kbps';
+    arabicFont = 'naskh';
+    frameStyleOverride = 'geometric';
+    bgFilter = 'calm-sepia';
+    playbackRate = 1;
+  } else if (mood === 'doa' || mood === 'orangtua' || mood === 'keluarga' || mood === 'jodoh') {
+    reciterId = 'Alafasy_128kbps';
+    arabicFont = 'amiri';
+    frameStyleOverride = 'mihrab';
+    bgFilter = 'warm-gold';
+    playbackRate = 0.95;
+  } else if (rec.templateId === 'obsidian-perak') {
+    reciterId = 'Abdurrahmaan_As-Sudais_192kbps';
+    arabicFont = 'naskh';
+    frameStyleOverride = 'editorial';
+    bgFilter = 'mono-elegant';
+  } else if (rec.templateId === 'malam-lail' || rec.templateId === 'samudra-dalam') {
+    reciterId = 'Minshawy_Murattal_128kbps';
+    arabicFont = 'amiri';
+    frameStyleOverride = 'mihrab';
+    bgFilter = 'cool-night';
+  } else if (rec.templateId === 'kertas-hangat' || rec.templateId === 'fajar-emas') {
+    reciterId = 'Husary_128kbps';
+    arabicFont = 'naskh';
+    frameStyleOverride = 'geometric';
+    bgFilter = 'calm-sepia';
+  } else if (rec.templateId === 'senja-terakota') {
+    reciterId = 'Yasser_Ad-Dussary_128kbps';
+    arabicFont = 'scheherazade';
+    frameStyleOverride = 'editorial';
+    bgFilter = 'warm-gold';
+  } else if (rec.templateId === 'klasik-mihrab' || rec.templateId === 'marjan-hangat') {
+    reciterId = 'Alafasy_128kbps';
+    arabicFont = 'amiri';
+    frameStyleOverride = 'mihrab';
+    bgFilter = 'warm-gold';
+  }
+
+  return {
+    ...rec,
+    reciterId,
+    arabicFont,
+    frameStyleOverride,
+    bgFilter,
+    playbackRate,
+  };
+}
+
 /**
- * Matches theme, template, backdrop, ambient sound, AND realistic effect using the
- * ayah's mood first, falling back to surah theme group, then refining via actual
- * Indonesian translation keywords (100% deterministic, zero AI).
+ * Matches theme, template, backdrop, ambient sound, realistic effect, qari, font,
+ * frame & color filter using the ayah's mood first, falling back to surah theme group,
+ * then refining via actual Indonesian translation keywords (100% deterministic, zero AI).
  */
 export function getAyahThemeRecommendation(
   surahNumber: number,
@@ -982,7 +1215,8 @@ export function getAyahThemeRecommendation(
     explicitMood && explicitMood !== 'pilihan'
       ? getThemeRecommendationForMood(explicitMood)
       : getSurahThemeRecommendation(surahNumber);
-  return refineEffectByTranslationKeywords(base, translationText);
+  const refined = refineEffectByTranslationKeywords(base, translationText);
+  return pickSmartReciterAndStyle(refined, explicitMood, translationText);
 }
 
 export function getTemplateById(id: VideoTemplateId): VideoTemplate {

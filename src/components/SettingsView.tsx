@@ -377,6 +377,21 @@ export function SettingsView({
                         ? 'Aplikasi terpasang memakai kunci Debug sementara, sedangkan rilis baru sudah memakai Keystore permanen. Cadangkan data (.json), hapus versi lama sekali ini, lalu semua update berikutnya aman timpa tanpa uninstall.'
                         : 'Tanda tangan Keystore rilis berbeda dari APK yang sedang terpasang. Pastikan 4 GitHub Secrets tidak diganti.'}
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          const res = downloadBackupJson();
+                          onNotify(`Cadangan diunduh (${res.summary})`);
+                        } catch {
+                          onNotify('Gagal membuat file cadangan.');
+                        }
+                      }}
+                      className="mt-1 inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-lg bg-white dark:bg-[#0D201E] border border-amber-500/45 text-[11px] font-semibold cursor-pointer"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Cadangkan Data (.json)</span>
+                    </button>
                   </div>
                 ) : (
                   <div className="rounded-lg bg-emerald-600/12 border border-emerald-600/35 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
@@ -620,6 +635,53 @@ export function SettingsView({
                 className="w-full min-h-[42px] rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/12 dark:border-white/12 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
               />
             </div>
+          </div>
+
+          <div className="space-y-3 pt-4 border-t border-[#14201D]/8 dark:border-white/8">
+            <label className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F4EF] dark:bg-[#061312] px-3.5 py-3 cursor-pointer">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold">Sinkronisasi Otomatis Lengkap</p>
+                <p className="text-[11px] opacity-65">
+                  Saat memilih ayat baru, otomatis sesuaikan tema, template, qari, font Arab, bingkai, filter warna &amp; suara latar.
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={settings.autoPickFullStack !== false}
+                onChange={(e) => onUpdateSettings({ autoPickFullStack: e.target.checked })}
+                className="h-4 w-4 accent-[#E5C670] shrink-0 cursor-pointer"
+              />
+            </label>
+
+            {(() => {
+              const offsetEntries = Object.entries(settings.reciterSyncOffsets ?? {}).filter(
+                ([, val]) => typeof val === 'number' && Math.abs(val) > 0.001
+              );
+              return (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F6F4EF] dark:bg-[#061312] px-3.5 py-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">Kalibrasi Sinkronisasi Qari</p>
+                    <p className="text-[11px] opacity-65 tabular-nums">
+                      {offsetEntries.length === 0
+                        ? 'Belum ada offset tersimpan (diatur dari slider Geser Sinkron di Studio).'
+                        : `${offsetEntries.length} qari memiliki offset sinkronisasi tersimpan.`}
+                    </p>
+                  </div>
+                  {offsetEntries.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateSettings({ reciterSyncOffsets: {} });
+                        onNotify('Semua kalibrasi sinkronisasi qari direset');
+                      }}
+                      className="min-h-[34px] px-3 rounded-lg border border-[#14201D]/15 dark:border-white/15 text-[11px] font-medium hover:bg-red-500/10 hover:text-red-500 cursor-pointer shrink-0"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </section>
 

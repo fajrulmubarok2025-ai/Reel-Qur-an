@@ -1,7 +1,7 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import { REEL_BACKDROPS } from '../data/backdrops';
 import { getAudioUrl } from '../data/reciters';
-import { getGradientById, getTemplateById } from '../data/templates';
+import { getArabicFontFamily, getGradientById, getTemplateById } from '../data/templates';
 import type {
   AspectRatioId,
   HighlightStyle,
@@ -45,6 +45,7 @@ export interface RenderFrameState {
   overallProgress?: number; // 0..1 across whole video
   fadeAlpha: number; // 0..1 transition opacity
   bgMedia?: HTMLImageElement | HTMLVideoElement | null;
+  watermarkImg?: HTMLImageElement | null;
 }
 
 export interface AudioSpeechAnalysis {
@@ -540,6 +541,26 @@ export function drawReelFrame(
   }
   ctx.restore();
 
+  // 1b. Optional lightweight background color filter (Android WebView safe — no heavy CSS blur/filter passes)
+  const bgFilter = config.bgFilter ?? 'none';
+  if (bgFilter !== 'none') {
+    ctx.save();
+    if (bgFilter === 'warm-gold') {
+      ctx.fillStyle = 'rgba(186, 132, 48, 0.16)';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+    } else if (bgFilter === 'cool-night') {
+      ctx.fillStyle = 'rgba(18, 48, 92, 0.22)';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+    } else if (bgFilter === 'calm-sepia') {
+      ctx.fillStyle = 'rgba(112, 82, 48, 0.22)';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+    } else if (bgFilter === 'mono-elegant') {
+      ctx.fillStyle = 'rgba(20, 22, 26, 0.34)';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+    }
+    ctx.restore();
+  }
+
   // 2. Measured contrast scrim overlay + soft ambient vignette
   const scrimAlpha =
     config.background.kind === 'gradient'
@@ -948,14 +969,19 @@ export function drawReelFrame(
   const frameBottomMargin = hasBottomFooter ? (isCompactH ? 114 : 132) : isCompactH ? 64 : 94;
   const frameTopMargin = isCompactH ? 58 : 118;
 
+  const effectiveFrame =
+    config.frameStyleOverride && config.frameStyleOverride !== 'auto'
+      ? config.frameStyleOverride
+      : tpl.frameStyle;
+
   ctx.save();
-  if (tpl.frameStyle === 'thin') {
+  if (effectiveFrame === 'thin') {
     const pad = (isCompactH ? 44 : 64) * scale;
     const bottomPad = (hasBottomFooter ? (isCompactH ? 114 : 132) : isCompactH ? 44 : 64) * scale;
     ctx.strokeStyle = tpl.isLightSurface ? 'rgba(154,116,38,0.28)' : 'rgba(229,198,112,0.32)';
     ctx.lineWidth = Math.max(1.5, 2.2 * scale);
     ctx.strokeRect(pad, pad, canvasW - pad * 2, canvasH - pad - bottomPad);
-  } else if (tpl.frameStyle === 'editorial') {
+  } else if (effectiveFrame === 'editorial') {
     const padX = 76 * scale;
     const topLineY = frameTopMargin * scale;
     const bottomLineY =
@@ -968,7 +994,34 @@ export function drawReelFrame(
     ctx.moveTo(padX, bottomLineY);
     ctx.lineTo(canvasW - padX, bottomLineY);
     ctx.stroke();
-  } else if (tpl.frameStyle === 'mihrab') {
+  } else if (effectiveFrame === 'geometric') {
+    const pad = (isCompactH ? 42 : 60) * scale;
+    const innerPad = pad + 14 * scale;
+    const bottomPad = (hasBottomFooter ? (isCompactH ? 114 : 132) : isCompactH ? 42 : 60) * scale;
+    const innerBottom = bottomPad + 14 * scale;
+    ctx.strokeStyle = tpl.accentColor;
+    ctx.globalAlpha = 0.44;
+    ctx.lineWidth = Math.max(1.5, 2.4 * scale);
+    ctx.strokeRect(pad, pad, canvasW - pad * 2, canvasH - pad - bottomPad);
+    ctx.globalAlpha = 0.24;
+    ctx.lineWidth = Math.max(1, 1.4 * scale);
+    ctx.strokeRect(innerPad, innerPad, canvasW - innerPad * 2, canvasH - innerPad - innerBottom);
+    const dm = 9 * scale;
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = tpl.accentColor;
+    for (const [cx, cy] of [
+      [canvasW / 2, pad],
+      [canvasW / 2, canvasH - bottomPad],
+    ]) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - dm);
+      ctx.lineTo(cx + dm, cy);
+      ctx.lineTo(cx, cy + dm);
+      ctx.lineTo(cx - dm, cy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (effectiveFrame === 'mihrab') {
     // Signature Islamic pointed arch inspired by the official Reel Quran icon
     const padX = (isCompactH ? 56 : 74) * scale;
     const archBottom = canvasH - frameBottomMargin * scale;
@@ -992,8 +1045,30 @@ export function drawReelFrame(
   ctx.restore();
 
   // Optional delicate Islamic geometric corner ornaments (follows template accentColor)
-  if (config.cornerOrnament !== false && tpl.frameStyle !== 'none') {
+  if (config.cornerOrnament !== false && effectiveFrame !== 'none') {
     drawCornerOrnaments(ctx, canvasW, canvasH, scale, tpl, hasBottomFooter, isCompactH);
+  }
+
+  // Optional PNG Logo Watermark
+  if (frame.watermarkImg) {
+    const wmSize = Math.max(36, Math.min(160, config.watermarkSize ?? 84)) * scale;
+    const wmAlpha = Math.max(0.15, Math.min(1, config.watermarkOpacity ?? 0.78));
+    const marginX = 64 * scale;
+    const marginTop = (isCompactH ? 56 : 112) * scale;
+    const marginBot = (hasBottomFooter ? (isCompactH ? 130 : 165) : isCompactH ? 56 : 112) * scale;
+    const ratio =
+      frame.watermarkImg.naturalWidth > 0 && frame.watermarkImg.naturalHeight > 0
+        ? frame.watermarkImg.naturalWidth / frame.watermarkImg.naturalHeight
+        : 1;
+    const drawW = ratio >= 1 ? wmSize : wmSize * ratio;
+    const drawH = ratio >= 1 ? wmSize / ratio : wmSize;
+    const corner = config.watermarkCorner ?? 'top-right';
+    const x = corner.endsWith('left') ? marginX : canvasW - marginX - drawW;
+    const y = corner.startsWith('top') ? marginTop : canvasH - marginBot - drawH;
+    ctx.save();
+    ctx.globalAlpha = wmAlpha;
+    ctx.drawImage(frame.watermarkImg, x, y, drawW, drawH);
+    ctx.restore();
   }
 
   // 4. Account Handle & Social Media Bar (anchored at very bottom or top safe area)
@@ -1035,7 +1110,7 @@ export function drawReelFrame(
     ctx.globalAlpha = easeAlpha;
     ctx.translate(0, glideOffsetY);
   }
-  if (!tpl.isLightSurface) {
+  if (!tpl.isLightSurface && !config.safeRenderMode) {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.34)';
     ctx.shadowBlur = 8 * scale;
     ctx.shadowOffsetY = 2 * scale;
@@ -1071,7 +1146,9 @@ export function drawReelFrame(
       : estimateActiveWordIndex(displayArabic, visualChunk.chunkProgress);
 
   // Measure Arabic block (uses active visual chunk when long-ayah split is enabled)
-  const baseArabicPx = config.arabicSize * scale;
+  const arabicFontFamily = getArabicFontFamily(config.arabicFont);
+  const isQuoteCard = Boolean(config.quoteCardMode);
+  const baseArabicPx = (isQuoteCard ? Math.min(54, config.arabicSize * 0.78) : config.arabicSize) * scale;
   const adaptiveArabicPx =
     displayArabic.length > 220
       ? baseArabicPx * 0.72
@@ -1082,8 +1159,8 @@ export function drawReelFrame(
   let arabicLines: ArabicWordToken[][] = [];
   let arabicSpaceW = 0;
 
-  if (config.showArabic) {
-    ctx.font = `400 ${adaptiveArabicPx}px "Amiri Quran", "Scheherazade New", serif`;
+  if (config.showArabic && !isQuoteCard) {
+    ctx.font = `400 ${adaptiveArabicPx}px ${arabicFontFamily}`;
     arabicSpaceW = Math.max(14 * scale, ctx.measureText(' ').width * 1.35);
     arabicLines = wrapArabicWords(ctx, displayArabic, contentMaxW, arabicSpaceW);
   }
@@ -1092,14 +1169,14 @@ export function drawReelFrame(
   const transPx = Math.max(20, config.translationSize - 4) * scale;
   const transLineH = transPx * 1.55;
   let transLines: string[] = [];
-  if (config.showTransliteration && visualChunk.transliteration) {
+  if (config.showTransliteration && visualChunk.transliteration && !isQuoteCard) {
     ctx.font = `italic 400 ${transPx}px "Plus Jakarta Sans", sans-serif`;
     transLines = wrapLtrLines(ctx, visualChunk.transliteration, contentMaxW, 4);
   }
 
   // Measure Translation block(s)
-  const trPx = config.translationSize * scale;
-  const trLineH = trPx * 1.58;
+  const trPx = (isQuoteCard ? Math.max(38, config.translationSize * 1.36) : config.translationSize) * scale;
+  const trLineH = trPx * (isQuoteCard ? 1.52 : 1.58);
   let trIdLines: string[] = [];
   let trEnLines: string[] = [];
   if (config.showTranslation) {
@@ -1160,7 +1237,7 @@ export function drawReelFrame(
   if (config.showArabic && arabicLines.length > 0) {
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
-    ctx.font = `400 ${adaptiveArabicPx}px "Amiri Quran", "Scheherazade New", serif`;
+    ctx.font = `400 ${adaptiveArabicPx}px ${arabicFontFamily}`;
 
     for (const line of arabicLines) {
       const lineTotalW =
@@ -2014,17 +2091,23 @@ async function renderWithWebCodecsMp4(params: {
   ctx: CanvasRenderingContext2D;
   config: StudioConfig;
   bgMedia: HTMLImageElement | null;
+  watermarkImg?: HTMLImageElement | null;
   segments: TimelineSegment[];
   totalDurationSec: number;
   rate: number;
   signal?: AbortSignal;
   onProgress?: (p: RenderProgress) => void;
 }): Promise<Blob | null> {
-  const { canvas, ctx, config, bgMedia, segments, totalDurationSec, rate, signal, onProgress } =
+  const { canvas, ctx, config, bgMedia, watermarkImg, segments, totalDurationSec, rate, signal, onProgress } =
     params;
 
-  const fps = 30;
-  const bitrate = config.quality === '1080p' ? 5_000_000 : 2_800_000;
+  const isSafe = Boolean(config.safeRenderMode);
+  const fps = isSafe ? 24 : 30;
+  const bitrate = isSafe
+    ? 1_900_000
+    : config.quality === '1080p'
+      ? 5_000_000
+      : 2_800_000;
   const videoCfg = await pickWebCodecsVideoConfig(canvas.width, canvas.height, bitrate, fps);
   const audioChoice = await pickWebCodecsAudioConfig();
 
@@ -2045,7 +2128,21 @@ async function renderWithWebCodecsMp4(params: {
     const src = offlineCtx.createBufferSource();
     src.buffer = seg.buffer;
     src.playbackRate.value = rate;
-    src.connect(offlineCtx.destination);
+    if (config.normalizeAudio !== false) {
+      // Per-segment peak leveling so quiet/loud reciters always stay consistent
+      let peak = 0;
+      const ch0 = seg.buffer.getChannelData(0);
+      for (let s = 0; s < ch0.length; s += 8) {
+        const v = Math.abs(ch0[s]);
+        if (v > peak) peak = v;
+      }
+      const normGain = offlineCtx.createGain();
+      normGain.gain.value = peak > 0.02 ? Math.min(2.2, Math.max(0.55, 0.86 / peak)) : 1;
+      src.connect(normGain);
+      normGain.connect(offlineCtx.destination);
+    } else {
+      src.connect(offlineCtx.destination);
+    }
     src.start(seg.startSec);
   }
   const ambGainVal = getEffectiveAmbientGain(config.ambientSound, config.ambientVolume);
@@ -2140,6 +2237,7 @@ async function renderWithWebCodecsMp4(params: {
         overallProgress,
         fadeAlpha,
         bgMedia,
+        watermarkImg,
       });
 
       const frame = new VideoFrame(canvas, {
@@ -2255,9 +2353,10 @@ export async function renderReelVideo(params: {
   ayahs: ReelAyah[];
   config: StudioConfig;
   signal?: AbortSignal;
+  maxDurationSec?: number;
   onProgress?: (p: RenderProgress) => void;
 }): Promise<RenderResult> {
-  const { ayahs, config, signal, onProgress } = params;
+  const { ayahs, config, signal, maxDurationSec, onProgress } = params;
   if (ayahs.length === 0) {
     throw new Error('Pilih minimal satu ayat untuk dibuat menjadi video.');
   }
@@ -2282,6 +2381,15 @@ export async function renderReelVideo(params: {
     const preset =
       REEL_BACKDROPS[config.background.presetId % REEL_BACKDROPS.length] ?? REEL_BACKDROPS[0];
     bgMedia = await loadImageElement(preset.src);
+  }
+
+  let watermarkImg: HTMLImageElement | null = null;
+  if (config.watermarkDataUrl) {
+    try {
+      watermarkImg = await loadImageElement(config.watermarkDataUrl);
+    } catch {
+      watermarkImg = null;
+    }
   }
 
   if (signal?.aborted) throw new Error('Pembuatan video dibatalkan.');
@@ -2417,15 +2525,20 @@ export async function renderReelVideo(params: {
     cursor += outroSec + 0.2;
   }
 
-  const totalDurationSec = Math.max(
+  const rawTotalDurationSec = Math.max(
     1,
     cursor - (outroSec > 0 || hikmahSec > 0 ? 0.2 : gapSec) + tailOutSec
   );
+  const totalDurationSec =
+    typeof maxDurationSec === 'number' && maxDurationSec > 0
+      ? Math.min(rawTotalDurationSec, Math.max(2, maxDurationSec))
+      : rawTotalDurationSec;
 
-  // Prepare offscreen canvas at target aspect ratio & resolution
+  // Prepare offscreen canvas at target aspect ratio & resolution (safeRenderMode forces 720p for Android stability)
+  const effectiveQuality: VideoQuality = config.safeRenderMode ? '720p' : config.quality;
   const { width: canvasW, height: canvasH } = getCanvasDimensions(
     config.aspectRatio,
-    config.quality
+    effectiveQuality
   );
   const canvas = document.createElement('canvas');
   canvas.width = canvasW;
@@ -2444,14 +2557,15 @@ export async function renderReelVideo(params: {
     progress: 0.25,
     fadeAlpha: 1,
     bgMedia,
+    watermarkImg,
   });
 
   const thumbCanvas = document.createElement('canvas');
   thumbCanvas.width = 270;
-  thumbCanvas.height = 480;
+  thumbCanvas.height = Math.round(270 * (canvasH / canvasW));
   const tCtx = thumbCanvas.getContext('2d');
   tCtx?.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-  const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.78);
+  const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.8);
 
   // Use deterministic WebCodecs + mp4-muxer for photo/gradient backgrounds (fixes IG 3s truncation!)
   if (!(bgMedia instanceof HTMLVideoElement)) {
@@ -2461,6 +2575,7 @@ export async function renderReelVideo(params: {
         ctx,
         config,
         bgMedia,
+        watermarkImg,
         segments,
         totalDurationSec,
         rate,
@@ -2477,8 +2592,11 @@ export async function renderReelVideo(params: {
         };
       }
     } catch (err) {
-      void audioCtx.close();
-      throw err;
+      if (!config.safeRenderMode) {
+        void audioCtx.close();
+        throw err;
+      }
+      // In Android Safe Mode, gracefully fall back to MediaRecorder if WebCodecs fails
     }
   }
 
@@ -2662,6 +2780,7 @@ export async function renderReelVideo(params: {
         overallProgress,
         fadeAlpha,
         bgMedia,
+        watermarkImg,
       });
 
       if (typeof videoTrack?.requestFrame === 'function') {
@@ -2703,5 +2822,57 @@ export async function renderReelVideo(params: {
     durationSec: Math.round(totalDurationSec * 10) / 10,
     thumbnailDataUrl,
   };
+}
+
+/**
+ * Exports a crisp 1-click Cover / Thumbnail PNG matching the active template, frame,
+ * font, color filter, and backdrop for Reels / TikTok / YouTube Shorts uploads.
+ */
+export async function renderCoverPngDataUrl(params: {
+  ayah: ReelAyah;
+  config: StudioConfig;
+  rangeLabel?: string;
+}): Promise<string> {
+  const { ayah, config, rangeLabel } = params;
+  try {
+    await document.fonts?.ready;
+  } catch {
+    // Continue safely
+  }
+  const { width, height } = getCanvasDimensions(config.aspectRatio, config.quality);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Kanvas sampul tidak tersedia.');
+
+  let bgMedia: HTMLImageElement | null = null;
+  if (config.background.kind === 'photo' && config.background.customUrl) {
+    bgMedia = await loadImageElement(config.background.customUrl).catch(() => null);
+  } else if (config.background.kind === 'preset') {
+    const preset =
+      REEL_BACKDROPS[config.background.presetId % REEL_BACKDROPS.length] ?? REEL_BACKDROPS[0];
+    bgMedia = await loadImageElement(preset.src).catch(() => null);
+  }
+
+  let watermarkImg: HTMLImageElement | null = null;
+  if (config.watermarkDataUrl) {
+    watermarkImg = await loadImageElement(config.watermarkDataUrl).catch(() => null);
+  }
+
+  drawReelFrame(ctx, width, height, { ...config, progressBarPosition: 'none' }, {
+    phase: 'ayah',
+    ayah,
+    ayahIndex: 0,
+    totalAyahs: 1,
+    rangeLabel,
+    progress: 0.25,
+    overallProgress: 0.35,
+    fadeAlpha: 1,
+    bgMedia,
+    watermarkImg,
+  });
+
+  return canvas.toDataURL('image/png');
 }
 

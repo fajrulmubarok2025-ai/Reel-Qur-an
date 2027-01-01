@@ -92,6 +92,16 @@ export type CaptionPlatform = 'instagram' | 'tiktok' | 'shorts' | 'whatsapp';
 
 export type SocialPlatformId = 'instagram' | 'tiktok' | 'facebook' | 'youtube' | 'whatsapp';
 
+export type ArabicFontId = 'amiri' | 'scheherazade' | 'naskh';
+
+export type FrameStyleOverride = 'auto' | 'none' | 'thin' | 'mihrab' | 'editorial' | 'geometric';
+
+export type BgFilterId = 'none' | 'warm-gold' | 'cool-night' | 'calm-sepia' | 'mono-elegant';
+
+export type WatermarkCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+export type MomentPresetId = 'subuh' | 'dhuha' | 'jumat' | 'malam' | 'tidur';
+
 export interface BackgroundConfig {
   kind: 'preset' | 'gradient' | 'photo' | 'video';
   presetId: number;
@@ -144,6 +154,16 @@ export interface StudioConfig {
   ambientEffect?: AmbientEffectId;
   bgMotion?: BgMotionId;
   audioSyncOffsetSec?: number; // -0.8 .. +0.8 fine-tune highlight timing per qari
+  arabicFont?: ArabicFontId;
+  frameStyleOverride?: FrameStyleOverride;
+  bgFilter?: BgFilterId;
+  safeRenderMode?: boolean;
+  normalizeAudio?: boolean;
+  quoteCardMode?: boolean;
+  watermarkDataUrl?: string;
+  watermarkOpacity?: number; // 0.25 .. 1
+  watermarkSize?: number; // 48 .. 140 logical px on 1080w canvas
+  watermarkCorner?: WatermarkCorner;
 }
 
 export interface StylePreset {
@@ -191,6 +211,14 @@ export interface StylePreset {
   ambientEffect?: AmbientEffectId;
   bgMotion?: BgMotionId;
   audioSyncOffsetSec?: number;
+  arabicFont?: ArabicFontId;
+  frameStyleOverride?: FrameStyleOverride;
+  bgFilter?: BgFilterId;
+  normalizeAudio?: boolean;
+  quoteCardMode?: boolean;
+  watermarkOpacity?: number;
+  watermarkSize?: number;
+  watermarkCorner?: WatermarkCorner;
 }
 
 export interface BookmarkedAyah {
@@ -296,6 +324,8 @@ export interface AppSettings {
   dailyReminderEnabled: boolean;
   dailyReminderTime: string; // HH:mm
   lastReminderDate: string | null; // YYYY-MM-DD
+  reciterSyncOffsets?: Record<string, number>;
+  autoPickFullStack?: boolean;
 }
 
 export interface UpdateInfo {

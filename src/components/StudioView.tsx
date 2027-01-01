@@ -3,6 +3,8 @@ import {
   Bookmark,
   ChevronDown,
   ChevronUp,
+  Copy,
+  FileText,
   Film,
   Image as ImageIcon,
   Images,
@@ -16,7 +18,10 @@ import {
   Plus,
   RotateCcw,
   Search,
+  ShieldCheck,
+  Shuffle,
   SlidersHorizontal,
+  Sparkles,
   Square,
   Trash2,
   Type,
@@ -31,10 +36,14 @@ import { getReciterById, RECITERS } from '../data/reciters';
 import { getSurahMeta, matchesSurahQuery, SURAHS } from '../data/surahs';
 import {
   AMBIENT_EFFECT_OPTIONS,
+  ARABIC_FONT_OPTIONS,
+  BG_FILTER_OPTIONS,
   BG_MOTION_OPTIONS,
+  FRAME_STYLE_OPTIONS,
   getAyahThemeRecommendation,
   getTemplateById,
   GRADIENT_BACKGROUNDS,
+  MOMENT_PRESETS,
   TRANSITION_OPTIONS,
   VIDEO_TEMPLATES,
 } from '../data/templates';
@@ -45,8 +54,12 @@ import {
   getEffectiveAmbientGain,
 } from '../services/ambientAudio';
 import { getThemeHookSuggestion } from '../services/captionBuilder';
+import { saveImageDataUrlToDevice } from '../services/nativeShare';
+import { buildSrtContent, downloadSrtFile } from '../services/srtExport';
 import {
   createStylePresetFromConfig,
+  decodeStylePresetCode,
+  encodeStylePresetCode,
   loadStylePresets,
   saveStylePresets,
 } from '../services/storage';
@@ -56,6 +69,7 @@ import {
   fetchAndCacheAudioBlob,
   getPreviewDimensions,
   mapAudioTimeToSyncedProgress,
+  renderCoverPngDataUrl,
   type AudioSpeechAnalysis,
   type RenderPhase,
 } from '../services/videoRenderer';
@@ -65,6 +79,7 @@ import type {
   BookmarkedAyah,
   HighlightStyle,
   LanguageMode,
+  MomentPresetId,
   ProgressBarPosition,
   ReelAyah,
   SafeZoneGuide,
@@ -73,6 +88,7 @@ import type {
   StylePreset,
   TextPosition,
   VideoQuality,
+  WatermarkCorner,
 } from '../types/quran';
 
 type StudioTab = 'ayat' | 'template' | 'latar' | 'teks';
@@ -92,7 +108,14 @@ interface StudioViewProps {
   ayahsError: string | null;
   onRetryLoadAyahs: () => void;
   onGenerateVideo: () => void;
+  onTestRender3s?: () => void;
   onOpenCarousel: () => void;
+  onAutoPrepareVideo?: (momentId?: MomentPresetId) => void;
+  onPickFreshRandomAyah?: () => void;
+  reciterSyncOffsets?: Record<string, number>;
+  onSaveReciterSyncOffset?: (reciterId: string, offsetSec: number) => void;
+  autoPickFullStack?: boolean;
+  onToggleAutoPickFullStack?: (enabled: boolean) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -126,7 +149,14 @@ export function StudioView({
   ayahsError,
   onRetryLoadAyahs,
   onGenerateVideo,
+  onTestRender3s,
   onOpenCarousel,
+  onAutoPrepareVideo,
+  onPickFreshRandomAyah,
+  reciterSyncOffsets,
+  onSaveReciterSyncOffset,
+  autoPickFullStack,
+  onToggleAutoPickFullStack,
   onNotify,
 }: StudioViewProps) {
   const [editorTab, setEditorTab] = useState<StudioTab>('ayat');
@@ -142,7 +172,10 @@ export function StudioView({
   const [fontsVersion, setFontsVersion] = useState(0);
   const [stylePresets, setStylePresets] = useState<StylePreset[]>(() => loadStylePresets());
   const [presetNameInput, setPresetNameInput] = useState('');
+  const [presetCodeInput, setPresetCodeInput] = useState('');
+  const [showPresetCodeBox, setShowPresetCodeBox] = useState(false);
   const [showAdvancedEffects, setShowAdvancedEffects] = useState(false);
+  const [savingCover, setSavingCover] = useState(false);
   const [scrubValue, setScrubValue] = useState(28);
 
   const bookmarkedIds = useMemo(() => new Set(bookmarks.map((b) => b.id)), [bookmarks]);
@@ -155,6 +188,8 @@ export function StudioView({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgMediaRef = useRef<HTMLImageElement | HTMLVideoElement | null>(null);
+  const watermarkImgRef = useRef<HTMLImageElement | null>(null);
+  const watermarkInputRef = useRef<HTMLInputElement | null>(null);
   const audioElRef = useRef<HTMLAudioElement | null>(null);
   const ambientCtxRef = useRef<AudioContext | null>(null);
   const ambientSrcRef = useRef<AudioBufferSourceNode | null>(null);
@@ -228,6 +263,20 @@ export function StudioView({
       ambientEffect: surahThemeRec.ambientEffect,
       bgMotion: surahThemeRec.bgMotion,
       slowZoomBg: surahThemeRec.bgMotion !== 'none',
+      ...(surahThemeRec.reciterId
+        ? {
+            reciterId: surahThemeRec.reciterId,
+            audioSyncOffsetSec: reciterSyncOffsets?.[surahThemeRec.reciterId] ?? 0,
+          }
+        : {}),
+      ...(surahThemeRec.arabicFont ? { arabicFont: surahThemeRec.arabicFont } : {}),
+      ...(surahThemeRec.frameStyleOverride
+        ? { frameStyleOverride: surahThemeRec.frameStyleOverride }
+        : {}),
+      ...(surahThemeRec.bgFilter ? { bgFilter: surahThemeRec.bgFilter } : {}),
+      ...(typeof surahThemeRec.playbackRate === 'number'
+        ? { playbackRate: surahThemeRec.playbackRate }
+        : {}),
       background: {
         ...config.background,
         kind:
@@ -243,8 +292,11 @@ export function StudioView({
     }
     const effectLabel =
       AMBIENT_EFFECT_OPTIONS.find((e) => e.id === surahThemeRec.ambientEffect)?.label ?? 'Cahaya';
+    const qariShort = surahThemeRec.reciterId
+      ? getReciterById(surahThemeRec.reciterId).name.split(' ')[0]
+      : selectedReciter.name.split(' ')[0];
     onNotify(
-      `Paket diterapkan: ${recommendedTemplate.name} · ${getAmbientSoundLabel(surahThemeRec.ambientSound)} · Efek ${effectLabel}`
+      `Sinkron diterapkan: ${recommendedTemplate.name} · ${qariShort} · Efek ${effectLabel} · ${getAmbientSoundLabel(surahThemeRec.ambientSound)}`
     );
   }, [
     config.ambientVolume,
@@ -252,8 +304,10 @@ export function StudioView({
     isPreviewPlaying,
     onChangeConfig,
     onNotify,
+    reciterSyncOffsets,
     recommendedBackdrop,
     recommendedTemplate.name,
+    selectedReciter.name,
     surahThemeRec,
   ]);
   const toggleSocialPlatform = useCallback(
@@ -371,9 +425,113 @@ export function StudioView({
       audioSyncOffsetSec:
         typeof preset.audioSyncOffsetSec === 'number'
           ? preset.audioSyncOffsetSec
-          : config.audioSyncOffsetSec ?? 0,
+          : reciterSyncOffsets?.[preset.reciterId] ?? config.audioSyncOffsetSec ?? 0,
+      arabicFont: preset.arabicFont ?? config.arabicFont ?? 'amiri',
+      frameStyleOverride: preset.frameStyleOverride ?? config.frameStyleOverride ?? 'auto',
+      bgFilter: preset.bgFilter ?? config.bgFilter ?? 'none',
+      normalizeAudio:
+        typeof preset.normalizeAudio === 'boolean'
+          ? preset.normalizeAudio
+          : config.normalizeAudio !== false,
+      quoteCardMode:
+        typeof preset.quoteCardMode === 'boolean'
+          ? preset.quoteCardMode
+          : Boolean(config.quoteCardMode),
+      watermarkOpacity:
+        typeof preset.watermarkOpacity === 'number'
+          ? preset.watermarkOpacity
+          : config.watermarkOpacity ?? 0.78,
+      watermarkSize:
+        typeof preset.watermarkSize === 'number' ? preset.watermarkSize : config.watermarkSize ?? 84,
+      watermarkCorner: preset.watermarkCorner ?? config.watermarkCorner ?? 'top-right',
     });
     onNotify(`Preset "${preset.name}" diterapkan`);
+  };
+
+  const handleCopyPresetCode = async (preset: StylePreset) => {
+    try {
+      const code = encodeStylePresetCode(preset);
+      await navigator.clipboard.writeText(code);
+      onNotify(`Kode preset "${preset.name}" disalin`);
+    } catch {
+      onNotify('Gagal menyalin kode preset');
+    }
+  };
+
+  const handleImportPresetCode = () => {
+    try {
+      const imported = decodeStylePresetCode(presetCodeInput);
+      const nextList = [imported, ...stylePresets].slice(0, 20);
+      setStylePresets(nextList);
+      saveStylePresets(nextList);
+      setPresetCodeInput('');
+      setShowPresetCodeBox(false);
+      handleApplyPreset(imported);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Kode preset tidak valid.');
+    }
+  };
+
+  const handleSaveCoverPng = async () => {
+    if (ayahs.length === 0 || savingCover) return;
+    setSavingCover(true);
+    try {
+      const rangeLabel =
+        ayahs.length > 1
+          ? `${ayahs[0].ayahNumber}–${ayahs[ayahs.length - 1].ayahNumber}`
+          : `${ayahs[0].ayahNumber}`;
+      const dataUrl = await renderCoverPngDataUrl({
+        ayah: ayahs[Math.min(previewIdx, ayahs.length - 1)] ?? ayahs[0],
+        config,
+        rangeLabel,
+      });
+      const fileName = `reel-quran-${ayahs[0].surahNumber}-${ayahs[0].ayahNumber}-cover.png`;
+      const res = await saveImageDataUrlToDevice({ dataUrl, fileName });
+      onNotify(res.message);
+    } catch {
+      onNotify('Gagal membuat sampul PNG');
+    } finally {
+      setSavingCover(false);
+    }
+  };
+
+  const handleExportSrt = () => {
+    if (ayahs.length === 0) return;
+    const srt = buildSrtContent({ ayahs, languageMode: config.languageMode });
+    const fileName = `reel-quran-${ayahs[0].surahNumber}-${ayahs[0].ayahNumber}${
+      ayahs.length > 1 ? `-${ayahs[ayahs.length - 1].ayahNumber}` : ''
+    }.srt`;
+    downloadSrtFile(fileName, srt);
+    onNotify('File subtitle .srt diunduh (siap impor ke CapCut / VN)');
+  };
+
+  const handleUploadWatermark = (file: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onNotify('Pilih file gambar logo (PNG/JPG/WebP)');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = typeof reader.result === 'string' ? reader.result : '';
+      if (!raw) return;
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 256;
+        const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const cCtx = c.getContext('2d');
+        cCtx?.drawImage(img, 0, 0, c.width, c.height);
+        const compressed = c.toDataURL('image/png');
+        onChangeConfig({ watermarkDataUrl: compressed });
+        onNotify('Watermark logo dipasang');
+      };
+      img.onerror = () => onNotify('Gagal membaca gambar logo');
+      img.src = raw;
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleDeletePreset = (id: string) => {
@@ -455,6 +613,7 @@ export function StudioView({
         overallProgress: (safeIdx + progressVal) / Math.max(1, list.length),
         fadeAlpha: 1,
         bgMedia: bgMediaRef.current,
+        watermarkImg: watermarkImgRef.current,
       });
     },
     []
@@ -607,6 +766,30 @@ export function StudioView({
       active = false;
     };
   }, []);
+
+  // Load optional PNG watermark image into memory for instant live preview
+  useEffect(() => {
+    if (!config.watermarkDataUrl) {
+      watermarkImgRef.current = null;
+      renderCurrentCanvasFrame(previewProgressRef.current, previewIdx, previewPhase);
+      return;
+    }
+    let cancelled = false;
+    const img = new Image();
+    img.onload = () => {
+      if (cancelled) return;
+      watermarkImgRef.current = img;
+      renderCurrentCanvasFrame(previewProgressRef.current, previewIdx, previewPhase);
+    };
+    img.onerror = () => {
+      if (!cancelled) watermarkImgRef.current = null;
+    };
+    img.src = config.watermarkDataUrl;
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.watermarkDataUrl]);
 
   // Re-render preview frame instantly on setting change or font ready
   useEffect(() => {
@@ -1245,6 +1428,21 @@ export function StudioView({
 
           <button
             type="button"
+            disabled={loadingAyahs || ayahs.length === 0 || savingCover}
+            onClick={() => void handleSaveCoverPng()}
+            aria-label="Simpan sampul PNG"
+            title="Simpan Sampul PNG"
+            className="min-h-[46px] min-w-[42px] px-2 inline-flex items-center justify-center rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D2220] opacity-85 hover:opacity-100 hover:border-[#E5C670] transition-colors cursor-pointer shrink-0 disabled:opacity-45"
+          >
+            {savingCover ? (
+              <Loader2 className="h-4 w-4 animate-spin text-[#E5C670]" />
+            ) : (
+              <ImageIcon className="h-4 w-4 text-[#9A7426] dark:text-[#E5C670]" />
+            )}
+          </button>
+
+          <button
+            type="button"
             disabled={loadingAyahs || ayahs.length === 0}
             onClick={() => {
               stopPreview();
@@ -1252,7 +1450,7 @@ export function StudioView({
             }}
             aria-label="Ekspor paket gambar slide"
             title="Ekspor Slide Gambar (JPG/PNG)"
-            className="min-h-[46px] min-w-[44px] px-2.5 inline-flex items-center justify-center rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D2220] opacity-85 hover:opacity-100 hover:border-[#E5C670] transition-colors cursor-pointer shrink-0 disabled:opacity-45"
+            className="min-h-[46px] min-w-[42px] px-2 inline-flex items-center justify-center rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D2220] opacity-85 hover:opacity-100 hover:border-[#E5C670] transition-colors cursor-pointer shrink-0 disabled:opacity-45"
           >
             <Images className="h-4 w-4 text-[#9A7426] dark:text-[#E5C670]" />
           </button>
@@ -1370,6 +1568,63 @@ export function StudioView({
                   </button>
                 </div>
               )}
+
+              {/* 1-Click Smart Auto-Prepare & Moment Presets */}
+              <div className="surface-card rounded-2xl bg-gradient-to-br from-[#06322E] to-[#0B4640] text-[#F3EFE6] border border-[#E5C670]/35 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sparkles className="h-4 w-4 text-[#E5C670] shrink-0" />
+                    <p className="text-xs font-semibold truncate">Siapkan Otomatis 1 Klik</p>
+                  </div>
+                  {onPickFreshRandomAyah && (
+                    <button
+                      type="button"
+                      onClick={onPickFreshRandomAyah}
+                      className="inline-flex items-center gap-1 min-h-[28px] px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-semibold cursor-pointer shrink-0"
+                    >
+                      <Shuffle className="h-3 w-3 text-[#E5C670]" />
+                      <span>Acak Baru</span>
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#F3EFE6]/78">
+                  Pilih otomatis ayat segar, tema, template, qari, font Arab, bingkai, filter warna, efek, dan suara alam yang selaras.
+                </p>
+                {onAutoPrepareVideo && (
+                  <button
+                    type="button"
+                    onClick={() => onAutoPrepareVideo()}
+                    className="w-full min-h-[40px] rounded-xl btn-gold-primary text-xs font-semibold cursor-pointer inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>Pilih Otomatis Ayat + Tema + Qari</span>
+                  </button>
+                )}
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {MOMENT_PRESETS.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => onAutoPrepareVideo?.(m.id)}
+                      className="min-h-[28px] px-2.5 rounded-lg bg-white/10 hover:bg-[#E5C670] hover:text-[#041C1A] text-[10px] font-semibold transition-colors cursor-pointer"
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+                {onToggleAutoPickFullStack && (
+                  <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10 text-[10px] text-[#F3EFE6]/85 cursor-pointer">
+                    <span>Otomatis selaraskan qari, font &amp; gaya saat ganti ayat</span>
+                    <input
+                      type="checkbox"
+                      checked={autoPickFullStack !== false}
+                      onChange={(e) => onToggleAutoPickFullStack(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#E5C670] cursor-pointer"
+                    />
+                  </label>
+                )}
+              </div>
+
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <label
@@ -1818,6 +2073,15 @@ export function StudioView({
                           </button>
                           <button
                             type="button"
+                            onClick={() => void handleCopyPresetCode(preset)}
+                            aria-label={`Salin kode preset ${preset.name}`}
+                            title="Salin kode preset"
+                            className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg opacity-70 hover:opacity-100 hover:bg-white/10 cursor-pointer shrink-0"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleDeletePreset(preset.id)}
                             aria-label={`Hapus preset ${preset.name}`}
                             className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-lg text-red-500 hover:bg-red-500/10 cursor-pointer shrink-0"
@@ -1829,6 +2093,33 @@ export function StudioView({
                     })}
                   </div>
                 )}
+                <div className="pt-2 border-t border-[#14201D]/8 dark:border-white/8 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowPresetCodeBox((v) => !v)}
+                    className="text-[11px] font-medium text-[#9A7426] dark:text-[#E5C670] underline cursor-pointer"
+                  >
+                    {showPresetCodeBox ? 'Tutup impor kode preset' : 'Impor preset dari kode (RQ1:...)'}
+                  </button>
+                  {showPresetCodeBox && (
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={presetCodeInput}
+                        onChange={(e) => setPresetCodeInput(e.target.value)}
+                        placeholder="Tempel kode RQ1:..."
+                        className="flex-1 min-h-[36px] rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/12 dark:border-white/12 px-2.5 text-[11px] font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleImportPresetCode}
+                        className="min-h-[36px] px-3 rounded-xl bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] text-[11px] font-semibold cursor-pointer shrink-0"
+                      >
+                        Impor
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <p className="text-xs text-[#14201D]/65 dark:text-[#F3EFE6]/65">
@@ -2096,7 +2387,16 @@ export function StudioView({
                 <select
                   id="studio-reciter"
                   value={config.reciterId}
-                  onChange={(e) => onChangeConfig({ reciterId: e.target.value })}
+                  onChange={(e) => {
+                    const nextReciterId = e.target.value;
+                    const savedOffset = reciterSyncOffsets?.[nextReciterId];
+                    onChangeConfig({
+                      reciterId: nextReciterId,
+                      ...(typeof savedOffset === 'number'
+                        ? { audioSyncOffsetSec: savedOffset }
+                        : { audioSyncOffsetSec: 0 }),
+                    });
+                  }}
                   className="w-full min-h-[44px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
                 >
                   {RECITERS.map((r) => (
@@ -2105,6 +2405,14 @@ export function StudioView({
                     </option>
                   ))}
                 </select>
+                {typeof reciterSyncOffsets?.[config.reciterId] === 'number' &&
+                  reciterSyncOffsets[config.reciterId] !== 0 && (
+                    <p className="text-[10px] text-[#9A7426] dark:text-[#E5C670] tabular-nums">
+                      Kalibrasi tersimpan untuk qari ini:{' '}
+                      {reciterSyncOffsets[config.reciterId] >= 0 ? '+' : ''}
+                      {reciterSyncOffsets[config.reciterId].toFixed(1)}d
+                    </p>
+                  )}
               </div>
 
               {/* Word Highlight (Perkiraan) */}
@@ -2693,7 +3001,10 @@ export function StudioView({
                           {(config.audioSyncOffsetSec ?? 0) !== 0 && (
                             <button
                               type="button"
-                              onClick={() => onChangeConfig({ audioSyncOffsetSec: 0 })}
+                              onClick={() => {
+                                onChangeConfig({ audioSyncOffsetSec: 0 });
+                                onSaveReciterSyncOffset?.(config.reciterId, 0);
+                              }}
                               className="text-[10px] text-[#9A7426] dark:text-[#E5C670] underline cursor-pointer"
                             >
                               Reset
@@ -2707,14 +3018,16 @@ export function StudioView({
                         max={0.8}
                         step={0.1}
                         value={config.audioSyncOffsetSec ?? 0}
-                        onChange={(e) =>
-                          onChangeConfig({ audioSyncOffsetSec: parseFloat(e.target.value) || 0 })
-                        }
+                        onChange={(e) => {
+                          const val = parseFloat(e.target.value) || 0;
+                          onChangeConfig({ audioSyncOffsetSec: val });
+                          onSaveReciterSyncOffset?.(config.reciterId, val);
+                        }}
                         aria-label="Penyesuaian waktu sorot kata terhadap suara qari"
                         className="w-full accent-[#E5C670] cursor-pointer"
                       />
                       <p className="text-[10px] opacity-55">
-                        Geser ke kiri jika sorot terasa telat, ke kanan jika terlalu cepat.
+                        Tersimpan otomatis khusus untuk {selectedReciter.name}. Kiri = lebih cepat, kanan = lebih lambat.
                       </p>
                     </div>
 
@@ -2804,7 +3117,198 @@ export function StudioView({
                           checked={config.splitLongAyah !== false}
                           onChange={(v) => onChangeConfig({ splitLongAyah: v })}
                         />
+                        <SmallToggle
+                          label="Normalisasi Volume"
+                          checked={config.normalizeAudio !== false}
+                          onChange={(v) => onChangeConfig({ normalizeAudio: v })}
+                        />
+                        <SmallToggle
+                          label="Kartu Quote Arti"
+                          checked={Boolean(config.quoteCardMode)}
+                          onChange={(v) => onChangeConfig({ quoteCardMode: v })}
+                        />
+                        <SmallToggle
+                          label="Render Aman (Android)"
+                          checked={Boolean(config.safeRenderMode)}
+                          onChange={(v) => onChangeConfig({ safeRenderMode: v })}
+                        />
                       </div>
+                    </div>
+
+                    {/* Gaya Kaligrafi Arab */}
+                    <div className="space-y-1.5 pt-2 border-t border-[#14201D]/8 dark:border-white/8">
+                      <span className="text-[11px] font-medium opacity-70">Gaya Kaligrafi Arab</span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {ARABIC_FONT_OPTIONS.map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => onChangeConfig({ arabicFont: f.id })}
+                            className={`min-h-[36px] px-2 rounded-xl text-[11px] font-semibold border cursor-pointer transition-colors ${
+                              (config.arabicFont ?? 'amiri') === f.id
+                                ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
+                                : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Gaya Bingkai Islami */}
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-medium opacity-70">Bingkai Islami</span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {FRAME_STYLE_OPTIONS.map((fr) => (
+                          <button
+                            key={fr.id}
+                            type="button"
+                            onClick={() => onChangeConfig({ frameStyleOverride: fr.id })}
+                            className={`min-h-[34px] px-2 rounded-xl text-[10px] font-semibold border cursor-pointer transition-colors ${
+                              (config.frameStyleOverride ?? 'auto') === fr.id
+                                ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
+                                : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
+                            }`}
+                          >
+                            {fr.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Filter Warna Latar */}
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-medium opacity-70">Filter Warna Latar</span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {BG_FILTER_OPTIONS.map((fl) => (
+                          <button
+                            key={fl.id}
+                            type="button"
+                            onClick={() => onChangeConfig({ bgFilter: fl.id })}
+                            className={`min-h-[34px] px-2 rounded-xl text-[10px] font-semibold border cursor-pointer transition-colors ${
+                              (config.bgFilter ?? 'none') === fl.id
+                                ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
+                                : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
+                            }`}
+                          >
+                            {fl.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Watermark Logo PNG */}
+                    <div className="space-y-2 pt-2 border-t border-[#14201D]/8 dark:border-white/8">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium opacity-70">Watermark Logo (PNG)</span>
+                        {config.watermarkDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => onChangeConfig({ watermarkDataUrl: undefined })}
+                            className="text-[10px] text-red-500 font-semibold cursor-pointer"
+                          >
+                            Hapus Logo
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        ref={watermarkInputRef}
+                        type="file"
+                        accept="image/png,image/webp,image/jpeg"
+                        className="hidden"
+                        onChange={(e) => {
+                          handleUploadWatermark(e.target.files?.[0] ?? null);
+                          e.target.value = '';
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => watermarkInputRef.current?.click()}
+                        className="w-full min-h-[38px] rounded-xl border border-dashed border-[#14201D]/20 dark:border-white/20 text-[11px] font-medium inline-flex items-center justify-center gap-2 cursor-pointer hover:border-[#E5C670]"
+                      >
+                        <Upload className="h-3.5 w-3.5" />
+                        <span>{config.watermarkDataUrl ? 'Ganti Logo Watermark' : 'Unggah Logo Transparan'}</span>
+                      </button>
+                      {config.watermarkDataUrl && (
+                        <div className="space-y-2">
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="text-[10px] space-y-1">
+                              <span className="opacity-65">Ukuran: {config.watermarkSize ?? 84}px</span>
+                              <input
+                                type="range"
+                                min={48}
+                                max={140}
+                                value={config.watermarkSize ?? 84}
+                                onChange={(e) => onChangeConfig({ watermarkSize: Number(e.target.value) })}
+                                className="w-full accent-[#E5C670]"
+                              />
+                            </label>
+                            <label className="text-[10px] space-y-1">
+                              <span className="opacity-65">Transparansi: {Math.round((config.watermarkOpacity ?? 0.78) * 100)}%</span>
+                              <input
+                                type="range"
+                                min={0.25}
+                                max={1}
+                                step={0.05}
+                                value={config.watermarkOpacity ?? 0.78}
+                                onChange={(e) => onChangeConfig({ watermarkOpacity: Number(e.target.value) })}
+                                className="w-full accent-[#E5C670]"
+                              />
+                            </label>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1">
+                            {(
+                              [
+                                { id: 'top-left', label: 'Kiri Atas' },
+                                { id: 'top-right', label: 'Kanan Atas' },
+                                { id: 'bottom-left', label: 'Kiri Bawah' },
+                                { id: 'bottom-right', label: 'Kanan Bawah' },
+                              ] as { id: WatermarkCorner; label: string }[]
+                            ).map((c) => (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => onChangeConfig({ watermarkCorner: c.id })}
+                                className={`min-h-[30px] rounded-lg text-[9px] font-semibold border cursor-pointer ${
+                                  (config.watermarkCorner ?? 'top-right') === c.id
+                                    ? 'bg-[#E5C670]/22 border-[#E5C670] text-[#8A6623] dark:text-[#E5C670]'
+                                    : 'border-[#14201D]/12 dark:border-white/12 opacity-70'
+                                }`}
+                              >
+                                {c.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Alat Cepat: Uji Render 3d & Ekspor Subtitle .SRT */}
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#14201D]/8 dark:border-white/8">
+                      <button
+                        type="button"
+                        disabled={ayahs.length === 0}
+                        onClick={handleExportSrt}
+                        className="min-h-[38px] rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D201E] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-[#9A7426] dark:text-[#E5C670]" />
+                        <span>Ekspor .SRT</span>
+                      </button>
+                      {onTestRender3s && (
+                        <button
+                          type="button"
+                          disabled={loadingAyahs || ayahs.length === 0}
+                          onClick={() => {
+                            stopPreview();
+                            onTestRender3s();
+                          }}
+                          className="min-h-[38px] rounded-xl border border-[#14201D]/15 dark:border-white/15 bg-white dark:bg-[#0D201E] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5 text-[#9A7426] dark:text-[#E5C670]" />
+                          <span>Uji Render 3d</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}

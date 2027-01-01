@@ -30,6 +30,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dailyReminderEnabled: false,
   dailyReminderTime: '06:00',
   lastReminderDate: null,
+  reciterSyncOffsets: {},
+  autoPickFullStack: true,
 };
 
 export function createDefaultStudioConfig(settings: AppSettings): StudioConfig {
@@ -81,6 +83,15 @@ export function createDefaultStudioConfig(settings: AppSettings): StudioConfig {
     ambientEffect: 'dust',
     bgMotion: 'zoom-in',
     audioSyncOffsetSec: 0,
+    arabicFont: 'amiri',
+    frameStyleOverride: 'auto',
+    bgFilter: 'none',
+    safeRenderMode: false,
+    normalizeAudio: true,
+    quoteCardMode: false,
+    watermarkOpacity: 0.78,
+    watermarkSize: 84,
+    watermarkCorner: 'top-right',
   };
 }
 
@@ -103,6 +114,12 @@ export function loadSettings(): AppSettings {
     }
     if (typeof merged.dailyReminderTime !== 'string' || !/^\d{2}:\d{2}$/.test(merged.dailyReminderTime)) {
       merged.dailyReminderTime = '06:00';
+    }
+    if (!merged.reciterSyncOffsets || typeof merged.reciterSyncOffsets !== 'object') {
+      merged.reciterSyncOffsets = {};
+    }
+    if (typeof merged.autoPickFullStack !== 'boolean') {
+      merged.autoPickFullStack = true;
     }
     return merged;
   } catch {
@@ -240,6 +257,33 @@ export function loadStudioDraft(settings: AppSettings): StudioConfig {
     } else {
       merged.audioSyncOffsetSec = Math.max(-0.8, Math.min(0.8, merged.audioSyncOffsetSec));
     }
+    if (merged.arabicFont !== 'amiri' && merged.arabicFont !== 'scheherazade' && merged.arabicFont !== 'naskh') {
+      merged.arabicFont = 'amiri';
+    }
+    const validFrames = ['auto', 'none', 'thin', 'mihrab', 'editorial', 'geometric'];
+    if (!merged.frameStyleOverride || !validFrames.includes(merged.frameStyleOverride)) {
+      merged.frameStyleOverride = 'auto';
+    }
+    const validFilters = ['none', 'warm-gold', 'cool-night', 'calm-sepia', 'mono-elegant'];
+    if (!merged.bgFilter || !validFilters.includes(merged.bgFilter)) {
+      merged.bgFilter = 'none';
+    }
+    if (typeof merged.safeRenderMode !== 'boolean') merged.safeRenderMode = false;
+    if (typeof merged.normalizeAudio !== 'boolean') merged.normalizeAudio = true;
+    if (typeof merged.quoteCardMode !== 'boolean') merged.quoteCardMode = false;
+    if (typeof merged.watermarkOpacity !== 'number' || !Number.isFinite(merged.watermarkOpacity)) {
+      merged.watermarkOpacity = 0.78;
+    }
+    if (typeof merged.watermarkSize !== 'number' || !Number.isFinite(merged.watermarkSize)) {
+      merged.watermarkSize = 84;
+    }
+    const validCorners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+    if (!merged.watermarkCorner || !validCorners.includes(merged.watermarkCorner)) {
+      merged.watermarkCorner = 'top-right';
+    }
+    if (typeof merged.watermarkDataUrl === 'string' && !merged.watermarkDataUrl.startsWith('data:image/')) {
+      merged.watermarkDataUrl = undefined;
+    }
     // Avoid stale blob URLs across page reloads
     if (merged.background.kind === 'video') {
       merged.background.kind = 'preset';
@@ -256,6 +300,10 @@ export function saveStudioDraft(config: StudioConfig): void {
   try {
     const safeCopy: StudioConfig = {
       ...config,
+      watermarkDataUrl:
+        config.watermarkDataUrl && config.watermarkDataUrl.length <= 280_000
+          ? config.watermarkDataUrl
+          : undefined,
       background: {
         ...config.background,
         // Don't persist huge base64 images or ephemeral blob URLs inside localStorage
@@ -421,6 +469,48 @@ export function createStylePresetFromConfig(name: string, config: StudioConfig):
     bgMotion: config.bgMotion ?? (config.slowZoomBg ? 'zoom-in' : 'none'),
     audioSyncOffsetSec:
       typeof config.audioSyncOffsetSec === 'number' ? config.audioSyncOffsetSec : 0,
+    arabicFont: config.arabicFont ?? 'amiri',
+    frameStyleOverride: config.frameStyleOverride ?? 'auto',
+    bgFilter: config.bgFilter ?? 'none',
+    normalizeAudio: config.normalizeAudio !== false,
+    quoteCardMode: Boolean(config.quoteCardMode),
+    watermarkOpacity: config.watermarkOpacity ?? 0.78,
+    watermarkSize: config.watermarkSize ?? 84,
+    watermarkCorner: config.watermarkCorner ?? 'top-right',
+  };
+}
+
+export function encodeStylePresetCode(preset: StylePreset): string {
+  const json = JSON.stringify({ v: 1, p: preset });
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return `RQ1:${btoa(bin)}`;
+}
+
+export function decodeStylePresetCode(rawCode: string): StylePreset {
+  const cleaned = rawCode.trim();
+  if (!cleaned.startsWith('RQ1:')) {
+    throw new Error('Kode preset tidak valid (harus diawali RQ1:).');
+  }
+  const b64 = cleaned.slice(4).replace(/\s+/g, '');
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { v?: number; p?: Partial<StylePreset> };
+  if (!parsed || !parsed.p || typeof parsed.p.templateId !== 'string') {
+    throw new Error('Isi kode preset tidak lengkap.');
+  }
+  const src = parsed.p;
+  return {
+    ...(src as StylePreset),
+    id: `preset-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: (src.name || 'Preset Impor').trim().slice(0, 48),
+    createdAt: new Date().toISOString(),
   };
 }
 

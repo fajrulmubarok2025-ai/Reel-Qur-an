@@ -94,8 +94,9 @@ export function buildAutoCaption(options: {
   platform: CaptionPlatform;
   languageMode: 'id' | 'en' | 'both';
   mood?: MoodId;
+  partNumber?: number;
 }): string {
-  const { ayahs, reciterName, accountHandle, platform, languageMode, mood } = options;
+  const { ayahs, reciterName, accountHandle, platform, languageMode, mood, partNumber } = options;
   if (ayahs.length === 0) return '';
 
   const first = ayahs[0];
@@ -115,8 +116,13 @@ export function buildAutoCaption(options: {
       : `QS. ${first.surahNameLatin}: ${ayahs.map((a) => a.ayahNumber).join(', ')}`
     : Array.from(new Set(ayahs.map((a) => `${a.surahNameLatin} ${a.ayahNumber}`))).join(' · ');
 
+  const partTag = partNumber && partNumber > 0 ? `Part ${partNumber} · ` : '';
   const hookLine =
-    platform === 'whatsapp' ? '' : `${getThemeHookSuggestion(resolvedMood)}\n\n`;
+    platform === 'whatsapp'
+      ? partTag
+        ? `${partTag}${ref}\n\n`
+        : ''
+      : `${partTag}${getThemeHookSuggestion(resolvedMood)}\n\n`;
 
   // Include ALL selected ayahs in Arabic (with clear markers when multiple ayahs)
   const arabicBlock = ayahs

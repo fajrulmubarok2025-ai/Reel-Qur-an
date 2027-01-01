@@ -27,7 +27,11 @@ import {
 } from './data/curatedReels';
 import { getReciterById } from './data/reciters';
 import { getSurahMeta } from './data/surahs';
-import { getAyahThemeRecommendation } from './data/templates';
+import {
+  getAyahThemeRecommendation,
+  getMomentPresetForCurrentTime,
+  MOMENT_PRESETS,
+} from './data/templates';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { buildAutoCaption } from './services/captionBuilder';
 import {
@@ -69,7 +73,9 @@ import {
 import type {
   AmbientSoundId,
   AppSettings,
+  AspectRatioId,
   BookmarkedAyah,
+  MomentPresetId,
   ReelAyah,
   RenderHistoryItem,
   ScheduledContentItem,
@@ -110,6 +116,8 @@ export default function App() {
   // Video render modal state
   const [renderOpen, setRenderOpen] = useState(false);
   const [isRendering, setIsRendering] = useState(false);
+  const [isTestRender, setIsTestRender] = useState(false);
+  const [episodePart, setEpisodePart] = useState<number | undefined>(undefined);
   const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
   const [renderResult, setRenderResult] = useState<RenderResult | null>(null);
@@ -173,6 +181,24 @@ export default function App() {
   }, []);
 
   const usedAyahKeys = useMemo(() => new Set(usedAyahList), [usedAyahList]);
+
+  const handleSaveReciterSyncOffset = useCallback(
+    (reciterId: string, offsetSec: number) => {
+      const clamped = Math.max(-0.5, Math.min(0.5, Number(offsetSec.toFixed(2))));
+      setSettings((prev) => {
+        const nextOffsets = { ...(prev.reciterSyncOffsets ?? {}) };
+        if (Math.abs(clamped) < 0.001) {
+          delete nextOffsets[reciterId];
+        } else {
+          nextOffsets[reciterId] = clamped;
+        }
+        const next = { ...prev, reciterSyncOffsets: nextOffsets };
+        saveSettings(next);
+        return next;
+      });
+    },
+    []
+  );
 
   // Load render history from IndexedDB and ensure existing history ayahs are locked as used
   const refreshHistory = useCallback(() => {
@@ -406,97 +432,393 @@ export default function App() {
     return () => controller.abort();
   }, [config.showHikmahCard, firstActiveId, firstActiveHasHikmah, firstActiveSurah, firstActiveAyahNum]);
 
-  const handleGenerateVideo = useCallback(async () => {
-    if (activeAyahs.length === 0) {
-      notify('Ayat belum tersedia. Tunggu selesai memuat atau periksa internet.');
-      return;
-    }
-    const alreadyUsed = activeAyahs.filter((a) =>
-      usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
-    );
-    if (alreadyUsed.length > 0) {
-      notify('Ayat ini sudah pernah dibuat video. Pilih ayat lain di tab Tema.');
-      return;
-    }
-
-    renderAbortRef.current?.abort();
-    const controller = new AbortController();
-    renderAbortRef.current = controller;
-
-    setRenderOpen(true);
-    setIsRendering(true);
-    setRenderError(null);
-    setRenderResult(null);
-    setRenderProgress({ stage: 'preparing', label: 'Menyiapkan proyek video...', percent: 4 });
-
-    try {
-      const result = await renderReelVideo({
-        ayahs: activeAyahs,
-        config,
-        signal: controller.signal,
-        onProgress: setRenderProgress,
-      });
-      setRenderResult(result);
-      setIsRendering(false);
-
-      const reciter = getReciterById(config.reciterId);
-      const surahMeta = getSurahMeta(config.surahNumber);
-      const caption = buildAutoCaption({
-        ayahs: activeAyahs,
-        reciterName: reciter.name,
-        accountHandle: config.accountHandle,
-        platform: 'instagram',
-        languageMode: config.languageMode,
-        mood:
-          activeAyahs[0]?.mood ??
-          getCuratedMoodForAyah(activeAyahs[0].surahNumber, activeAyahs[0].ayahNumber),
-      });
-
-      const historyItem: RenderHistoryItem = {
-        id: `rq-${Date.now()}`,
-        createdAt: new Date().toISOString(),
-        surahNumber: config.surahNumber,
-        startAyah: activeAyahs[0].ayahNumber,
-        endAyah: activeAyahs[activeAyahs.length - 1].ayahNumber,
-        surahNameLatin: surahMeta.nameLatin,
-        surahNameArabic: surahMeta.nameArabic,
-        templateId: config.templateId,
-        reciterId: config.reciterId,
-        reciterName: reciter.name,
-        accountHandle: config.accountHandle,
-        caption,
-        durationSec: result.durationSec,
-        mimeType: result.mimeType,
-        fileSizeBytes: result.blob.size,
-        thumbnailDataUrl: result.thumbnailDataUrl,
-        hasVideoBlob: true,
-        configSnapshot: {
-          ...config,
-          background: {
-            kind: config.background.kind === 'video' ? 'preset' : config.background.kind,
-            presetId: config.background.presetId,
-            gradientId: config.background.gradientId,
-            customName: config.background.customName,
-            customVideoMuted: config.background.customVideoMuted,
-          },
-        },
-      };
-
-      await saveRenderHistoryItem(historyItem, result.blob);
-      markAyahsAsUsed(activeAyahs);
-      refreshHistory();
-      notify('Video selesai dibuat & ayat otomatis ditandai Sudah Dibuat');
-    } catch (err) {
-      setIsRendering(false);
-      const msg = err instanceof Error ? err.message : 'Gagal membuat video.';
-      if (msg.toLowerCase().includes('dibatalkan')) {
-        setRenderOpen(false);
-        notify('Pembuatan video dibatalkan');
-      } else {
-        setRenderError(msg);
+  const handleGenerateVideo = useCallback(
+    async (options?: {
+      maxDurationSec?: number;
+      overrideAspectRatio?: AspectRatioId;
+      skipMarkUsed?: boolean;
+    }) => {
+      if (activeAyahs.length === 0) {
+        notify('Ayat belum tersedia. Tunggu selesai memuat atau periksa internet.');
+        return;
       }
-    }
-  }, [activeAyahs, config, markAyahsAsUsed, notify, refreshHistory, usedAyahKeys]);
+      const isTest = Boolean(options?.maxDurationSec && options.maxDurationSec > 0);
+      const skipLockCheck = isTest || Boolean(options?.skipMarkUsed);
+      if (!skipLockCheck) {
+        const alreadyUsed = activeAyahs.filter((a) =>
+          usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+        );
+        if (alreadyUsed.length > 0) {
+          notify('Ayat ini sudah pernah dibuat video. Pilih ayat lain di tab Tema.');
+          return;
+        }
+      }
+
+      const effectiveConfig: StudioConfig = options?.overrideAspectRatio
+        ? { ...config, aspectRatio: options.overrideAspectRatio }
+        : config;
+
+      if (options?.overrideAspectRatio) {
+        updateConfig({ aspectRatio: options.overrideAspectRatio });
+      }
+
+      renderAbortRef.current?.abort();
+      const controller = new AbortController();
+      renderAbortRef.current = controller;
+
+      setIsTestRender(isTest);
+      setRenderOpen(true);
+      setIsRendering(true);
+      setRenderError(null);
+      setRenderResult(null);
+      setRenderProgress({
+        stage: 'preparing',
+        label: isTest ? 'Menyiapkan uji render 3 detik...' : 'Menyiapkan proyek video...',
+        percent: 4,
+      });
+
+      try {
+        const result = await renderReelVideo({
+          ayahs: activeAyahs,
+          config: effectiveConfig,
+          signal: controller.signal,
+          maxDurationSec: options?.maxDurationSec,
+          onProgress: setRenderProgress,
+        });
+        setRenderResult(result);
+        setIsRendering(false);
+
+        if (isTest) {
+          notify('Uji render 3 detik selesai — cek tampilan & sinkronisasi suara');
+          return;
+        }
+
+        const reciter = getReciterById(effectiveConfig.reciterId);
+        const surahMeta = getSurahMeta(effectiveConfig.surahNumber);
+        const caption = buildAutoCaption({
+          ayahs: activeAyahs,
+          reciterName: reciter.name,
+          accountHandle: effectiveConfig.accountHandle,
+          platform: 'instagram',
+          languageMode: effectiveConfig.languageMode,
+          mood:
+            activeAyahs[0]?.mood ??
+            getCuratedMoodForAyah(activeAyahs[0].surahNumber, activeAyahs[0].ayahNumber),
+          partNumber: episodePart,
+        });
+
+        const historyItem: RenderHistoryItem = {
+          id: `rq-${Date.now()}`,
+          createdAt: new Date().toISOString(),
+          surahNumber: effectiveConfig.surahNumber,
+          startAyah: activeAyahs[0].ayahNumber,
+          endAyah: activeAyahs[activeAyahs.length - 1].ayahNumber,
+          surahNameLatin: surahMeta.nameLatin,
+          surahNameArabic: surahMeta.nameArabic,
+          templateId: effectiveConfig.templateId,
+          reciterId: effectiveConfig.reciterId,
+          reciterName: reciter.name,
+          accountHandle: effectiveConfig.accountHandle,
+          caption,
+          durationSec: result.durationSec,
+          mimeType: result.mimeType,
+          fileSizeBytes: result.blob.size,
+          thumbnailDataUrl: result.thumbnailDataUrl,
+          hasVideoBlob: true,
+          configSnapshot: {
+            ...effectiveConfig,
+            background: {
+              kind:
+                effectiveConfig.background.kind === 'video'
+                  ? 'preset'
+                  : effectiveConfig.background.kind,
+              presetId: effectiveConfig.background.presetId,
+              gradientId: effectiveConfig.background.gradientId,
+              customName: effectiveConfig.background.customName,
+              customVideoMuted: effectiveConfig.background.customVideoMuted,
+            },
+          },
+        };
+
+        await saveRenderHistoryItem(historyItem, result.blob);
+        if (!options?.skipMarkUsed) {
+          markAyahsAsUsed(activeAyahs);
+        }
+        refreshHistory();
+        notify(
+          options?.skipMarkUsed
+            ? `Versi ${effectiveConfig.aspectRatio} selesai dibuat & tersimpan di Riwayat`
+            : 'Video selesai dibuat & ayat otomatis ditandai Sudah Dibuat'
+        );
+      } catch (err) {
+        setIsRendering(false);
+        const msg = err instanceof Error ? err.message : 'Gagal membuat video.';
+        if (msg.toLowerCase().includes('dibatalkan')) {
+          setRenderOpen(false);
+          notify('Pembuatan video dibatalkan');
+        } else {
+          setRenderError(msg);
+        }
+      }
+    },
+    [
+      activeAyahs,
+      config,
+      episodePart,
+      markAyahsAsUsed,
+      notify,
+      refreshHistory,
+      updateConfig,
+      usedAyahKeys,
+    ]
+  );
+
+  const handlePickFreshRandomAyah = useCallback(() => {
+    setCustomQueue(null);
+    setEpisodePart(undefined);
+    const unused = CURATED_REELS.filter(
+      (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+    );
+    const pool = unused.length > 0 ? unused : CURATED_REELS;
+    const candidates =
+      pool.length > 1
+        ? pool.filter(
+            (a) =>
+              !(a.surahNumber === config.surahNumber && a.ayahNumber === config.startAyah)
+          )
+        : pool;
+    const pick =
+      candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0];
+    if (!pick) return;
+
+    const mood = pick.mood ?? getCuratedMoodForAyah(pick.surahNumber, pick.ayahNumber);
+    const rec = getAyahThemeRecommendation(
+      pick.surahNumber,
+      pick.ayahNumber,
+      mood,
+      pick.translationId
+    );
+    const chosenReciter = rec.reciterId ?? config.reciterId;
+    const savedOffset = settings.reciterSyncOffsets?.[chosenReciter] ?? 0;
+
+    updateConfig({
+      surahNumber: pick.surahNumber,
+      startAyah: pick.ayahNumber,
+      endAyah: pick.ayahNumber,
+      templateId: rec.templateId,
+      scrimOpacity: rec.scrimOpacity,
+      ambientSound: rec.ambientSound,
+      ambientEffect: rec.ambientEffect,
+      bgMotion: rec.bgMotion,
+      slowZoomBg: rec.bgMotion !== 'none',
+      transitionStyle: rec.transitionStyle,
+      highlightStyle: rec.highlightStyle,
+      cornerOrnament: rec.cornerOrnament,
+      progressBarPosition: rec.progressBarPosition,
+      reciterId: chosenReciter,
+      audioSyncOffsetSec: savedOffset,
+      arabicFont: rec.arabicFont ?? config.arabicFont,
+      frameStyleOverride: rec.frameStyleOverride ?? 'auto',
+      bgFilter: rec.bgFilter ?? 'none',
+      playbackRate: rec.playbackRate ?? 1,
+      background: {
+        ...config.background,
+        kind: 'preset',
+        presetId: rec.backdropId,
+        gradientId: rec.gradientId,
+      },
+    });
+    notify(
+      unused.length > 0
+        ? `Ayat baru ${pick.surahNameLatin}:${pick.ayahNumber} + tema & qari disinkronkan`
+        : `Semua ayat kurasi sudah dibuat — memuat ulang ${pick.surahNameLatin}:${pick.ayahNumber}`
+    );
+  }, [
+    config.arabicFont,
+    config.background,
+    config.reciterId,
+    config.startAyah,
+    config.surahNumber,
+    notify,
+    settings.reciterSyncOffsets,
+    updateConfig,
+    usedAyahKeys,
+  ]);
+
+  const handleAutoPrepareVideo = useCallback(
+    (momentId?: MomentPresetId) => {
+      setCustomQueue(null);
+      setEpisodePart(undefined);
+      const moment = momentId
+        ? MOMENT_PRESETS.find((m) => m.id === momentId) ?? getMomentPresetForCurrentTime()
+        : getMomentPresetForCurrentTime();
+
+      const matchingAll = CURATED_REELS.filter(
+        (a) => Boolean(a.mood) && moment.moods.includes(a.mood!)
+      );
+      const matchingUnused = matchingAll.filter(
+        (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+      );
+      const anyUnused = CURATED_REELS.filter(
+        (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+      );
+      const pool =
+        matchingUnused.length > 0
+          ? matchingUnused
+          : anyUnused.length > 0
+            ? anyUnused
+            : matchingAll.length > 0
+              ? matchingAll
+              : CURATED_REELS;
+      const candidates =
+        pool.length > 1
+          ? pool.filter(
+              (a) =>
+                !(a.surahNumber === config.surahNumber && a.ayahNumber === config.startAyah)
+            )
+          : pool;
+      const pick =
+        candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0];
+      if (!pick) return;
+
+      const rec = getAyahThemeRecommendation(
+        pick.surahNumber,
+        pick.ayahNumber,
+        pick.mood ?? getCuratedMoodForAyah(pick.surahNumber, pick.ayahNumber),
+        pick.translationId
+      );
+      const chosenReciter = moment.reciterId || rec.reciterId || config.reciterId;
+      const savedOffset = settings.reciterSyncOffsets?.[chosenReciter] ?? 0;
+
+      updateConfig({
+        surahNumber: pick.surahNumber,
+        startAyah: pick.ayahNumber,
+        endAyah: pick.ayahNumber,
+        templateId: moment.templateId,
+        scrimOpacity: moment.scrimOpacity,
+        ambientSound: moment.ambientSound,
+        ambientEffect: moment.ambientEffect,
+        bgMotion: rec.bgMotion,
+        slowZoomBg: rec.bgMotion !== 'none',
+        transitionStyle: rec.transitionStyle,
+        highlightStyle: rec.highlightStyle,
+        cornerOrnament: rec.cornerOrnament,
+        progressBarPosition: rec.progressBarPosition,
+        reciterId: chosenReciter,
+        audioSyncOffsetSec: savedOffset,
+        arabicFont: moment.arabicFont,
+        frameStyleOverride: moment.frameStyleOverride,
+        bgFilter: moment.bgFilter,
+        playbackRate: moment.playbackRate,
+        background: {
+          ...config.background,
+          kind: 'preset',
+          presetId: moment.backdropId,
+          gradientId: moment.gradientId,
+        },
+      });
+      notify(
+        `Paket ${moment.label} siap: QS. ${pick.surahNameLatin} ${pick.surahNumber}:${pick.ayahNumber} + tema & qari sinkron`
+      );
+    },
+    [
+      config.background,
+      config.reciterId,
+      config.startAyah,
+      config.surahNumber,
+      notify,
+      settings.reciterSyncOffsets,
+      updateConfig,
+      usedAyahKeys,
+    ]
+  );
+
+  const nextEpisodeInfo = useMemo(() => {
+    if (customQueue && customQueue.length > 0) return null;
+    if (activeAyahs.length === 0) return null;
+    const meta = getSurahMeta(config.surahNumber);
+    const lastEnd = activeAyahs[activeAyahs.length - 1].ayahNumber;
+    if (lastEnd >= meta.ayahCount) return null;
+    const span = Math.max(1, Math.min(10, activeAyahs.length));
+    const nextStart = lastEnd + 1;
+    const nextEnd = Math.min(meta.ayahCount, nextStart + span - 1);
+    const nextPart = (episodePart ?? 1) + 1;
+    return {
+      surahNumber: config.surahNumber,
+      startAyah: nextStart,
+      endAyah: nextEnd,
+      part: nextPart,
+      label:
+        nextStart === nextEnd
+          ? `Part ${nextPart} (${nextStart})`
+          : `Part ${nextPart} (${nextStart}–${nextEnd})`,
+    };
+  }, [activeAyahs, config.surahNumber, customQueue, episodePart]);
+
+  const handleNextEpisode = useCallback(() => {
+    if (!nextEpisodeInfo) return;
+    setRenderOpen(false);
+    setEpisodePart(nextEpisodeInfo.part);
+    const fullStack = settings.autoPickFullStack !== false;
+    const mood = getCuratedMoodForAyah(nextEpisodeInfo.surahNumber, nextEpisodeInfo.startAyah);
+    const curatedTranslation = CURATED_REELS.filter(
+      (c) =>
+        c.surahNumber === nextEpisodeInfo.surahNumber &&
+        c.ayahNumber >= nextEpisodeInfo.startAyah &&
+        c.ayahNumber <= nextEpisodeInfo.endAyah
+    )
+      .map((c) => c.translationId)
+      .join(' ');
+    const rec = getAyahThemeRecommendation(
+      nextEpisodeInfo.surahNumber,
+      nextEpisodeInfo.startAyah,
+      mood,
+      curatedTranslation
+    );
+    const chosenReciter = fullStack ? rec.reciterId ?? config.reciterId : config.reciterId;
+    const savedOffset = settings.reciterSyncOffsets?.[chosenReciter] ?? 0;
+    updateConfig({
+      surahNumber: nextEpisodeInfo.surahNumber,
+      startAyah: nextEpisodeInfo.startAyah,
+      endAyah: nextEpisodeInfo.endAyah,
+      ...(fullStack
+        ? {
+            templateId: rec.templateId,
+            scrimOpacity: rec.scrimOpacity,
+            ambientSound: rec.ambientSound,
+            ambientEffect: rec.ambientEffect,
+            bgMotion: rec.bgMotion,
+            slowZoomBg: rec.bgMotion !== 'none',
+            transitionStyle: rec.transitionStyle,
+            highlightStyle: rec.highlightStyle,
+            cornerOrnament: rec.cornerOrnament,
+            progressBarPosition: rec.progressBarPosition,
+            reciterId: chosenReciter,
+            audioSyncOffsetSec: savedOffset,
+            arabicFont: rec.arabicFont ?? config.arabicFont,
+            frameStyleOverride: rec.frameStyleOverride ?? 'auto',
+            bgFilter: rec.bgFilter ?? 'none',
+            playbackRate: rec.playbackRate ?? 1,
+            background: {
+              ...config.background,
+              kind: 'preset',
+              presetId: rec.backdropId,
+              gradientId: rec.gradientId,
+            },
+          }
+        : {}),
+    });
+    notify(`Lanjut ke ${nextEpisodeInfo.label}`);
+  }, [
+    config.arabicFont,
+    config.background,
+    config.reciterId,
+    nextEpisodeInfo,
+    notify,
+    settings.autoPickFullStack,
+    settings.reciterSyncOffsets,
+    updateConfig,
+  ]);
 
   const handleCancelRender = useCallback(() => {
     renderAbortRef.current?.abort();
@@ -513,12 +835,16 @@ export default function App() {
       gradientId?: string
     ) => {
       setCustomQueue(null);
+      setEpisodePart(undefined);
       const mood = getCuratedMoodForAyah(surahNumber, ayahNumber);
       const curatedTranslation = CURATED_REELS.find(
         (c) => c.surahNumber === surahNumber && c.ayahNumber === ayahNumber
       )?.translationId;
       const rec = getAyahThemeRecommendation(surahNumber, ayahNumber, mood, curatedTranslation);
       const applyEffects = Boolean(templateId) || config.autoMatchTheme !== false;
+      const fullStack = applyEffects && settings.autoPickFullStack !== false;
+      const chosenReciter = fullStack ? rec.reciterId ?? config.reciterId : config.reciterId;
+      const savedOffset = settings.reciterSyncOffsets?.[chosenReciter] ?? 0;
       updateConfig({
         surahNumber,
         startAyah: ayahNumber,
@@ -545,6 +871,16 @@ export default function App() {
               slowZoomBg: rec.bgMotion !== 'none',
             }
           : {}),
+        ...(fullStack
+          ? {
+              reciterId: chosenReciter,
+              audioSyncOffsetSec: savedOffset,
+              arabicFont: rec.arabicFont ?? config.arabicFont,
+              frameStyleOverride: rec.frameStyleOverride ?? 'auto',
+              bgFilter: rec.bgFilter ?? 'none',
+              playbackRate: rec.playbackRate ?? 1,
+            }
+          : {}),
         ...(typeof presetId === 'number'
           ? {
               background: {
@@ -567,12 +903,23 @@ export default function App() {
       });
       setTab('studio');
       notify(
-        applyEffects
-          ? 'Ayat, template, efek, latar & suara tema dimuat ke Studio'
-          : 'Ayat dimuat ke Studio'
+        fullStack
+          ? 'Ayat, tema, template, qari, font & efek disinkronkan'
+          : applyEffects
+            ? 'Ayat, template, efek, latar & suara tema dimuat ke Studio'
+            : 'Ayat dimuat ke Studio'
       );
     },
-    [config.autoMatchTheme, config.background, notify, updateConfig]
+    [
+      config.arabicFont,
+      config.autoMatchTheme,
+      config.background,
+      config.reciterId,
+      notify,
+      settings.autoPickFullStack,
+      settings.reciterSyncOffsets,
+      updateConfig,
+    ]
   );
 
   const handleUseCustomAyahs = useCallback(
@@ -621,6 +968,7 @@ export default function App() {
       gradientId?: string
     ) => {
       setCustomQueue(null);
+      setEpisodePart(undefined);
       const mood = getCuratedMoodForAyah(surahNumber, startAyah);
       const curatedTranslation = CURATED_REELS.filter(
         (c) => c.surahNumber === surahNumber && c.ayahNumber >= startAyah && c.ayahNumber <= endAyah
@@ -629,6 +977,9 @@ export default function App() {
         .join(' ');
       const rec = getAyahThemeRecommendation(surahNumber, startAyah, mood, curatedTranslation);
       const applyEffects = Boolean(templateId) || config.autoMatchTheme !== false;
+      const fullStack = applyEffects && settings.autoPickFullStack !== false;
+      const chosenReciter = fullStack ? rec.reciterId ?? config.reciterId : config.reciterId;
+      const savedOffset = settings.reciterSyncOffsets?.[chosenReciter] ?? 0;
       updateConfig({
         surahNumber,
         startAyah,
@@ -655,6 +1006,16 @@ export default function App() {
               slowZoomBg: rec.bgMotion !== 'none',
             }
           : {}),
+        ...(fullStack
+          ? {
+              reciterId: chosenReciter,
+              audioSyncOffsetSec: savedOffset,
+              arabicFont: rec.arabicFont ?? config.arabicFont,
+              frameStyleOverride: rec.frameStyleOverride ?? 'auto',
+              bgFilter: rec.bgFilter ?? 'none',
+              playbackRate: rec.playbackRate ?? 1,
+            }
+          : {}),
         ...(typeof presetId === 'number'
           ? {
               background: {
@@ -677,16 +1038,29 @@ export default function App() {
       });
       setTab('studio');
       notify(
-        applyEffects
+        fullStack
           ? startAyah === endAyah
-            ? 'Ayat, template, efek, latar & suara dimuat ke Studio'
-            : `Ayat ${startAyah}–${endAyah} beserta efek & suara tema dimuat ke Studio`
-          : startAyah === endAyah
-            ? 'Ayat dimuat ke Studio'
-            : `Episode ${startAyah}–${endAyah} dimuat ke Studio`
+            ? 'Ayat, tema, qari, font & efek disinkronkan ke Studio'
+            : `Ayat ${startAyah}–${endAyah} beserta tema, qari & efek disinkronkan`
+          : applyEffects
+            ? startAyah === endAyah
+              ? 'Ayat, template, efek, latar & suara dimuat ke Studio'
+              : `Ayat ${startAyah}–${endAyah} beserta efek & suara tema dimuat ke Studio`
+            : startAyah === endAyah
+              ? 'Ayat dimuat ke Studio'
+              : `Episode ${startAyah}–${endAyah} dimuat ke Studio`
       );
     },
-    [config.autoMatchTheme, config.background, notify, updateConfig]
+    [
+      config.arabicFont,
+      config.autoMatchTheme,
+      config.background,
+      config.reciterId,
+      notify,
+      settings.autoPickFullStack,
+      settings.reciterSyncOffsets,
+      updateConfig,
+    ]
   );
 
   const handleSaveWeeklySchedule = useCallback((items: ScheduledContentItem[]) => {
@@ -942,7 +1316,16 @@ export default function App() {
             ayahsError={customQueue && customQueue.length > 0 ? null : ayahsError}
             onRetryLoadAyahs={() => setReloadNonce((n) => n + 1)}
             onGenerateVideo={() => void handleGenerateVideo()}
+            onTestRender3s={() => void handleGenerateVideo({ maxDurationSec: 3, skipMarkUsed: true })}
             onOpenCarousel={() => setCarouselOpen(true)}
+            onAutoPrepareVideo={handleAutoPrepareVideo}
+            onPickFreshRandomAyah={handlePickFreshRandomAyah}
+            reciterSyncOffsets={settings.reciterSyncOffsets}
+            onSaveReciterSyncOffset={handleSaveReciterSyncOffset}
+            autoPickFullStack={settings.autoPickFullStack !== false}
+            onToggleAutoPickFullStack={(enabled) =>
+              updateSettings({ autoPickFullStack: enabled })
+            }
             onNotify={notify}
           />
         )}
@@ -1039,9 +1422,24 @@ export default function App() {
         ayahs={activeAyahs}
         config={config}
         reciterName={activeReciter.name}
+        isTestRender={isTestRender}
+        partNumber={episodePart}
+        onExportMultiRatio={() => {
+          const nextRatio: AspectRatioId = config.aspectRatio === '9:16' ? '4:5' : '9:16';
+          void handleGenerateVideo({ overrideAspectRatio: nextRatio, skipMarkUsed: true });
+        }}
+        onNextEpisode={nextEpisodeInfo ? handleNextEpisode : undefined}
+        nextEpisodeLabel={nextEpisodeInfo?.label}
         onCancel={handleCancelRender}
-        onRetry={() => void handleGenerateVideo()}
-        onClose={() => setRenderOpen(false)}
+        onRetry={() =>
+          void handleGenerateVideo(
+            isTestRender ? { maxDurationSec: 3, skipMarkUsed: true } : undefined
+          )
+        }
+        onClose={() => {
+          setIsTestRender(false);
+          setRenderOpen(false);
+        }}
         onNotify={notify}
       />
       <CarouselModal

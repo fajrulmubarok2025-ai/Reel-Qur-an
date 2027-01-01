@@ -56,6 +56,43 @@ export function HistoryView({
   );
   const pendingUploadCount = items.length - uploadedCount;
 
+  const consistencyStats = useMemo(() => {
+    const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const weeklyItems = items.filter((it) => {
+      const ts = new Date(it.createdAt).getTime();
+      return Number.isFinite(ts) && ts >= sevenDaysAgo;
+    });
+    const surahCounts = new Map<number, number>();
+    for (const it of items) {
+      surahCounts.set(it.surahNumber, (surahCounts.get(it.surahNumber) ?? 0) + 1);
+    }
+    let topSurahNum: number | null = null;
+    let topSurahCount = 0;
+    for (const [num, count] of surahCounts.entries()) {
+      if (count > topSurahCount) {
+        topSurahNum = num;
+        topSurahCount = count;
+      }
+    }
+    const postedThisWeek = new Set<SocialPlatformId>();
+    for (const it of weeklyItems) {
+      for (const p of it.uploadedPlatforms ?? []) {
+        postedThisWeek.add(p);
+      }
+    }
+    const missingPlatforms = SOCIAL_PLATFORM_OPTIONS.filter(
+      (p) => !postedThisWeek.has(p.id)
+    );
+    return {
+      weeklyCount: weeklyItems.length,
+      topSurahLabel:
+        topSurahNum !== null
+          ? `${getSurahMeta(topSurahNum).nameLatin} (${topSurahCount}×)`
+          : '—',
+      missingPlatforms,
+    };
+  }, [items]);
+
   const visibleItems = useMemo(() => {
     if (uploadFilter === 'sudah') {
       return items.filter((it) => (it.uploadedPlatforms?.length ?? 0) > 0);
@@ -191,6 +228,48 @@ export function HistoryView({
             </div>
           )}
         </div>
+
+        {items.length > 0 && (
+          <section className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div>
+              <p className="text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55">
+                Rekap Konsistensi
+              </p>
+              <p className="text-sm font-semibold tabular-nums mt-0.5">
+                {items.length} total · {consistencyStats.weeklyCount} minggu ini
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55">
+                Surah Paling Sering
+              </p>
+              <p className="text-sm font-semibold truncate mt-0.5">
+                {consistencyStats.topSurahLabel}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55">
+                Belum Diunggah Minggu Ini
+              </p>
+              {consistencyStats.missingPlatforms.length === 0 ? (
+                <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 mt-1">
+                  Semua platform sudah terisi
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {consistencyStats.missingPlatforms.map((p) => (
+                    <span
+                      key={p.id}
+                      className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/12 border border-amber-500/35 text-amber-800 dark:text-amber-200"
+                    >
+                      {p.short}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         {items.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[#14201D]/15 dark:border-white/15 py-16 px-6 text-center space-y-2.5">

@@ -32,6 +32,8 @@ import {
   checkForAppUpdate,
   DEFAULT_GITHUB_REPO,
   formatApkSize,
+  getSigningCompatibility,
+  normalizeCertSha256,
   normalizeGithubRepo,
   openExternalDownload,
 } from '../services/updateService';
@@ -67,6 +69,7 @@ export function SettingsView({
   const [repoInput, setRepoInput] = useState(settings.githubRepo || DEFAULT_GITHUB_REPO);
   const [showRepoConfig, setShowRepoConfig] = useState(false);
   const [showKeystoreGuide, setShowKeystoreGuide] = useState(false);
+  const [confirmIncompatibleDownload, setConfirmIncompatibleDownload] = useState(false);
   const [checking, setChecking] = useState(false);
   const [textStats, setTextStats] = useState(() => getCacheStats());
   const [mediaStats, setMediaStats] = useState({
@@ -99,7 +102,13 @@ export function SettingsView({
       if (info.error) {
         onNotify(info.error);
       } else if (info.available) {
-        if (settings.autoDownloadUpdate && info.apkUrl) {
+        const compat = getSigningCompatibility(APP_SIGNING_MODE, APP_CERT_SHA256, info);
+        if (compat === 'debug-release' || compat === 'debug-installed' || compat === 'cert-mismatch') {
+          setConfirmIncompatibleDownload(true);
+          onNotify(
+            `Versi v${info.latestVersion} tersedia — periksa peringatan tanda tangan APK sebelum mengunduh`
+          );
+        } else if (settings.autoDownloadUpdate && info.apkUrl) {
           onNotify(
             `Versi terbaru v${info.latestVersion} ditemukan — memulai unduhan langsung ReelQuran.apk`
           );
@@ -113,6 +122,17 @@ export function SettingsView({
     } finally {
       setChecking(false);
     }
+  };
+
+  const signingCompat = getSigningCompatibility(APP_SIGNING_MODE, APP_CERT_SHA256, updateInfo);
+  const needsCompatWarning =
+    Boolean(updateInfo && !updateInfo.error) &&
+    (signingCompat === 'debug-release' ||
+      signingCompat === 'debug-installed' ||
+      signingCompat === 'cert-mismatch');
+  const formatShortCert = (cert?: string) => {
+    const clean = normalizeCertSha256(cert);
+    return clean ? `${clean.slice(0, 8)}…${clean.slice(-4)}` : 'Tidak diketahui';
   };
 
   const handleClearAudioAndText = async () => {
@@ -178,11 +198,56 @@ export function SettingsView({
                 <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 tabular-nums">
                   Build {APP_VERSION_CODE} · ID Paket: id.reelquran.app
                 </p>
+                <p className="mt-0.5 text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55 font-mono">
+                  Kunci terpasang:{' '}
+                  <strong className="font-sans">
+                    {APP_SIGNING_MODE === 'release'
+                      ? 'Release'
+                      : APP_SIGNING_MODE === 'debug'
+                        ? 'Debug Sementara'
+                        : 'Belum Terdeteksi'}
+                  </strong>
+                  {APP_CERT_SHA256 ? ` · ${formatShortCert(APP_CERT_SHA256)}` : ''}
+                </p>
               </div>
             </div>
 
             <PWAInstallButton compact />
           </div>
+
+          {/* Visible Side-by-Side Signing Compatibility Check (above the fold) */}
+          {updateInfo && !updateInfo.error && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 border text-[11px] grid grid-cols-2 gap-2.5 ${
+                needsCompatWarning
+                  ? 'bg-amber-500/12 border-amber-500/45 text-amber-900 dark:text-amber-200'
+                  : 'bg-emerald-600/10 border-emerald-600/30 text-emerald-800 dark:text-emerald-200'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="opacity-70">Terpasang</p>
+                <p className="font-semibold truncate tabular-nums">
+                  {APP_SIGNING_MODE === 'release'
+                    ? 'Release'
+                    : APP_SIGNING_MODE === 'debug'
+                      ? 'Debug'
+                      : 'Web/Lokal'}{' '}
+                  · {formatShortCert(APP_CERT_SHA256)}
+                </p>
+              </div>
+              <div className="min-w-0">
+                <p className="opacity-70">Rilis v{updateInfo.latestVersion}</p>
+                <p className="font-semibold truncate tabular-nums">
+                  {updateInfo.signingMode === 'release'
+                    ? 'Release'
+                    : updateInfo.signingMode === 'debug'
+                      ? 'Debug'
+                      : 'Belum Tercatat'}{' '}
+                  · {formatShortCert(updateInfo.certSha256)}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Primary 1-tap Check Update Bar */}
           <div className="space-y-3">
@@ -301,77 +366,116 @@ export function SettingsView({
                 </div>
               )}
 
-              {!updateInfo.error && updateInfo.signingMode === 'release' && (() => {
-                const sameCert =
-                  APP_SIGNING_MODE === 'release' &&
-                  (!APP_CERT_SHA256 ||
-                    !updateInfo.certSha256 ||
-                    APP_CERT_SHA256 === updateInfo.certSha256);
-                const needsOneTimeSwitch =
-                  APP_SIGNING_MODE === 'debug' ||
-                  (APP_SIGNING_MODE === 'release' &&
-                    APP_CERT_SHA256 &&
-                    updateInfo.certSha256 &&
-                    APP_CERT_SHA256 !== updateInfo.certSha256);
-                if (needsOneTimeSwitch) {
-                  return (
-                    <div className="rounded-lg bg-amber-500/12 border border-amber-500/40 px-3 py-2.5 text-[11px] leading-relaxed space-y-1 text-amber-900 dark:text-amber-200">
-                      <p className="font-semibold">
-                        Perlu pindah kunci sekali ini saja
-                      </p>
-                      <p className="opacity-90">
-                        {APP_SIGNING_MODE === 'debug'
-                          ? 'Aplikasi terpasang memakai kunci Debug sementara, sedangkan rilis baru sudah memakai Keystore permanen. Hapus versi lama sekali ini, lalu semua update berikutnya aman timpa tanpa uninstall.'
-                          : 'Tanda tangan Keystore rilis berbeda dari APK yang sedang terpasang. Pastikan 4 GitHub Secrets tidak diganti.'}
-                      </p>
-                    </div>
-                  );
-                }
-                return (
+              {!updateInfo.error && updateInfo.signingMode === 'release' && (
+                signingCompat === 'debug-installed' || signingCompat === 'cert-mismatch' ? (
+                  <div className="rounded-lg bg-amber-500/12 border border-amber-500/40 px-3 py-2.5 text-[11px] leading-relaxed space-y-1 text-amber-900 dark:text-amber-200">
+                    <p className="font-semibold">
+                      Perlu pindah kunci sekali ini saja
+                    </p>
+                    <p className="opacity-90">
+                      {signingCompat === 'debug-installed'
+                        ? 'Aplikasi terpasang memakai kunci Debug sementara, sedangkan rilis baru sudah memakai Keystore permanen. Cadangkan data (.json), hapus versi lama sekali ini, lalu semua update berikutnya aman timpa tanpa uninstall.'
+                        : 'Tanda tangan Keystore rilis berbeda dari APK yang sedang terpasang. Pastikan 4 GitHub Secrets tidak diganti.'}
+                    </p>
+                  </div>
+                ) : (
                   <div className="rounded-lg bg-emerald-600/12 border border-emerald-600/35 px-3 py-2 text-[11px] text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
                     <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
                     <span className="tabular-nums">
-                      {sameCert
+                      {signingCompat === 'compatible' && APP_CERT_SHA256 && updateInfo.certSha256
                         ? 'Tanda tangan Keystore cocok — aman update tanpa uninstall'
                         : 'Keystore permanen aktif — aman update tanpa uninstall'}
                       {updateInfo.certSha256
-                        ? ` (${updateInfo.certSha256.slice(0, 11)}…)`
+                        ? ` (${formatShortCert(updateInfo.certSha256)})`
                         : ''}
                     </span>
                   </div>
-                );
-              })()}
+                )
+              )}
 
               {updateInfo.apkUrl && (
-                <div className="flex flex-wrap gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onNotify(`Mengunduh ${updateInfo.apkFileName || 'ReelQuran.apk'} langsung dari GitHub...`);
-                      void openExternalDownload(
-                        updateInfo.apkUrl,
-                        updateInfo.apkFileName || 'ReelQuran.apk'
-                      );
-                    }}
-                    className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold cursor-pointer"
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>
-                      {updateInfo.available
-                        ? `Unduh & Update APK${apkSizeLabel ? ` (${apkSizeLabel})` : ''}`
-                        : 'Unduh Ulang File APK'}
-                    </span>
-                  </button>
-                  {updateInfo.releaseUrl && (
+                <div className="space-y-2.5 pt-0.5">
+                  {needsCompatWarning && confirmIncompatibleDownload && (
+                    <div className="rounded-lg bg-amber-500/14 border border-amber-500/45 p-3 space-y-2 text-[11px] text-amber-950 dark:text-amber-100">
+                      <p className="font-semibold">
+                        Konfirmasi sebelum mengunduh (cegah &quot;Aplikasi tidak diinstal&quot;)
+                      </p>
+                      <p className="opacity-90 leading-relaxed">
+                        {signingCompat === 'debug-release'
+                          ? 'APK rilis terbaru masih bertanda tangan Debug sementara. Disarankan isi 4 GitHub Secrets terlebih dahulu lalu build ulang agar tidak perlu uninstall.'
+                          : 'Kunci APK terpasang berbeda dengan rilis terbaru. Cadangkan data (.json) dulu, hapus versi lama sekali saja, lalu instal APK baru ini.'}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              const res = downloadBackupJson();
+                              onNotify(`Cadangan diunduh (${res.summary})`);
+                            } catch {
+                              onNotify('Gagal membuat file cadangan.');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg bg-white dark:bg-[#0D201E] border border-amber-500/45 text-[11px] font-semibold cursor-pointer"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Ekspor Cadangan (.json)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmIncompatibleDownload(false);
+                            onNotify(
+                              `Mengunduh ${updateInfo.apkFileName || 'ReelQuran.apk'} dari GitHub...`
+                            );
+                            void openExternalDownload(
+                              updateInfo.apkUrl,
+                              updateInfo.apkFileName || 'ReelQuran.apk'
+                            );
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          <span>Tetap Unduh APK</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => void openExternalDownload(updateInfo.releaseUrl)}
-                      className="inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium cursor-pointer"
+                      onClick={() => {
+                        if (needsCompatWarning) {
+                          setConfirmIncompatibleDownload(true);
+                          onNotify('Periksa peringatan tanda tangan APK di atas terlebih dahulu');
+                          return;
+                        }
+                        onNotify(`Mengunduh ${updateInfo.apkFileName || 'ReelQuran.apk'} langsung dari GitHub...`);
+                        void openExternalDownload(
+                          updateInfo.apkUrl,
+                          updateInfo.apkFileName || 'ReelQuran.apk'
+                        );
+                      }}
+                      className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold cursor-pointer"
                     >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      <span>Lihat Rilis</span>
+                      <Download className="h-4 w-4" />
+                      <span>
+                        {updateInfo.available
+                          ? `Unduh & Update APK${apkSizeLabel ? ` (${apkSizeLabel})` : ''}`
+                          : 'Unduh Ulang File APK'}
+                      </span>
                     </button>
-                  )}
+                    {updateInfo.releaseUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void openExternalDownload(updateInfo.releaseUrl)}
+                        className="inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium cursor-pointer"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Lihat Rilis</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 

@@ -71,7 +71,16 @@ export type TextPosition = 'top' | 'center' | 'bottom';
 
 export type TransitionStyle = 'fade' | 'slide-up' | 'zoom-soft' | 'none';
 
-export type AmbientEffectId = 'none' | 'dust' | 'rain' | 'stars' | 'vignette-glow';
+export type AmbientEffectId =
+  | 'none'
+  | 'dust'
+  | 'rain'
+  | 'stars'
+  | 'vignette-glow'
+  | 'god-rays'
+  | 'mist'
+  | 'moonlight'
+  | 'water-ripple';
 
 export type BgMotionId = 'zoom-in' | 'zoom-out' | 'pan-slow' | 'none';
 
@@ -134,6 +143,7 @@ export interface StudioConfig {
   splitLongAyah?: boolean;
   ambientEffect?: AmbientEffectId;
   bgMotion?: BgMotionId;
+  audioSyncOffsetSec?: number; // -0.8 .. +0.8 fine-tune highlight timing per qari
 }
 
 export interface StylePreset {
@@ -180,6 +190,7 @@ export interface StylePreset {
   showHikmahCard?: boolean;
   ambientEffect?: AmbientEffectId;
   bgMotion?: BgMotionId;
+  audioSyncOffsetSec?: number;
 }
 
 export interface BookmarkedAyah {

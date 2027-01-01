@@ -97,7 +97,8 @@ export function BatchRenderModal({
         const themeRec = getAyahThemeRecommendation(
           group.surahNumber,
           group.startAyah,
-          group.mood
+          group.mood,
+          group.ayahs.map((a) => a.translationId).join(' ')
         );
 
         const itemConfig: StudioConfig = {
@@ -339,7 +340,8 @@ export function BatchRenderModal({
             const rec = getAyahThemeRecommendation(
               group.surahNumber,
               group.startAyah,
-              group.mood
+              group.mood,
+              group.ayahs.map((a) => a.translationId).join(' ')
             );
             const tpl = getTemplateById(rec.templateId);
             const rangeLabel =

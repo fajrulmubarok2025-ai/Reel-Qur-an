@@ -322,10 +322,14 @@ export interface SurahThemeRecommendation {
 
 export const AMBIENT_EFFECT_OPTIONS: { id: AmbientEffectId; label: string }[] = [
   { id: 'none', label: 'Mati' },
-  { id: 'dust', label: 'Cahaya' },
+  { id: 'dust', label: 'Bokeh Emas' },
+  { id: 'god-rays', label: 'Sinar Fajar' },
+  { id: 'mist', label: 'Kabut' },
   { id: 'rain', label: 'Hujan' },
+  { id: 'water-ripple', label: 'Riak Air' },
   { id: 'stars', label: 'Bintang' },
-  { id: 'vignette-glow', label: 'Denyut' },
+  { id: 'moonlight', label: 'Bulan' },
+  { id: 'vignette-glow', label: 'Lentera' },
 ];
 
 export const BG_MOTION_OPTIONS: { id: BgMotionId; label: string }[] = [
@@ -354,9 +358,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'gold',
     cornerOrnament: true,
     progressBarPosition: 'bottom',
-    ambientEffect: 'rain',
+    ambientEffect: 'mist',
     bgMotion: 'pan-slow',
-    reason: 'Hutan embun berkabut, gemericik air, dan rintik halus menghadirkan rasa damai untuk ayat ketenangan hati.',
+    reason: 'Hutan embun berkabut lembut dan gemericik air menghadirkan rasa damai untuk ayat ketenangan hati.',
   },
   sabar: {
     themeLabel: 'Sabar & Kelapangan',
@@ -429,9 +433,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'bright',
     cornerOrnament: true,
     progressBarPosition: 'top',
-    ambientEffect: 'stars',
+    ambientEffect: 'god-rays',
     bgMotion: 'zoom-in',
-    reason: 'Bintang malam safir dan fajar tenang memancarkan kesan hidayah dan keagungan Ilahi.',
+    reason: 'Sinar cahaya fajar menembus langit safir memancarkan kesan hidayah dan keagungan Ilahi.',
   },
   orangtua: {
     themeLabel: 'Birrul Walidain & Kasih',
@@ -489,7 +493,7 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'underline',
     cornerOrnament: false,
     progressBarPosition: 'top',
-    ambientEffect: 'dust',
+    ambientEffect: 'god-rays',
     bgMotion: 'zoom-in',
     reason: 'Sinar fajar pagi dan atmosfer tenang cocok untuk pengingat belajar dan berkarya.',
   },
@@ -534,9 +538,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'gold',
     cornerOrnament: true,
     progressBarPosition: 'top',
-    ambientEffect: 'dust',
+    ambientEffect: 'god-rays',
     bgMotion: 'zoom-in',
-    reason: 'Cahaya cakrawala lembah senja menghidupkan keyakinan akan pertolongan Allah.',
+    reason: 'Sinar cakrawala lembah senja menghidupkan keyakinan akan pertolongan Allah.',
   },
   sholat: {
     themeLabel: 'Salat & Kekhusyukan',
@@ -564,9 +568,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'gold',
     cornerOrnament: true,
     progressBarPosition: 'bottom',
-    ambientEffect: 'dust',
+    ambientEffect: 'water-ripple',
     bgMotion: 'pan-slow',
-    reason: 'Hijau teduh dan aliran air mengalir melambangkan pahala berbagi yang tak terputus.',
+    reason: 'Hijau teduh dan riak air mengalir melambangkan pahala berbagi yang tak terputus.',
   },
   jodoh: {
     themeLabel: 'Jodoh & Penyejuk Hati',
@@ -594,9 +598,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'bright',
     cornerOrnament: true,
     progressBarPosition: 'bottom',
-    ambientEffect: 'stars',
+    ambientEffect: 'moonlight',
     bgMotion: 'pan-slow',
-    reason: 'Serambi bulan indigo, kerlip bintang, dan sunyi malam diciptakan khusus untuk ayat qiyamul lail.',
+    reason: 'Bulan sabit indigo, kerlip bintang, dan sunyi malam diciptakan khusus untuk ayat qiyamul lail.',
   },
   kejujuran: {
     themeLabel: 'Jujur & Amanah',
@@ -639,9 +643,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'gold',
     cornerOrnament: false,
     progressBarPosition: 'bottom',
-    ambientEffect: 'dust',
+    ambientEffect: 'mist',
     bgMotion: 'pan-slow',
-    reason: 'Hutan berkabut dan desau dedaunan mengajak merenungi tanda kebesaran Sang Pencipta.',
+    reason: 'Kabut hutan tipis dan desau dedaunan mengajak merenungi tanda kebesaran Sang Pencipta.',
   },
   motivasi: {
     themeLabel: 'Motivasi & Bangkit',
@@ -654,9 +658,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'bright',
     cornerOrnament: false,
     progressBarPosition: 'top',
-    ambientEffect: 'dust',
+    ambientEffect: 'god-rays',
     bgMotion: 'zoom-in',
-    reason: 'Lembah senja terakota dan fajar tenang menyalakan semangat untuk terus melangkah.',
+    reason: 'Sinar fajar terakota menyalakan semangat untuk bangkit dan terus melangkah.',
   },
   healing: {
     themeLabel: 'Luka Hati & Pemulihan',
@@ -669,9 +673,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'gold',
     cornerOrnament: true,
     progressBarPosition: 'bottom',
-    ambientEffect: 'rain',
+    ambientEffect: 'water-ripple',
     bgMotion: 'zoom-out',
-    reason: 'Tepi telaga biru hening dan gemericik air menenangkan jiwa yang sedang lelah atau kecewa.',
+    reason: 'Riak air telaga biru hening dan gemericik lembut menenangkan jiwa yang sedang lelah atau kecewa.',
   },
   karir: {
     themeLabel: 'Ikhtiar & Kerja Halal',
@@ -684,7 +688,7 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'underline',
     cornerOrnament: false,
     progressBarPosition: 'top',
-    ambientEffect: 'dust',
+    ambientEffect: 'god-rays',
     bgMotion: 'zoom-in',
     reason: 'Sinar fajar emas memberi dorongan produktif dan optimisme saat menjemput rezeki.',
   },
@@ -714,9 +718,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'bright',
     cornerOrnament: true,
     progressBarPosition: 'bottom',
-    ambientEffect: 'vignette-glow',
+    ambientEffect: 'water-ripple',
     bgMotion: 'zoom-out',
-    reason: 'Hamparan air telaga dan ombak ringan melambangkan hati yang lapang dan mudah memaafkan.',
+    reason: 'Riak air telaga dan ombak ringan melambangkan hati yang lapang dan mudah memaafkan.',
   },
   kesehatan: {
     themeLabel: 'Kesembuhan & Kekuatan',
@@ -729,9 +733,9 @@ const MOOD_THEME_RECOMMENDATIONS: Record<Exclude<MoodId, 'pilihan'>, SurahThemeR
     highlightStyle: 'gold',
     cornerOrnament: true,
     progressBarPosition: 'bottom',
-    ambientEffect: 'rain',
+    ambientEffect: 'mist',
     bgMotion: 'zoom-in',
-    reason: 'Udara hutan embun dan hujan lembut menumbuhkan ketenangan serta harapan kesembuhan.',
+    reason: 'Kabut embun hutan menumbuhkan ketenangan serta harapan kesembuhan.',
   },
 };
 
@@ -813,9 +817,9 @@ const SURAH_THEME_GROUPS: Array<{
       highlightStyle: 'underline',
       cornerOrnament: false,
       progressBarPosition: 'top',
-      ambientEffect: 'dust',
+      ambientEffect: 'god-rays',
       bgMotion: 'zoom-in',
-      reason: 'Lembah senja keemasan dan fajar tenang menghidupkan semangat kemudahan, ilmu, dan bangkit.',
+      reason: 'Sinar fajar keemasan menghidupkan semangat kemudahan, ilmu, dan bangkit.',
     },
   },
   {
@@ -831,9 +835,9 @@ const SURAH_THEME_GROUPS: Array<{
       highlightStyle: 'bright',
       cornerOrnament: true,
       progressBarPosition: 'bottom',
-      ambientEffect: 'stars',
+      ambientEffect: 'moonlight',
       bgMotion: 'zoom-out',
-      reason: 'Serambi bulan indigo, bintang lembut & sunyi malam selaras dengan kekhusyukan salat malam.',
+      reason: 'Bulan sabit indigo, bintang lembut & sunyi malam selaras dengan kekhusyukan salat malam.',
     },
   },
   {
@@ -896,19 +900,89 @@ export function getSurahThemeRecommendation(surahNumber: number): SurahThemeReco
   };
 }
 
+function refineEffectByTranslationKeywords(
+  base: SurahThemeRecommendation,
+  translationText?: string
+): SurahThemeRecommendation {
+  const txt = (translationText || '').toLowerCase();
+  if (!txt || txt.length < 8) return base;
+
+  // Deterministic keyword rules so visuals match the real imagery of the ayah (zero AI)
+  if (/\b(hujan|awan|petir|guntur|kilat|tetes)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'rain',
+      ambientSound: 'rain',
+      reason: 'Efek rintik hujan disesuaikan otomatis dengan isi ayat tentang hujan/awan.',
+    };
+  }
+  if (/\b(sungai|laut|samudra|ombak|gelombang|telaga|mata air|air yang mengalir|air)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'water-ripple',
+      ambientSound: /\b(laut|samudra|ombak|gelombang)\b/.test(txt) ? 'ocean' : 'river',
+      reason: 'Efek riak air & suara alam disesuaikan otomatis dengan isi ayat tentang air/laut/sungai.',
+    };
+  }
+  if (/\b(malam|rembulan|bulan|tahajud|qiyamul|gulita|gelap gulita)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'moonlight',
+      ambientSound: 'night',
+      reason: 'Efek bulan sabit & hening malam disesuaikan otomatis dengan isi ayat.',
+    };
+  }
+  if (/\b(bintang|langit|cakrawala|planet|orbit)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'stars',
+      ambientSound: base.ambientSound === 'none' ? 'wind' : base.ambientSound,
+      reason: 'Efek bintang berkelip disesuaikan otomatis dengan isi ayat tentang langit/bintang.',
+    };
+  }
+  if (/\b(fajar|subuh|matahari|cahaya|sinar|terang benderang|petunjuk|nur|pagi)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'god-rays',
+      ambientSound: 'dawn',
+      reason: 'Efek sinar fajar disesuaikan otomatis dengan isi ayat tentang cahaya/pagi/petunjuk.',
+    };
+  }
+  if (/\b(taman|kebun|hutan|pohon|gunung|angin|embun|lembah|surga|bunga|buah)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'mist',
+      ambientSound: 'forest',
+      reason: 'Efek kabut lembut & hutan disesuaikan otomatis dengan isi ayat tentang alam/taman.',
+    };
+  }
+  if (/\b(neraka|kiamat|kubur|hisab|azab|siksa|api yang menyala|demi masa|merugi)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'vignette-glow',
+      ambientSound: 'ocean',
+      reason: 'Efek lentera & bayangan dramatis disesuaikan otomatis untuk pengingat tegas.',
+    };
+  }
+  return base;
+}
+
 /**
- * Matches theme, template, backdrop, AND ambient sound using the specific ayah's mood
- * first (when curated or explicitly provided), falling back to the surah-level recommendation.
+ * Matches theme, template, backdrop, ambient sound, AND realistic effect using the
+ * ayah's mood first, falling back to surah theme group, then refining via actual
+ * Indonesian translation keywords (100% deterministic, zero AI).
  */
 export function getAyahThemeRecommendation(
   surahNumber: number,
   _ayahNumber?: number,
-  explicitMood?: MoodId
+  explicitMood?: MoodId,
+  translationText?: string
 ): SurahThemeRecommendation {
-  if (explicitMood && explicitMood !== 'pilihan') {
-    return getThemeRecommendationForMood(explicitMood);
-  }
-  return getSurahThemeRecommendation(surahNumber);
+  const base =
+    explicitMood && explicitMood !== 'pilihan'
+      ? getThemeRecommendationForMood(explicitMood)
+      : getSurahThemeRecommendation(surahNumber);
+  return refineEffectByTranslationKeywords(base, translationText);
 }
 
 export function getTemplateById(id: VideoTemplateId): VideoTemplate {

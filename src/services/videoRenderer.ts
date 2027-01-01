@@ -47,10 +47,191 @@ export interface RenderFrameState {
   bgMedia?: HTMLImageElement | HTMLVideoElement | null;
 }
 
+export interface AudioSpeechAnalysis {
+  durationSec: number;
+  speechStartSec: number;
+  speechEndSec: number;
+  /** Normalized 0..1 cumulative voiced-energy CDF across [speechStartSec, speechEndSec] */
+  energyCdf: number[];
+}
+
+const speechAnalysisCache = new Map<string, AudioSpeechAnalysis>();
+
+export function analyzeAudioBuffer(buffer: AudioBuffer): AudioSpeechAnalysis {
+  const durationSec = Math.max(0.05, buffer.duration);
+  const sampleRate = buffer.sampleRate;
+  const ch0 = buffer.getChannelData(0);
+  const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null;
+  const len = ch0.length;
+
+  const windowSamples = Math.max(128, Math.floor(sampleRate * 0.02)); // 20ms frames
+  const numWindows = Math.max(1, Math.floor(len / windowSamples));
+  const rms = new Float32Array(numWindows);
+  let peakRms = 0;
+
+  for (let w = 0; w < numWindows; w++) {
+    const start = w * windowSamples;
+    const end = Math.min(len, start + windowSamples);
+    let sumSq = 0;
+    const step = ch1 ? 2 : 1; // light stride for speed on long ayahs
+    let count = 0;
+    for (let i = start; i < end; i += step) {
+      const s = ch1 ? (ch0[i] + ch1[i]) * 0.5 : ch0[i];
+      sumSq += s * s;
+      count++;
+    }
+    const val = Math.sqrt(sumSq / Math.max(1, count));
+    rms[w] = val;
+    if (val > peakRms) peakRms = val;
+  }
+
+  // Adaptive speech onset/offset threshold (strips leading/trailing silence in EveryAyah MP3s)
+  const threshold = Math.max(0.005, peakRms * 0.05);
+  let firstActive = 0;
+  let lastActive = numWindows - 1;
+  let foundStart = false;
+  for (let w = 0; w < numWindows; w++) {
+    if (rms[w] >= threshold) {
+      if (!foundStart) {
+        firstActive = w;
+        foundStart = true;
+      }
+      lastActive = w;
+    }
+  }
+
+  if (!foundStart) {
+    return { durationSec, speechStartSec: 0, speechEndSec: durationSec, energyCdf: [0, 1] };
+  }
+
+  // Small natural breath cushions so the first letter highlights right as speech begins
+  const speechStartSec = Math.max(0, (firstActive * windowSamples) / sampleRate - 0.03);
+  const speechEndSec = Math.min(
+    durationSec,
+    ((lastActive + 1) * windowSamples) / sampleRate + 0.06
+  );
+
+  const activeStartIdx = Math.max(0, Math.floor((speechStartSec * sampleRate) / windowSamples));
+  const activeEndIdx = Math.min(
+    numWindows - 1,
+    Math.ceil((speechEndSec * sampleRate) / windowSamples)
+  );
+  const activeCount = Math.max(1, activeEndIdx - activeStartIdx + 1);
+
+  // Build 96-bin voiced-energy CDF so internal waqf breaths naturally slow down highlight progression
+  const bins = Math.min(96, Math.max(16, activeCount));
+  const binEnergy = new Float32Array(bins);
+  let avgEnergy = 0;
+
+  for (let b = 0; b < bins; b++) {
+    const s = activeStartIdx + Math.floor((b * activeCount) / bins);
+    const e = Math.min(
+      activeEndIdx + 1,
+      activeStartIdx + Math.ceil(((b + 1) * activeCount) / bins)
+    );
+    let sum = 0;
+    let cnt = 0;
+    for (let k = s; k < e; k++) {
+      // Softly compress amplitude so loud vowels don't dominate softer consonants
+      sum += rms[k] >= threshold * 0.7 ? Math.pow(rms[k], 0.65) : rms[k] * 0.15;
+      cnt++;
+    }
+    const val = cnt > 0 ? sum / cnt : 0;
+    binEnergy[b] = val;
+    avgEnergy += val;
+  }
+  avgEnergy /= bins;
+
+  const energyCdf: number[] = [0];
+  let acc = 0;
+  for (let b = 0; b < bins; b++) {
+    // Blend 72% voiced energy + 28% linear time so silent pauses slow (never freeze/break) progression
+    const w = binEnergy[b] * 0.72 + avgEnergy * 0.28 + 1e-5;
+    acc += w;
+    energyCdf.push(acc);
+  }
+  const totalAcc = acc || 1;
+  for (let i = 0; i < energyCdf.length; i++) {
+    energyCdf[i] /= totalAcc;
+  }
+
+  return {
+    durationSec,
+    speechStartSec,
+    speechEndSec: Math.max(speechStartSec + 0.15, speechEndSec),
+    energyCdf,
+  };
+}
+
+export async function analyzeAudioBlobCached(
+  reciterId: string,
+  surahNumber: number,
+  ayahNumber: number,
+  blob: Blob
+): Promise<AudioSpeechAnalysis | null> {
+  const key = `${reciterId}:${surahNumber}:${ayahNumber}`;
+  const cached = speechAnalysisCache.get(key);
+  if (cached) return cached;
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return null;
+    const tempCtx = new AudioCtx();
+    try {
+      const arrayBuf = await blob.arrayBuffer();
+      const decoded = await tempCtx.decodeAudioData(arrayBuf.slice(0));
+      const analysis = analyzeAudioBuffer(decoded);
+      if (speechAnalysisCache.size > 160) {
+        const firstKey = speechAnalysisCache.keys().next().value;
+        if (firstKey) speechAnalysisCache.delete(firstKey);
+      }
+      speechAnalysisCache.set(key, analysis);
+      return analysis;
+    } finally {
+      void tempCtx.close().catch(() => {});
+    }
+  } catch {
+    return null;
+  }
+}
+
+export function mapAudioTimeToSyncedProgress(
+  currentTimeSec: number,
+  totalDurationSec: number,
+  analysis?: AudioSpeechAnalysis | null,
+  offsetSec = 0
+): number {
+  const safeOffset = Number.isFinite(offsetSec) ? Math.max(-0.8, Math.min(0.8, offsetSec)) : 0;
+  // Positive offset nudges highlight slightly later; negative slightly earlier
+  const t = currentTimeSec - safeOffset;
+  if (!analysis || analysis.speechEndSec <= analysis.speechStartSec + 0.08) {
+    return Math.max(0, Math.min(1, t / Math.max(0.1, totalDurationSec)));
+  }
+
+  if (t <= analysis.speechStartSec) return 0;
+  if (t >= analysis.speechEndSec) return 1;
+
+  const linear =
+    (t - analysis.speechStartSec) /
+    Math.max(0.1, analysis.speechEndSec - analysis.speechStartSec);
+  const cdf = analysis.energyCdf;
+  if (!cdf || cdf.length < 2) {
+    return Math.max(0, Math.min(1, linear));
+  }
+  const scaled = linear * (cdf.length - 1);
+  const idx = Math.floor(scaled);
+  const frac = scaled - idx;
+  const v0 = cdf[Math.min(cdf.length - 1, Math.max(0, idx))];
+  const v1 = cdf[Math.min(cdf.length - 1, Math.max(0, idx + 1))];
+  return Math.max(0, Math.min(1, v0 + (v1 - v0) * frac));
+}
+
 interface TimelineSegment {
   phase: RenderPhase;
   ayah: ReelAyah;
   buffer: AudioBuffer | null;
+  analysis?: AudioSpeechAnalysis | null;
   startSec: number;
   endSec: number;
   durationSec: number;
@@ -58,7 +239,68 @@ interface TimelineSegment {
 }
 
 function stripArabicMarks(word: string): string {
-  return word.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED]/g, '');
+  return word.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '');
+}
+
+/**
+ * Estimates recitation duration weight of an Arabic word using Tajweed rules:
+ * madd elongation, shaddah/ghunnah holds, tanwin, waqf breath marks, and short particles.
+ */
+function getArabicWordWeight(word: string, isLastWord: boolean): number {
+  const base = stripArabicMarks(word);
+  // Skip standalone pause markers so they attach mentally to adjacent words
+  if (base.length === 0) return 0.6;
+
+  let w = Math.max(1.4, base.length * 0.95);
+
+  // Short connected particles are recited briskly
+  if (base.length <= 2 && /^[وفبكلأإنلم][اوىن]?$/.test(base)) {
+    w *= 0.78;
+  }
+
+  // Madd wajib / lazim / jaiz (alif madda آ or maddah sign ٓ)
+  if (/[\u0622\u0653]/.test(word)) {
+    w += 2.6;
+  }
+
+  // Dagger alif (superscript alef ٰ)
+  const daggerCount = (word.match(/\u0670/g) || []).length;
+  w += daggerCount * 1.15;
+
+  // Natural madd letters (medial/final ا و ي ى without sukun right after)
+  const longVowels = (word.match(/[اويى](?![\u0652])/g) || []).length;
+  if (base.length >= 3 && longVowels > 0) {
+    // Subtract 1 if leading alif/hamza/wasl
+    const startIsAlif = /^[اأإآٱ]/.test(base) ? 1 : 0;
+    w += Math.max(0, longVowels - startIsAlif) * 0.65;
+  }
+
+  // Shaddah (ّ) doubles consonant hold; ghunnah on نّ / مّ holds ~2 harakat longer
+  const shaddahMatches = word.match(/.\u0651|\u0651./g) || [];
+  for (const m of shaddahMatches) {
+    w += /[نم]/.test(m) ? 1.35 : 0.72;
+  }
+
+  // Tanwin (ً ٍ ٌ) adds brief nasalization/vowel duration
+  if (/[\u064B\u064C\u064D]/.test(word)) {
+    w += 0.45;
+  }
+
+  // Qur'anic waqf pause signs (ۖ ۗ ۘ ۙ ۚ ۛ ۜ) carry an audible breath pause
+  if (/[\u06D6-\u06DC]/.test(word)) {
+    w += 1.45;
+  }
+
+  // End-of-ayah waqf elongation (mad arid lissukun)
+  if (isLastWord) {
+    w += 1.05;
+  }
+
+  return Math.max(1.2, w);
+}
+
+function getArabicWordWeights(words: string[]): number[] {
+  return words.map((word, idx) => getArabicWordWeight(word, idx === words.length - 1));
 }
 
 export function estimateActiveWordIndex(
@@ -70,8 +312,7 @@ export function estimateActiveWordIndex(
   if (progress <= 0) return 0;
   if (progress >= 1) return words.length - 1;
 
-  // Weight each word by its base consonant length (excluding harakat) for natural cadence
-  const weights = words.map((w) => Math.max(2, stripArabicMarks(w).length));
+  const weights = getArabicWordWeights(words);
   const totalWeight = weights.reduce((a, b) => a + b, 0);
   const target = progress * totalWeight;
 
@@ -292,7 +533,7 @@ export function drawReelFrame(
   ctx.fillStyle = scrimGrad;
   ctx.fillRect(0, 0, canvasW, canvasH);
 
-  // Deterministic lightweight atmospheric effects matched to surah/mood
+  // Realistic layered cinematic atmospheric effects + subtle color grading matched to surah/ayah
   const ambientEffect = config.ambientEffect ?? (tpl.isLightSurface ? 'none' : 'dust');
   if (ambientEffect !== 'none') {
     const globalT = Math.max(
@@ -306,79 +547,256 @@ export function drawReelFrame(
     );
 
     if (ambientEffect === 'dust') {
+      // Warm volumetric bloom + 2-layer radial bokeh orbs & crisp floating golden motes
+      ctx.save();
       if (!tpl.isLightSurface) {
         const halo = ctx.createRadialGradient(
           canvasW / 2,
-          canvasH * 0.48,
-          20 * scale,
+          canvasH * 0.44,
+          18 * scale,
           canvasW / 2,
-          canvasH * 0.48,
-          canvasW * 0.62
+          canvasH * 0.44,
+          canvasW * 0.68
         );
-        halo.addColorStop(0, 'rgba(229, 198, 112, 0.085)');
+        halo.addColorStop(0, 'rgba(235, 200, 110, 0.11)');
+        halo.addColorStop(0.55, 'rgba(218, 178, 86, 0.035)');
         halo.addColorStop(1, 'rgba(229, 198, 112, 0)');
         ctx.fillStyle = halo;
         ctx.fillRect(0, 0, canvasW, canvasH);
       }
-      ctx.save();
-      for (let p = 0; p < 16; p++) {
+      // Back bokeh layer (soft large glowing spheres)
+      for (let b = 0; b < 8; b++) {
+        const bx = (((b * 83 + 11) % 94) + 3) / 100 * canvasW + Math.sin(globalT * Math.PI * 2 + b) * 18 * scale;
+        const by = (((b * 47 + 19) % 100) / 100 - globalT * (0.09 + (b % 3) * 0.025) + 1) % 1 * canvasH;
+        const br = (22 + (b % 3) * 14) * scale;
+        const ba = (tpl.isLightSurface ? 0.055 : 0.065) * (0.55 + 0.45 * Math.sin(globalT * Math.PI * 3 + b * 2.1));
+        const g = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+        g.addColorStop(0, tpl.isLightSurface ? `rgba(176, 130, 48, ${ba.toFixed(3)})` : `rgba(248, 222, 146, ${ba.toFixed(3)})`);
+        g.addColorStop(1, 'rgba(248, 222, 146, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Crisp micro dust sparkles
+      for (let p = 0; p < 20; p++) {
         const seedX = ((p * 73 + 19) % 100) / 100;
         const seedY = ((p * 41 + 7) % 100) / 100;
-        const radius = (2 + (p % 4) * 1.4) * scale;
-        const driftY = (seedY - globalT * (0.16 + (p % 3) * 0.05) + 1) % 1;
-        const driftX = seedX + Math.sin(globalT * Math.PI * 2 + p) * 0.015;
-        const twinkle = 0.45 + 0.55 * Math.sin(globalT * Math.PI * 4 + p * 1.7);
-        const alpha = (tpl.isLightSurface ? 0.08 : 0.055 + (p % 3) * 0.025) * twinkle;
+        const radius = (1.4 + (p % 4) * 1.1) * scale;
+        const driftY = (seedY - globalT * (0.18 + (p % 3) * 0.06) + 1) % 1;
+        const driftX = seedX + Math.sin(globalT * Math.PI * 2.5 + p) * 0.02;
+        const twinkle = 0.3 + 0.7 * Math.pow(0.5 + 0.5 * Math.sin(globalT * Math.PI * 5 + p * 1.7), 2);
+        const alpha = (tpl.isLightSurface ? 0.1 : 0.08 + (p % 3) * 0.04) * twinkle;
         ctx.fillStyle = tpl.isLightSurface
           ? `rgba(154, 116, 38, ${alpha.toFixed(3)})`
-          : `rgba(240, 212, 132, ${alpha.toFixed(3)})`;
+          : `rgba(252, 232, 168, ${alpha.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(driftX * canvasW, driftY * canvasH, radius, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
-    } else if (ambientEffect === 'rain') {
-      // Soft diagonal mist/rain streaks for sabar, healing, doa, and ketenangan
+    } else if (ambientEffect === 'god-rays') {
+      // Diagonal volumetric sunlight shafts for fajar, ilmu, motivasi, harapan & cahaya
       ctx.save();
+      if (!tpl.isLightSurface) {
+        const tint = ctx.createLinearGradient(canvasW, 0, 0, canvasH);
+        tint.addColorStop(0, 'rgba(250, 206, 120, 0.13)');
+        tint.addColorStop(0.55, 'rgba(235, 180, 90, 0.03)');
+        tint.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = tint;
+        ctx.fillRect(0, 0, canvasW, canvasH);
+      }
+      const rayCount = 5;
+      for (let i = 0; i < rayCount; i++) {
+        const sway = Math.sin(globalT * Math.PI * 2 + i * 1.1) * 32 * scale;
+        const topX = canvasW * (0.28 + i * 0.18) + sway;
+        const topW = (55 + (i % 2) * 38) * scale;
+        const botX = topX - canvasW * 0.34;
+        const botW = topW * 2.5;
+        const pulse = 0.6 + 0.4 * Math.sin(globalT * Math.PI * 3 + i * 1.4);
+        const alpha = (tpl.isLightSurface ? 0.055 : 0.08) * pulse;
+        const rayGrad = ctx.createLinearGradient(topX, 0, botX, canvasH * 0.92);
+        rayGrad.addColorStop(
+          0,
+          tpl.isLightSurface
+            ? `rgba(196, 145, 52, ${alpha.toFixed(3)})`
+            : `rgba(255, 228, 158, ${alpha.toFixed(3)})`
+        );
+        rayGrad.addColorStop(1, 'rgba(255, 228, 158, 0)');
+        ctx.fillStyle = rayGrad;
+        ctx.beginPath();
+        ctx.moveTo(topX - topW / 2, -20 * scale);
+        ctx.lineTo(topX + topW / 2, -20 * scale);
+        ctx.lineTo(botX + botW / 2, canvasH * 0.95);
+        ctx.lineTo(botX - botW / 2, canvasH * 0.95);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Sunlit dust drifting inside the rays
+      for (let d = 0; d < 16; d++) {
+        const dx = (((d * 61 + 23) % 92) + 4) / 100 * canvasW;
+        const dy = (((d * 37 + 13) % 88) / 100 - globalT * 0.14 + 1) % 1 * canvasH * 0.85;
+        const r = (1.5 + (d % 3) * 1.2) * scale;
+        const a = (tpl.isLightSurface ? 0.08 : 0.16) * (0.4 + 0.6 * Math.sin(globalT * Math.PI * 4 + d));
+        ctx.fillStyle = tpl.isLightSurface
+          ? `rgba(165, 118, 36, ${a.toFixed(3)})`
+          : `rgba(255, 240, 196, ${a.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(dx, dy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (ambientEffect === 'mist') {
+      // Drifting translucent dew/fog ribbons for hutan, ketenangan, sabar & kesehatan
+      ctx.save();
+      if (!tpl.isLightSurface) {
+        const sageTint = ctx.createLinearGradient(0, 0, 0, canvasH);
+        sageTint.addColorStop(0, 'rgba(20, 62, 54, 0.06)');
+        sageTint.addColorStop(0.65, 'rgba(130, 190, 174, 0.06)');
+        sageTint.addColorStop(1, 'rgba(160, 212, 196, 0.14)');
+        ctx.fillStyle = sageTint;
+        ctx.fillRect(0, 0, canvasW, canvasH);
+      }
+      for (let m = 0; m < 6; m++) {
+        const dir = m % 2 === 0 ? 1 : -1;
+        const cx = ((0.15 + m * 0.18 + dir * globalT * (0.22 + (m % 3) * 0.06)) % 1.4 - 0.2) * canvasW;
+        const cy = canvasH * (0.58 + (m % 3) * 0.14) + Math.sin(globalT * Math.PI * 2 + m) * 14 * scale;
+        const rx = (280 + (m % 3) * 90) * scale;
+        const ry = (110 + (m % 2) * 45) * scale;
+        const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rx);
+        const alpha = tpl.isLightSurface ? 0.06 : 0.095;
+        grad.addColorStop(
+          0,
+          tpl.isLightSurface
+            ? `rgba(80, 118, 106, ${alpha.toFixed(3)})`
+            : `rgba(196, 232, 222, ${alpha.toFixed(3)})`
+        );
+        grad.addColorStop(1, 'rgba(196, 232, 222, 0)');
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(1, ry / rx);
+        ctx.translate(-cx, -cy);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // Subtle floating dew motes
+      for (let p = 0; p < 14; p++) {
+        const px = (((p * 79 + 17) % 94) + 3) / 100 * canvasW + Math.sin(globalT * Math.PI * 2 + p) * 20 * scale;
+        const py = (((p * 43 + 29) % 100) / 100 + globalT * 0.06) % 1 * canvasH;
+        const r = (1.6 + (p % 3) * 1.1) * scale;
+        ctx.fillStyle = tpl.isLightSurface ? 'rgba(64, 104, 92, 0.12)' : 'rgba(218, 244, 236, 0.22)';
+        ctx.beginPath();
+        ctx.arc(px, py, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (ambientEffect === 'rain') {
+      // 2-layer parallax diagonal rain streaks + soft cool slate-teal mist at base
+      ctx.save();
+      if (!tpl.isLightSurface) {
+        const mistWash = ctx.createLinearGradient(0, canvasH * 0.55, 0, canvasH);
+        mistWash.addColorStop(0, 'rgba(180, 218, 230, 0)');
+        mistWash.addColorStop(1, 'rgba(162, 212, 228, 0.12)');
+        ctx.fillStyle = mistWash;
+        ctx.fillRect(0, canvasH * 0.55, canvasW, canvasH * 0.45);
+      }
       ctx.lineCap = 'round';
+      // Far fine layer
       ctx.strokeStyle = tpl.isLightSurface
-        ? 'rgba(40, 72, 68, 0.14)'
-        : 'rgba(210, 236, 240, 0.14)';
-      ctx.lineWidth = Math.max(1, 1.5 * scale);
-      for (let r = 0; r < 22; r++) {
+        ? 'rgba(40, 72, 68, 0.10)'
+        : 'rgba(196, 228, 238, 0.12)';
+      ctx.lineWidth = Math.max(0.8, 1.0 * scale);
+      for (let r = 0; r < 24; r++) {
         const seedX = ((r * 67 + 13) % 100) / 100;
         const seedY = ((r * 29 + 11) % 100) / 100;
-        const speed = 0.48 + (r % 4) * 0.11;
-        const y = ((seedY + globalT * speed * 1.8) % 1.15 - 0.08) * canvasH;
-        const x = ((seedX - globalT * 0.09 + 1) % 1) * canvasW;
-        const len = (24 + (r % 3) * 16) * scale;
-        ctx.globalAlpha = 0.28 + (r % 4) * 0.14;
+        const speed = 0.55 + (r % 4) * 0.1;
+        const y = ((seedY + globalT * speed * 1.9) % 1.15 - 0.08) * canvasH;
+        const x = ((seedX - globalT * 0.08 + 1) % 1) * canvasW;
+        const len = (20 + (r % 3) * 12) * scale;
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.lineTo(x - len * 0.18, y + len);
+        ctx.lineTo(x - len * 0.16, y + len);
+        ctx.stroke();
+      }
+      // Near soft glinting drops
+      ctx.strokeStyle = tpl.isLightSurface
+        ? 'rgba(40, 72, 68, 0.18)'
+        : 'rgba(220, 242, 248, 0.24)';
+      ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+      for (let r = 0; r < 14; r++) {
+        const seedX = ((r * 83 + 7) % 100) / 100;
+        const seedY = ((r * 47 + 23) % 100) / 100;
+        const speed = 0.85 + (r % 3) * 0.18;
+        const y = ((seedY + globalT * speed * 2.2) % 1.18 - 0.09) * canvasH;
+        const x = ((seedX - globalT * 0.13 + 1) % 1) * canvasW;
+        const len = (36 + (r % 3) * 18) * scale;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - len * 0.16, y + len);
         ctx.stroke();
       }
       ctx.restore();
-    } else if (ambientEffect === 'stars') {
-      // Calm twinkling night sky stars for langit, cahaya, and tahajud surahs
+    } else if (ambientEffect === 'stars' || ambientEffect === 'moonlight') {
       ctx.save();
-      for (let s = 0; s < 28; s++) {
+      if (ambientEffect === 'moonlight') {
+        // Cool indigo atmospheric wash + luminous crescent moon halo in upper corner
+        if (!tpl.isLightSurface) {
+          const skyGrad = ctx.createRadialGradient(
+            canvasW * 0.78,
+            canvasH * 0.18,
+            10 * scale,
+            canvasW * 0.78,
+            canvasH * 0.18,
+            canvasW * 0.65
+          );
+          skyGrad.addColorStop(0, 'rgba(216, 224, 255, 0.22)');
+          skyGrad.addColorStop(0.35, 'rgba(148, 164, 232, 0.09)');
+          skyGrad.addColorStop(1, 'rgba(40, 46, 98, 0)');
+          ctx.fillStyle = skyGrad;
+          ctx.fillRect(0, 0, canvasW, canvasH);
+        }
+        // Soft minimal crescent silhouette
+        const mx = canvasW * 0.78;
+        const my = canvasH * 0.18;
+        const mr = 32 * scale;
+        ctx.fillStyle = tpl.isLightSurface ? 'rgba(124, 108, 72, 0.22)' : 'rgba(240, 244, 255, 0.72)';
+        ctx.beginPath();
+        ctx.arc(mx, my, mr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgb(${tpl.scrimColor})`;
+        ctx.beginPath();
+        ctx.arc(mx - mr * 0.34, my - mr * 0.16, mr * 0.86, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Multi-tier starfield with subtle warmth variation & cross-glint
+      const starCount = ambientEffect === 'moonlight' ? 32 : 34;
+      for (let s = 0; s < starCount; s++) {
         const sx = (((s * 59 + 17) % 96) + 2) / 100 * canvasW;
-        const sy = (((s * 37 + 9) % 72) + 4) / 100 * canvasH;
-        const pulse = 0.28 + 0.72 * Math.pow(0.5 + 0.5 * Math.sin(globalT * Math.PI * (3 + (s % 4)) + s * 1.9), 2);
-        const r = (1.3 + (s % 3) * 0.9) * scale;
+        const sy = (((s * 37 + 9) % (ambientEffect === 'moonlight' ? 62 : 76)) + 3) / 100 * canvasH;
+        const pulse =
+          0.24 +
+          0.76 *
+            Math.pow(0.5 + 0.5 * Math.sin(globalT * Math.PI * (3 + (s % 4)) + s * 1.9), 2);
+        const r = (1.1 + (s % 3) * 0.95) * scale;
+        const warmTint = s % 4 === 0;
         ctx.fillStyle = tpl.isLightSurface
           ? `rgba(139, 94, 34, ${(pulse * 0.22).toFixed(3)})`
-          : `rgba(226, 238, 255, ${(pulse * 0.58).toFixed(3)})`;
+          : warmTint
+            ? `rgba(255, 240, 206, ${(pulse * 0.62).toFixed(3)})`
+            : `rgba(218, 232, 255, ${(pulse * 0.62).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(sx, sy, r, 0, Math.PI * 2);
         ctx.fill();
-        if (s % 5 === 0 && pulse > 0.7) {
+        if (s % 5 === 0 && pulse > 0.68) {
           ctx.strokeStyle = tpl.isLightSurface
             ? `rgba(139, 94, 34, ${(pulse * 0.18).toFixed(3)})`
-            : `rgba(240, 246, 255, ${(pulse * 0.42).toFixed(3)})`;
-          ctx.lineWidth = Math.max(0.8, 1.1 * scale);
-          const arm = r * 3.1;
+            : `rgba(244, 248, 255, ${(pulse * 0.48).toFixed(3)})`;
+          ctx.lineWidth = Math.max(0.8, 1.15 * scale);
+          const arm = r * 3.4;
           ctx.beginPath();
           ctx.moveTo(sx - arm, sy);
           ctx.lineTo(sx + arm, sy);
@@ -387,24 +805,83 @@ export function drawReelFrame(
           ctx.stroke();
         }
       }
+
+      // Single delicate shooting-star shimmer per clip
+      const meteorT = (globalT * 1.15) % 1;
+      if (meteorT > 0.22 && meteorT < 0.44 && !tpl.isLightSurface) {
+        const mt = (meteorT - 0.22) / 0.22;
+        const headX = canvasW * (0.18 + mt * 0.52);
+        const headY = canvasH * (0.14 + mt * 0.16);
+        const tailX = headX - 96 * scale;
+        const tailY = headY - 30 * scale;
+        const mAlpha = Math.sin(mt * Math.PI) * 0.65;
+        const mg = ctx.createLinearGradient(headX, headY, tailX, tailY);
+        mg.addColorStop(0, `rgba(255, 250, 232, ${mAlpha.toFixed(3)})`);
+        mg.addColorStop(1, 'rgba(255, 250, 232, 0)');
+        ctx.strokeStyle = mg;
+        ctx.lineWidth = Math.max(1.2, 2.0 * scale);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(headX, headY);
+        ctx.lineTo(tailX, tailY);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (ambientEffect === 'water-ripple') {
+      // Expanding concentric translucent light ripples + serene teal shimmer
+      ctx.save();
+      if (!tpl.isLightSurface) {
+        const waterTint = ctx.createLinearGradient(0, canvasH * 0.48, 0, canvasH);
+        waterTint.addColorStop(0, 'rgba(72, 168, 192, 0)');
+        waterTint.addColorStop(1, 'rgba(90, 186, 206, 0.14)');
+        ctx.fillStyle = waterTint;
+        ctx.fillRect(0, canvasH * 0.48, canvasW, canvasH * 0.52);
+      }
+      const centerX = canvasW / 2;
+      const centerY = canvasH * 0.78;
+      for (let w = 0; w < 4; w++) {
+        const phase = (globalT * 1.6 + w * 0.25) % 1;
+        const rx = (46 + phase * canvasW * 0.46) * scale;
+        const ry = rx * 0.28;
+        const alpha = (1 - phase) * (tpl.isLightSurface ? 0.16 : 0.22);
+        ctx.strokeStyle = tpl.isLightSurface
+          ? `rgba(48, 108, 120, ${alpha.toFixed(3)})`
+          : `rgba(176, 232, 244, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = Math.max(1, (2.2 - phase * 1.2) * scale);
+        ctx.beginPath();
+        ctx.ellipse(centerX, centerY, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // Gentle surface shimmer motes
+      for (let p = 0; p < 12; p++) {
+        const px = (((p * 71 + 13) % 88) + 6) / 100 * canvasW;
+        const py = canvasH * (0.62 + ((p * 23) % 28) / 100);
+        const tw = 0.2 + 0.8 * Math.pow(0.5 + 0.5 * Math.sin(globalT * Math.PI * 5 + p * 1.9), 2);
+        ctx.fillStyle = tpl.isLightSurface
+          ? `rgba(48, 108, 120, ${(tw * 0.16).toFixed(3)})`
+          : `rgba(216, 246, 255, ${(tw * 0.36).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.ellipse(px, py, (4 + (p % 3) * 3) * scale, 1.5 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     } else if (ambientEffect === 'vignette-glow') {
-      // Soft breathing halo & edge vignette for muhasabah, akhirat, sholat, and maaf
+      // Breathing lantern-like warm halo + soft edge vignette + subtle rising warm embers
       ctx.save();
       const breath = 0.5 + 0.5 * Math.sin(globalT * Math.PI * 4);
       const centerGlow = ctx.createRadialGradient(
         canvasW / 2,
-        canvasH * 0.48,
-        30 * scale,
+        canvasH * 0.46,
+        28 * scale,
         canvasW / 2,
-        canvasH * 0.48,
-        canvasW * (0.58 + breath * 0.1)
+        canvasH * 0.46,
+        canvasW * (0.6 + breath * 0.12)
       );
       centerGlow.addColorStop(
         0,
         tpl.isLightSurface
-          ? `rgba(154, 116, 38, ${(0.04 + breath * 0.04).toFixed(3)})`
-          : `rgba(229, 198, 112, ${(0.06 + breath * 0.065).toFixed(3)})`
+          ? `rgba(168, 118, 42, ${(0.05 + breath * 0.04).toFixed(3)})`
+          : `rgba(235, 194, 106, ${(0.08 + breath * 0.07).toFixed(3)})`
       );
       centerGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.fillStyle = centerGlow;
@@ -413,7 +890,7 @@ export function drawReelFrame(
       const edgeVig = ctx.createRadialGradient(
         canvasW / 2,
         canvasH / 2,
-        canvasW * 0.34,
+        canvasW * 0.32,
         canvasW / 2,
         canvasH / 2,
         canvasH * 0.68
@@ -422,11 +899,24 @@ export function drawReelFrame(
       edgeVig.addColorStop(
         1,
         tpl.isLightSurface
-          ? `rgba(34, 26, 16, ${(0.12 + breath * 0.05).toFixed(3)})`
-          : `rgba(0, 0, 0, ${(0.28 + breath * 0.12).toFixed(3)})`
+          ? `rgba(34, 26, 16, ${(0.14 + breath * 0.06).toFixed(3)})`
+          : `rgba(0, 0, 0, ${(0.32 + breath * 0.14).toFixed(3)})`
       );
       ctx.fillStyle = edgeVig;
       ctx.fillRect(0, 0, canvasW, canvasH);
+
+      if (!tpl.isLightSurface) {
+        for (let e = 0; e < 12; e++) {
+          const ex = (((e * 89 + 11) % 90) + 5) / 100 * canvasW + Math.sin(globalT * Math.PI * 3 + e) * 16 * scale;
+          const ey = (((e * 47 + 29) % 100) / 100 - globalT * (0.24 + (e % 3) * 0.06) + 1) % 1 * canvasH;
+          const er = (1.6 + (e % 3) * 1.1) * scale;
+          const ea = (0.14 + 0.24 * Math.sin(globalT * Math.PI * 4 + e)) * (ey / canvasH);
+          ctx.fillStyle = `rgba(255, 206, 128, ${Math.max(0.04, ea).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(ex, ey, er, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
       ctx.restore();
     }
   }
@@ -909,7 +1399,14 @@ function getVisualAyahChunk(
 
   const chunkCount = arabicChunks.length;
   const clampedP = Math.max(0, Math.min(0.999, progress));
-  const weights = arabicChunks.map((c) => Math.max(10, c.length));
+  // Use the EXACT same Tajweed phonetic weights as estimateActiveWordIndex so chunk flips match spoken words
+  const weights = arabicChunks.map((c, chunkIdx) => {
+    const cWords = c.trim().split(/\s+/).filter(Boolean);
+    const ws = cWords.map((word, wi) =>
+      getArabicWordWeight(word, chunkIdx === chunkCount - 1 && wi === cWords.length - 1)
+    );
+    return Math.max(2, ws.reduce((a, b) => a + b, 0));
+  });
   const totalW = weights.reduce((a, b) => a + b, 0);
   const target = clampedP * totalW;
 
@@ -1314,7 +1811,9 @@ function drawWordHighlight(
 function sampleTimelineFrame(
   segments: TimelineSegment[],
   elapsed: number,
-  totalDurationSec: number
+  totalDurationSec: number,
+  rate = 1,
+  syncOffsetSec = 0
 ) {
   let activeIdx = 0;
   for (let i = 0; i < segments.length; i++) {
@@ -1323,10 +1822,22 @@ function sampleTimelineFrame(
     }
   }
   const seg = segments[activeIdx];
-  const progress = Math.max(
-    0,
-    Math.min(1, (elapsed - seg.startSec) / Math.max(0.1, seg.durationSec))
-  );
+  let progress: number;
+  if (seg.phase === 'ayah' && seg.buffer) {
+    // Map timeline time back to source AudioBuffer time so silence-trimming & voiced-energy CDF stay exact
+    const sourceTimeSec = (elapsed - seg.startSec) * Math.max(0.5, rate);
+    progress = mapAudioTimeToSyncedProgress(
+      sourceTimeSec,
+      seg.buffer.duration,
+      seg.analysis,
+      syncOffsetSec
+    );
+  } else {
+    progress = Math.max(
+      0,
+      Math.min(1, (elapsed - seg.startSec) / Math.max(0.1, seg.durationSec))
+    );
+  }
   const overallProgress = Math.max(0, Math.min(1, elapsed / Math.max(0.1, totalDurationSec)));
   let fadeAlpha = 1;
   if (seg.phase === 'intro' || seg.phase === 'outro') {
@@ -1585,7 +2096,9 @@ async function renderWithWebCodecsMp4(params: {
       const { activeIdx, seg, progress, overallProgress, fadeAlpha } = sampleTimelineFrame(
         segments,
         elapsed,
-        totalDurationSec
+        totalDurationSec,
+        rate,
+        config.audioSyncOffsetSec ?? 0
       );
 
       drawReelFrame(ctx, canvas.width, canvas.height, config, {
@@ -1751,6 +2264,7 @@ export async function renderReelVideo(params: {
   }
 
   const buffers: AudioBuffer[] = [];
+  const analyses: AudioSpeechAnalysis[] = [];
   for (let i = 0; i < ayahs.length; i++) {
     if (signal?.aborted) {
       void audioCtx.close();
@@ -1771,6 +2285,7 @@ export async function renderReelVideo(params: {
     const arrayBuf = await blob.arrayBuffer();
     const decoded = await audioCtx.decodeAudioData(arrayBuf.slice(0));
     buffers.push(decoded);
+    analyses.push(analyzeAudioBuffer(decoded));
   }
 
   // Calculate timeline with optional intro, calm pause, ayah repeat count, and optional outro
@@ -1830,6 +2345,7 @@ export async function renderReelVideo(params: {
         phase: 'ayah',
         ayah: ayahs[i],
         buffer: buffers[i],
+        analysis: analyses[i],
         startSec: cursor,
         endSec: cursor + dur,
         durationSec: dur,
@@ -2096,7 +2612,9 @@ export async function renderReelVideo(params: {
       const { activeIdx, seg, progress, overallProgress, fadeAlpha } = sampleTimelineFrame(
         segments,
         elapsed,
-        totalDurationSec
+        totalDurationSec,
+        rate,
+        config.audioSyncOffsetSec ?? 0
       );
       drawReelFrame(ctx, canvasW, canvasH, config, {
         phase: seg.phase,

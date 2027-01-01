@@ -52,10 +52,13 @@ import {
   saveWeeklySchedule,
 } from './services/storage';
 import {
+  APP_CERT_SHA256,
+  APP_SIGNING_MODE,
   APP_VERSION,
   APP_VERSION_CODE,
   checkForAppUpdate,
   formatApkSize,
+  getSigningCompatibility,
   openExternalDownload,
 } from './services/updateService';
 import {
@@ -511,7 +514,10 @@ export default function App() {
     ) => {
       setCustomQueue(null);
       const mood = getCuratedMoodForAyah(surahNumber, ayahNumber);
-      const rec = getAyahThemeRecommendation(surahNumber, ayahNumber, mood);
+      const curatedTranslation = CURATED_REELS.find(
+        (c) => c.surahNumber === surahNumber && c.ayahNumber === ayahNumber
+      )?.translationId;
+      const rec = getAyahThemeRecommendation(surahNumber, ayahNumber, mood, curatedTranslation);
       const applyEffects = Boolean(templateId) || config.autoMatchTheme !== false;
       updateConfig({
         surahNumber,
@@ -616,7 +622,12 @@ export default function App() {
     ) => {
       setCustomQueue(null);
       const mood = getCuratedMoodForAyah(surahNumber, startAyah);
-      const rec = getAyahThemeRecommendation(surahNumber, startAyah, mood);
+      const curatedTranslation = CURATED_REELS.filter(
+        (c) => c.surahNumber === surahNumber && c.ayahNumber >= startAyah && c.ayahNumber <= endAyah
+      )
+        .map((c) => c.translationId)
+        .join(' ');
+      const rec = getAyahThemeRecommendation(surahNumber, startAyah, mood, curatedTranslation);
       const applyEffects = Boolean(templateId) || config.autoMatchTheme !== false;
       updateConfig({
         surahNumber,
@@ -825,44 +836,59 @@ export default function App() {
 
       {/* Main Content Area */}
       <main className="relative flex-1 min-h-0 overflow-hidden">
-        {updateInfo?.available && !dismissUpdateBanner && (
-          <div className="fixed top-14 lg:top-4 left-3 right-3 lg:left-auto lg:right-5 z-40 lg:max-w-sm rounded-2xl bg-[#042624] border border-[#E5C670]/55 text-[#F3EFE6] p-3.5 shadow-2xl flex items-center justify-between gap-3 animate-subtle-fade">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-[#E5C670] tabular-nums">
-                Update v{updateInfo.latestVersion} (b{updateInfo.latestVersionCode})
-                {formatApkSize(updateInfo.apkSizeBytes)
-                  ? ` · ${formatApkSize(updateInfo.apkSizeBytes)}`
-                  : ''}
-              </p>
-              <p className="text-[11px] text-[#F3EFE6]/80 truncate">
-                Unduh langsung file APK tanpa ekstrak ZIP.
-              </p>
+        {updateInfo?.available && !dismissUpdateBanner && (() => {
+          const compat = getSigningCompatibility(APP_SIGNING_MODE, APP_CERT_SHA256, updateInfo);
+          const hasSigningRisk =
+            compat === 'debug-release' ||
+            compat === 'debug-installed' ||
+            compat === 'cert-mismatch';
+          return (
+            <div className="fixed top-14 lg:top-4 left-3 right-3 lg:left-auto lg:right-5 z-40 lg:max-w-sm rounded-2xl bg-[#042624] border border-[#E5C670]/55 text-[#F3EFE6] p-3.5 shadow-2xl flex items-center justify-between gap-3 animate-subtle-fade">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[#E5C670] tabular-nums">
+                  Update v{updateInfo.latestVersion} (b{updateInfo.latestVersionCode})
+                  {formatApkSize(updateInfo.apkSizeBytes)
+                    ? ` · ${formatApkSize(updateInfo.apkSizeBytes)}`
+                    : ''}
+                </p>
+                <p className="text-[11px] text-[#F3EFE6]/80 truncate">
+                  {hasSigningRisk
+                    ? 'Cek kecocokan tanda tangan di Setelan dulu.'
+                    : 'Unduh langsung file APK tanpa ekstrak ZIP.'}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (hasSigningRisk) {
+                      setDismissUpdateBanner(true);
+                      setTab('setelan');
+                      notify('Buka Setelan untuk cek peringatan tanda tangan APK sebelum update');
+                      return;
+                    }
+                    notify(`Mengunduh ${updateInfo.apkFileName || 'ReelQuran.apk'} dari GitHub...`);
+                    void openExternalDownload(
+                      updateInfo.apkUrl,
+                      updateInfo.apkFileName || 'ReelQuran.apk'
+                    );
+                  }}
+                  className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg btn-gold-primary text-xs font-semibold cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>{hasSigningRisk ? 'Cek' : 'Update'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissUpdateBanner(true)}
+                  className="min-h-[36px] px-2 text-xs text-[#F3EFE6]/60 hover:text-white cursor-pointer"
+                >
+                  Nanti
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  notify(`Mengunduh ${updateInfo.apkFileName || 'ReelQuran.apk'} dari GitHub...`);
-                  void openExternalDownload(
-                    updateInfo.apkUrl,
-                    updateInfo.apkFileName || 'ReelQuran.apk'
-                  );
-                }}
-                className="inline-flex items-center gap-1 min-h-[36px] px-3 rounded-lg btn-gold-primary text-xs font-semibold cursor-pointer"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>Update</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setDismissUpdateBanner(true)}
-                className="min-h-[36px] px-2 text-xs text-[#F3EFE6]/60 hover:text-white cursor-pointer"
-              >
-                Nanti
-              </button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {dailyReminderCard && !updateInfo?.available && (
           <div className="fixed top-14 lg:top-4 left-3 right-3 lg:left-auto lg:right-5 z-40 lg:max-w-sm rounded-2xl bg-[#042624] border border-[#E5C670]/55 text-[#F3EFE6] p-3.5 shadow-2xl flex items-center justify-between gap-3 animate-subtle-fade">

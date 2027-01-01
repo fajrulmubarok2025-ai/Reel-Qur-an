@@ -119,11 +119,15 @@ jobs:
               echo "::error::KEY_PASSWORD tidak cocok dengan alias '$KEY_ALIAS' di keystore!"
               exit 1
             fi
-            CERT_SHA256=$(keytool -list -v -keystore /tmp/check-release.keystore -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | awk -F': ' '/SHA256:/{print toupper($2); exit}' || true)
+            CERT_SHA256=$(keytool -list -v -keystore /tmp/check-release.keystore -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | awk -F': ' '/SHA256:/{gsub(/[^A-Fa-f0-9]/,"",$2); print toupper($2); exit}' || true)
             rm -f /tmp/check-release.keystore /tmp/check-keypass.p12
+            if [ -z "$CERT_SHA256" ]; then
+              echo "::error::Gagal membaca SHA-256 dari keystore rilis!"
+              exit 1
+            fi
             echo "signing_mode=release" >> "$GITHUB_OUTPUT"
             echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
-            echo "Pre-check OK: release keystore SHA-256 = ${CERT_SHA256:-unknown}"
+            echo "Pre-check OK: release keystore SHA-256 = ${CERT_SHA256}"
           else
             echo "signing_mode=debug" >> "$GITHUB_OUTPUT"
             echo "cert_sha256=" >> "$GITHUB_OUTPUT"
@@ -268,6 +272,8 @@ jobs:
                         storePassword = System.getenv("KEYSTORE_PASSWORD")
                         keyAlias = System.getenv("KEY_ALIAS")
                         keyPassword = System.getenv("KEY_PASSWORD")
+                        enableV1Signing = true
+                        enableV2Signing = true
                     }
                 }
                 buildTypes {`);
@@ -278,6 +284,10 @@ jobs:
                     `$1\n            signingConfig = signingConfigs.getByName("release")`
                   );
                 }
+                if (!g.includes("signingConfigs.getByName(\"release\")")) {
+                  console.error("::error::Gagal menyuntikkan signingConfig release ke build.gradle.kts!");
+                  process.exit(1);
+                }
               } else {
                 if (!g.includes("signingConfigs")) {
                   g = g.replace(/buildTypes\s*\{/, `signingConfigs {
@@ -286,6 +296,8 @@ jobs:
                         storePassword System.getenv("KEYSTORE_PASSWORD")
                         keyAlias System.getenv("KEY_ALIAS")
                         keyPassword System.getenv("KEY_PASSWORD")
+                        v1SigningEnabled true
+                        v2SigningEnabled true
                     }
                 }
                 buildTypes {`);
@@ -296,10 +308,14 @@ jobs:
                     `$1\n            signingConfig signingConfigs.release`
                   );
                 }
+                if (!g.includes("signingConfig signingConfigs.release")) {
+                  console.error("::error::Gagal menyuntikkan signingConfig release ke build.gradle!");
+                  process.exit(1);
+                }
               }
 
               fs.writeFileSync(p, g);
-              console.log(`Configured release signing in ${p}`);
+              console.log(`Configured & verified V1+V2 release signing in ${p}`);
             '
             echo "signed_release=true" >> "$GITHUB_OUTPUT"
             echo "Using persistent GitHub Secrets keystore — APK updates cleanly WITHOUT uninstall!"
@@ -330,15 +346,27 @@ jobs:
           fi
           cp ../ReelQuran.apk "../ReelQuran-v${{ steps.version.outputs.version }}.apk" || true
 
-          # Verify real APK signing certificate SHA-256 fingerprint
+          # Verify real APK signing certificate SHA-256 fingerprint (normalized hex without colons)
           CERT_SHA256=""
           APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -n "$APKSIGNER" ] && [ -x "$APKSIGNER" ]; then
-            CERT_SHA256=$("$APKSIGNER" verify --print-certs ../ReelQuran.apk 2>/dev/null | awk -F': ' '/certificate SHA-256 digest/{print toupper($2); exit}' || true)
+            if ! "$APKSIGNER" verify --verbose --print-certs ../ReelQuran.apk; then
+              echo "::error::Verifikasi tanda tangan APK (apksigner verify) gagal!"
+              exit 1
+            fi
+            CERT_SHA256=$("$APKSIGNER" verify --print-certs ../ReelQuran.apk 2>/dev/null | awk -F': ' '/certificate SHA-256 digest/{gsub(/[^A-Fa-f0-9]/,"",$2); print toupper($2); exit}' || true)
+          fi
+          if [ "$SIGNING_MODE" = "release" ] && [ -z "$CERT_SHA256" ]; then
+            echo "::error::APK release tidak memiliki sidik jari sertifikat SHA-256 yang valid!"
+            exit 1
           fi
           echo "signing_mode=${SIGNING_MODE}" >> "$GITHUB_OUTPUT"
           echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
           echo "APK signingMode=${SIGNING_MODE} certSha256=${CERT_SHA256:-unknown}"
+          {
+            echo "- \`signingMode\`: \`${SIGNING_MODE}\`"
+            echo "- \`certSha256\`: \`${CERT_SHA256:-unknown}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
 
           # Record signing metadata into public/version.json for in-app update diagnostics
           SIGNING_MODE="$SIGNING_MODE" CERT_SHA256="$CERT_SHA256" node -e '

@@ -51,9 +51,12 @@ import {
   saveStylePresets,
 } from '../services/storage';
 import {
-  fetchAndCacheAudioBlob,
+  analyzeAudioBlobCached,
   drawReelFrame,
+  fetchAndCacheAudioBlob,
   getPreviewDimensions,
+  mapAudioTimeToSyncedProgress,
+  type AudioSpeechAnalysis,
   type RenderPhase,
 } from '../services/videoRenderer';
 import type {
@@ -165,6 +168,7 @@ export function StudioView({
   const previewIdxRef = useRef(0);
   const previewPhaseRef = useRef<RenderPhase>('ayah');
   const previewProgressRef = useRef(0.28);
+  const speechAnalysisRef = useRef<AudioSpeechAnalysis | null>(null);
   const ayahsRef = useRef<ReelAyah[]>(ayahs);
   const isPlayingRef = useRef(false);
   const configRef = useRef<StudioConfig>(config);
@@ -182,9 +186,19 @@ export function StudioView({
     () => getCuratedMoodForAyah(config.surahNumber, config.startAyah),
     [config.surahNumber, config.startAyah]
   );
+  const activeTranslationSample = useMemo(
+    () => ayahs.map((a) => a.translationId).join(' '),
+    [ayahs]
+  );
   const surahThemeRec = useMemo(
-    () => getAyahThemeRecommendation(config.surahNumber, config.startAyah, activeAyahMood),
-    [config.surahNumber, config.startAyah, activeAyahMood]
+    () =>
+      getAyahThemeRecommendation(
+        config.surahNumber,
+        config.startAyah,
+        activeAyahMood,
+        activeTranslationSample
+      ),
+    [config.surahNumber, config.startAyah, activeAyahMood, activeTranslationSample]
   );
   const recommendedTemplate = useMemo(
     () => getTemplateById(surahThemeRec.templateId),
@@ -354,6 +368,10 @@ export function StudioView({
           : Boolean(config.showHikmahCard),
       ambientEffect: preset.ambientEffect ?? config.ambientEffect ?? 'dust',
       bgMotion: preset.bgMotion ?? config.bgMotion ?? (preset.slowZoomBg === false ? 'none' : 'zoom-in'),
+      audioSyncOffsetSec:
+        typeof preset.audioSyncOffsetSec === 'number'
+          ? preset.audioSyncOffsetSec
+          : config.audioSyncOffsetSec ?? 0,
     });
     onNotify(`Preset "${preset.name}" diterapkan`);
   };
@@ -614,6 +632,18 @@ export function StudioView({
           target.surahNumber,
           target.ayahNumber
         );
+        // Decode & cache silence-trimmed voiced-energy envelope in parallel so preview matches MP4 export
+        speechAnalysisRef.current = null;
+        void analyzeAudioBlobCached(
+          config.reciterId,
+          target.surahNumber,
+          target.ayahNumber,
+          blob
+        ).then((analysis) => {
+          if (previewIdxRef.current === index && analysis) {
+            speechAnalysisRef.current = analysis;
+          }
+        });
         if (audioBlobUrlRef.current) {
           URL.revokeObjectURL(audioBlobUrlRef.current);
         }
@@ -678,7 +708,12 @@ export function StudioView({
           const audioEl = audioElRef.current;
           if (!audioEl || audioEl.paused) return;
           const dur = Number.isFinite(audioEl.duration) && audioEl.duration > 0 ? audioEl.duration : 1;
-          const prog = Math.max(0, Math.min(1, audioEl.currentTime / dur));
+          const prog = mapAudioTimeToSyncedProgress(
+            audioEl.currentTime,
+            dur,
+            speechAnalysisRef.current,
+            configRef.current.audioSyncOffsetSec ?? 0
+          );
           previewProgressRef.current = prog;
           renderCurrentCanvasFrame(prog, previewIdxRef.current, 'ayah');
           rafRef.current = requestAnimationFrame(loop);
@@ -2626,13 +2661,13 @@ export function StudioView({
                     {/* Efek Atmosfer */}
                     <div className="space-y-1.5">
                       <span className="text-[11px] font-medium opacity-70">Efek Atmosfer</span>
-                      <div className="grid grid-cols-5 gap-1">
+                      <div className="grid grid-cols-3 gap-1.5">
                         {AMBIENT_EFFECT_OPTIONS.map((opt) => (
                           <button
                             key={opt.id}
                             type="button"
                             onClick={() => onChangeConfig({ ambientEffect: opt.id })}
-                            className={`min-h-[34px] px-1 rounded-xl text-[10px] font-semibold border cursor-pointer transition-colors ${
+                            className={`min-h-[34px] px-2 rounded-xl text-[10px] font-semibold border cursor-pointer transition-colors ${
                               (config.ambientEffect ?? 'dust') === opt.id
                                 ? 'bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] border-transparent'
                                 : 'bg-white dark:bg-[#0D201E] border-[#14201D]/12 dark:border-white/12'
@@ -2642,6 +2677,45 @@ export function StudioView({
                           </button>
                         ))}
                       </div>
+                    </div>
+
+                    {/* Penyesuaian Sinkronisasi Sorot Kata */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-medium opacity-70">
+                          Geser Waktu Sorot Kata (per qari)
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold tabular-nums">
+                            {(config.audioSyncOffsetSec ?? 0) >= 0 ? '+' : ''}
+                            {(config.audioSyncOffsetSec ?? 0).toFixed(1)}d
+                          </span>
+                          {(config.audioSyncOffsetSec ?? 0) !== 0 && (
+                            <button
+                              type="button"
+                              onClick={() => onChangeConfig({ audioSyncOffsetSec: 0 })}
+                              className="text-[10px] text-[#9A7426] dark:text-[#E5C670] underline cursor-pointer"
+                            >
+                              Reset
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <input
+                        type="range"
+                        min={-0.8}
+                        max={0.8}
+                        step={0.1}
+                        value={config.audioSyncOffsetSec ?? 0}
+                        onChange={(e) =>
+                          onChangeConfig({ audioSyncOffsetSec: parseFloat(e.target.value) || 0 })
+                        }
+                        aria-label="Penyesuaian waktu sorot kata terhadap suara qari"
+                        className="w-full accent-[#E5C670] cursor-pointer"
+                      />
+                      <p className="text-[10px] opacity-55">
+                        Geser ke kiri jika sorot terasa telat, ke kanan jika terlalu cepat.
+                      </p>
                     </div>
 
                     {/* Gerak Latar Foto */}

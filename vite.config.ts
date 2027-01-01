@@ -21,7 +21,9 @@ const appVersion = (() => {
             : parsed.signingMode === 'release' || parsed.signingMode === 'debug'
               ? parsed.signingMode
               : 'unknown',
-        certSha256: String(envCert || parsed.certSha256 || '').toUpperCase(),
+        certSha256: String(envCert || parsed.certSha256 || '')
+          .replace(/[^A-Fa-f0-9]/g, '')
+          .toUpperCase(),
       };
     }
   } catch {

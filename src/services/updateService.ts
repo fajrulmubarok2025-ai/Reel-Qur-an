@@ -10,8 +10,39 @@ export const APP_VERSION_CODE: number =
   typeof __APP_VERSION_CODE__ !== 'undefined' ? __APP_VERSION_CODE__ : 10010;
 export const APP_SIGNING_MODE: 'release' | 'debug' | 'unknown' =
   typeof __APP_SIGNING_MODE__ !== 'undefined' ? __APP_SIGNING_MODE__ : 'unknown';
-export const APP_CERT_SHA256: string =
-  typeof __APP_CERT_SHA256__ !== 'undefined' ? __APP_CERT_SHA256__ : '';
+export function normalizeCertSha256(input?: string): string {
+  return (input || '').replace(/[^A-Fa-f0-9]/g, '').toUpperCase();
+}
+
+export const APP_CERT_SHA256: string = normalizeCertSha256(
+  typeof __APP_CERT_SHA256__ !== 'undefined' ? __APP_CERT_SHA256__ : ''
+);
+
+export type SigningCompatibility =
+  | 'compatible'
+  | 'debug-release'
+  | 'debug-installed'
+  | 'cert-mismatch'
+  | 'unknown';
+
+export function getSigningCompatibility(
+  installedMode: 'release' | 'debug' | 'unknown',
+  installedCert: string,
+  updateInfo: Pick<UpdateInfo, 'signingMode' | 'certSha256'> | null
+): SigningCompatibility {
+  if (!updateInfo) return 'unknown';
+  const relMode = updateInfo.signingMode ?? 'unknown';
+  const relCert = normalizeCertSha256(updateInfo.certSha256);
+  const instCert = normalizeCertSha256(installedCert);
+
+  if (relMode === 'debug') return 'debug-release';
+  if (installedMode === 'debug' && relMode === 'release') return 'debug-installed';
+  if (instCert && relCert) {
+    return instCert === relCert ? 'compatible' : 'cert-mismatch';
+  }
+  if (installedMode === 'release' && relMode === 'release') return 'compatible';
+  return 'unknown';
+}
 
 export function normalizeGithubRepo(input: string): string {
   const trimmed = input.trim();
@@ -84,7 +115,7 @@ function parseSigningMeta(body: string): {
   }
   return {
     signingMode,
-    certSha256: certMatch ? certMatch[1].toUpperCase() : undefined,
+    certSha256: certMatch ? normalizeCertSha256(certMatch[1]) : undefined,
   };
 }
 
@@ -192,7 +223,34 @@ export async function checkForAppUpdate(githubRepoInput?: string): Promise<Updat
 
     const parsed = parseTagVersion(data.tag_name);
     const apk = pickDirectApkAsset(data.assets, repo);
-    const signingMeta = parseSigningMeta(data.body ?? '');
+    let signingMeta = parseSigningMeta(data.body ?? '');
+
+    // Fallback: if release notes didn't carry signing info, inspect attached version.json asset
+    if (signingMeta.signingMode === 'unknown' || !signingMeta.certSha256) {
+      const versionAsset = (data.assets ?? []).find(
+        (a) => a.name.toLowerCase() === 'version.json'
+      );
+      if (versionAsset?.browser_download_url) {
+        try {
+          const vRes = await fetch(versionAsset.browser_download_url, { cache: 'no-store' });
+          if (vRes.ok) {
+            const vJson = (await vRes.json()) as ManifestVersionPayload;
+            if (signingMeta.signingMode === 'unknown' && vJson.signingMode) {
+              signingMeta = { ...signingMeta, signingMode: vJson.signingMode };
+            }
+            if (!signingMeta.certSha256 && vJson.certSha256) {
+              signingMeta = {
+                ...signingMeta,
+                certSha256: normalizeCertSha256(vJson.certSha256),
+              };
+            }
+          }
+        } catch {
+          // Ignore asset fetch failure; release body remains source of truth
+        }
+      }
+    }
+
     const isNewer =
       compareSemver(parsed.version, APP_VERSION) > 0 ||
       (compareSemver(parsed.version, APP_VERSION) === 0 &&
@@ -241,7 +299,7 @@ export async function checkForAppUpdate(githubRepoInput?: string): Promise<Updat
         publishedAt: data.releaseDate ?? null,
         source: 'manifest',
         signingMode: data.signingMode ?? 'unknown',
-        certSha256: data.certSha256,
+        certSha256: normalizeCertSha256(data.certSha256) || undefined,
         checkedAt: nowIso,
       };
     } catch {

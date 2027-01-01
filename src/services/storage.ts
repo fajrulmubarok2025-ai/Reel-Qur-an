@@ -80,6 +80,7 @@ export function createDefaultStudioConfig(settings: AppSettings): StudioConfig {
     splitLongAyah: true,
     ambientEffect: 'dust',
     bgMotion: 'zoom-in',
+    audioSyncOffsetSec: 0,
   };
 }
 
@@ -213,13 +214,31 @@ export function loadStudioDraft(settings: AppSettings): StudioConfig {
     if (typeof merged.splitLongAyah !== 'boolean') {
       merged.splitLongAyah = true;
     }
-    const validAmbientEffects = ['none', 'dust', 'rain', 'stars', 'vignette-glow'];
+    const validAmbientEffects = [
+      'none',
+      'dust',
+      'rain',
+      'stars',
+      'vignette-glow',
+      'god-rays',
+      'mist',
+      'moonlight',
+      'water-ripple',
+    ];
     if (!merged.ambientEffect || !validAmbientEffects.includes(merged.ambientEffect)) {
       merged.ambientEffect = 'dust';
     }
     const validBgMotions = ['zoom-in', 'zoom-out', 'pan-slow', 'none'];
     if (!merged.bgMotion || !validBgMotions.includes(merged.bgMotion)) {
       merged.bgMotion = merged.slowZoomBg ? 'zoom-in' : 'none';
+    }
+    if (
+      typeof merged.audioSyncOffsetSec !== 'number' ||
+      !Number.isFinite(merged.audioSyncOffsetSec)
+    ) {
+      merged.audioSyncOffsetSec = 0;
+    } else {
+      merged.audioSyncOffsetSec = Math.max(-0.8, Math.min(0.8, merged.audioSyncOffsetSec));
     }
     // Avoid stale blob URLs across page reloads
     if (merged.background.kind === 'video') {
@@ -400,6 +419,8 @@ export function createStylePresetFromConfig(name: string, config: StudioConfig):
     showHikmahCard: Boolean(config.showHikmahCard),
     ambientEffect: config.ambientEffect ?? 'dust',
     bgMotion: config.bgMotion ?? (config.slowZoomBg ? 'zoom-in' : 'none'),
+    audioSyncOffsetSec:
+      typeof config.audioSyncOffsetSec === 'number' ? config.audioSyncOffsetSec : 0,
   };
 }
 

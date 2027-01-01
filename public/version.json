@@ -1,16 +1,15 @@
 {
   "appId": "id.reelquran.app",
-  "version": "2.0.0",
-  "versionCode": 10021,
-  "releaseDate": "2026-12-31",
+  "version": "2.1.0",
+  "versionCode": 10022,
+  "releaseDate": "2027-01-01",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Efek video otomatis beraneka ragam menyesuaikan surah & tema: efek atmosfer (Cahaya, Hujan, Bintang, Denyut), gerak latar (Zoom Masuk, Zoom Keluar, Geser Halus), transisi Zoom Halus, sorot kata, ornamen sudut, dan posisi garis progres.",
-    "Batas pilihan ayat ditingkatkan hingga maksimal 10 ayat berurutan (juga pada Gabungan Ayat Favorit & episode Seri Surah 3/5/7/10 ayat) disertai pengingat durasi & resolusi hemat.",
-    "Perbaikan Kartu Hikmah: ringkasan hikmah ayat kurasi tidak lagi hilang saat data API dimuat, serta otomatis mengambil 1 kalimat tafsir ringkas untuk ayat lainnya.",
-    "Slider pratinjau 0–100% di Studio untuk mengecek efek & sorot kata tanpa memutar audio, serta menu lipat Efek Lanjutan agar kontrol tetap ringkas.",
-    "Preset Favorit kini menyimpan semua pengaturan efek terbaru. Status tanda tangan APK di Setelan & judul rilis GitHub [DEBUG] kini tampil dinamis dan akurat."
+    "Sinkronisasi suara qari & teks Arab diperbaiki: deteksi awal/akhir suara otomatis (memangkas jeda sunyi MP3), penyelarasan energi suara terhadap jeda waqf, bobot tajwid (mad, tasydid, tanwin, waqf), pemisahan Basmalah ayat 1 surah 2–114 yang tidak dibaca qari, serta slider Geser Waktu Sorot Kata (-0,8d s/d +0,8d).",
+    "Efek video otomatis jauh lebih realistis dan sesuai isi ayat: 4 efek atmosfer baru (Sinar Fajar, Kabut, Bulan, Riak Air) ditambah peningkatan Bokeh Emas, Hujan 2 lapis, Bintang + bintang jatuh, dan Lentera.",
+    "Pemilihan efek & suara alam kini juga memeriksa kata kunci terjemahan ayat (hujan, sungai/laut, malam/bulan, fajar/cahaya, taman/hutan, pengingat akhirat) secara otomatis.",
+    "Perbaikan diagnostik & pengamanan tanda tangan APK: normalisasi sidik jari SHA-256, verifikasi wajib V1+V2 & apksigner di GitHub Actions, indikator Terpasang vs Rilis Terbaru langsung di atas Setelan, serta konfirmasi cadangan (.json) sebelum mengunduh APK dengan kunci berbeda."
   ]
 }

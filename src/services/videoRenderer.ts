@@ -43,6 +43,7 @@ export interface RenderFrameState {
   rangeLabel?: string;
   progress: number; // 0..1 inside this segment
   overallProgress?: number; // 0..1 across whole video
+  segmentDurationSec?: number; // real duration in seconds so entrance animations never stretch on long ayahs
   fadeAlpha: number; // 0..1 transition opacity
   bgMedia?: HTMLImageElement | HTMLVideoElement | null;
   watermarkImg?: HTMLImageElement | null;
@@ -498,21 +499,33 @@ function drawHighlightedTranslationLine(
     ctx.fillText(line, centerX, baselineY);
     return;
   }
-  const totalW = ctx.measureText(line).width;
-  let cursorX = centerX - totalW / 2;
+
   ctx.save();
+  // Single crisp offset shadow pass for the entire line (avoids invisible 0.01 alpha and per-word blur doubling)
+  if (ctx.shadowBlur > 0) {
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.shadowColor = 'transparent';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillText(line, centerX, baselineY + 1.6);
+  }
+
+  // Use native prefix measurement (line.slice(0, charIdx)) for exact Canvas kerning
+  const totalW = ctx.measureText(line).width;
+  const lineStartX = centerX - totalW / 2;
   ctx.textAlign = 'left';
+  let charIdx = 0;
   for (const tok of tokens) {
     if (!tok) continue;
-    const w = ctx.measureText(tok).width;
-    if (/^\s+$/.test(tok)) {
-      cursorX += w;
-      continue;
+    if (!/^\s+$/.test(tok)) {
+      const clean = tok.replace(/^["“'(\[]+|["”').,:;!?\]—-]+$/g, '');
+      const x = lineStartX + (charIdx === 0 ? 0 : ctx.measureText(line.slice(0, charIdx)).width);
+      ctx.fillStyle = HIGHLIGHT_KEYWORD_RE.test(clean) ? accentColor : normalColor;
+      ctx.fillText(tok, x, baselineY);
     }
-    const clean = tok.replace(/^["“'(\[]+|["”').,:;!?\]—-]+$/g, '');
-    ctx.fillStyle = HIGHLIGHT_KEYWORD_RE.test(clean) ? accentColor : normalColor;
-    ctx.fillText(tok, cursorX, baselineY);
-    cursorX += w;
+    charIdx += tok.length;
   }
   ctx.restore();
 }
@@ -693,6 +706,23 @@ export function drawReelFrame(
   scrimGrad.addColorStop(1, `rgba(${tpl.scrimColor}, ${Math.min(0.96, scrimAlpha + 0.24)})`);
   ctx.fillStyle = scrimGrad;
   ctx.fillRect(0, 0, canvasW, canvasH);
+
+  // Subtle center radial contrast veil over bright photo/video backdrops (keeps Basmalah & translations crisp)
+  if (config.background.kind !== 'gradient' && !tpl.isLightSurface) {
+    const centerVeil = ctx.createRadialGradient(
+      canvasW * 0.5,
+      canvasH * 0.49,
+      canvasW * 0.08,
+      canvasW * 0.5,
+      canvasH * 0.49,
+      canvasH * 0.48
+    );
+    centerVeil.addColorStop(0, `rgba(${tpl.scrimColor}, 0.28)`);
+    centerVeil.addColorStop(0.65, `rgba(${tpl.scrimColor}, 0.12)`);
+    centerVeil.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = centerVeil;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+  }
 
   // 2b. Subtle living atmospheric tone shift & breathing recitation aura across ayahs
   const globalClipT = Math.max(
@@ -1248,6 +1278,18 @@ export function drawReelFrame(
     ctx.lineTo(canvasW - padX, archBottom);
     ctx.closePath();
     ctx.stroke();
+
+    // Subtle top apex diamond finial for architectural balance (replaces sharp L-corner brackets)
+    const fin = 8 * scale;
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = tpl.accentColor;
+    ctx.beginPath();
+    ctx.moveTo(canvasW / 2, apexY - fin * 1.15);
+    ctx.lineTo(canvasW / 2 + fin * 0.85, apexY);
+    ctx.lineTo(canvasW / 2, apexY + fin * 1.15);
+    ctx.lineTo(canvasW / 2 - fin * 0.85, apexY);
+    ctx.closePath();
+    ctx.fill();
   }
   // Travelling subtle gold specular gleam gliding gently along the frame border
   if (effectiveFrame !== 'none' && !config.safeRenderMode) {
@@ -1275,8 +1317,8 @@ export function drawReelFrame(
   }
   ctx.restore();
 
-  // Optional delicate Islamic geometric corner ornaments (follows template accentColor)
-  if (config.cornerOrnament !== false && effectiveFrame !== 'none') {
+  // Optional delicate Islamic geometric corner ornaments (skipped on curved mihrab arches to avoid colliding shapes)
+  if (config.cornerOrnament !== false && effectiveFrame !== 'none' && effectiveFrame !== 'mihrab') {
     drawCornerOrnaments(ctx, canvasW, canvasH, scale, tpl, hasBottomFooter, isCompactH);
   }
 
@@ -1516,26 +1558,28 @@ export function drawReelFrame(
   const maxCursorY = Math.max(safeTopY, safeBottomY - totalH);
   let cursorY = Math.max(safeTopY, Math.min(maxCursorY, anchorY + offsetPx));
 
-  // Smooth staggered micro-entrance per ayah block (always reaches exact 1.0 before 20% progress & stays crisp when paused at 0)
+  // Smooth staggered micro-entrance in REAL SECONDS (completes in <= 0.42s even on 40-second ayahs!)
   const baseGroupAlpha = ctx.globalAlpha;
+  const segDur = Math.max(0.8, frame.segmentDurationSec ?? 6);
+  const elapsedInSeg = frame.progress * segDur;
   const useStagger =
     tStyle !== 'none' &&
-    (frame.fadeAlpha < 0.99 || (frame.progress > 0.002 && frame.progress < 0.22));
-  const stageEase = (start: number, end: number) => {
+    (frame.fadeAlpha < 0.99 || (frame.progress > 0.001 && elapsedInSeg < 0.48));
+  const stageEase = (startSec: number, endSec: number) => {
     if (!useStagger) return 1;
-    const raw = Math.max(0, Math.min(1, (frame.progress - start) / Math.max(0.01, end - start)));
+    const raw = Math.max(0, Math.min(1, (elapsedInSeg - startSec) / Math.max(0.05, endSec - startSec)));
     return 1 - Math.pow(1 - raw, 3);
   };
-  const refIn = stageEase(0.0, 0.08);
-  const arabIn = stageEase(0.01, 0.12);
-  const divIn = stageEase(0.04, 0.16);
-  const trIn = stageEase(0.06, 0.18);
+  const refIn = stageEase(0.0, 0.22);
+  const arabIn = stageEase(0.03, 0.28);
+  const divIn = stageEase(0.08, 0.36);
+  const trIn = stageEase(0.10, 0.42);
 
   // Reference Header
   if (config.showReference) {
     ctx.save();
-    ctx.globalAlpha = baseGroupAlpha * (0.28 + 0.72 * refIn);
-    ctx.translate(0, (1 - refIn) * 10 * scale);
+    ctx.globalAlpha = baseGroupAlpha * (0.52 + 0.48 * refIn);
+    ctx.translate(0, (1 - refIn) * 8 * scale);
     ctx.direction = 'ltr';
     ctx.textAlign = 'center';
     ctx.fillStyle = tpl.accentColor;
@@ -1552,8 +1596,8 @@ export function drawReelFrame(
   // Arabic Text with Estimated Word Highlighting (RTL word-by-word)
   if (shouldShowArabic && arabicLines.length > 0) {
     ctx.save();
-    ctx.globalAlpha = baseGroupAlpha * (0.22 + 0.78 * arabIn);
-    ctx.translate(0, (1 - arabIn) * 14 * scale);
+    ctx.globalAlpha = baseGroupAlpha * (0.55 + 0.45 * arabIn);
+    ctx.translate(0, (1 - arabIn) * 10 * scale);
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
     ctx.font = `400 ${adaptiveArabicPx}px ${arabicFontFamily}`;
@@ -1628,10 +1672,10 @@ export function drawReelFrame(
     cursorY += dividerHeight;
   }
 
-  // Transliteration & Translations share smooth glide-in after Arabic
+  // Transliteration & Translations share crisp glide-in right after Arabic (never dim ghosts!)
   ctx.save();
-  ctx.globalAlpha = baseGroupAlpha * (0.18 + 0.82 * trIn);
-  ctx.translate(0, (1 - trIn) * 14 * scale);
+  ctx.globalAlpha = baseGroupAlpha * (0.50 + 0.50 * trIn);
+  ctx.translate(0, (1 - trIn) * 10 * scale);
 
   // Transliteration
   ctx.direction = 'ltr';
@@ -1678,7 +1722,7 @@ export function drawReelFrame(
   // English Translation
   if (trEnLines.length > 0) {
     if (trIdLines.length > 0) cursorY += 18 * scale * fitScale;
-    ctx.fillStyle = tpl.mutedColor;
+    ctx.fillStyle = tpl.isLightSurface ? tpl.mutedColor : 'rgba(244, 241, 232, 0.84)';
     ctx.font = `400 ${trPx * 0.94}px "Plus Jakarta Sans", sans-serif`;
     for (const line of trEnLines) {
       ctx.fillText(line, canvasW / 2, cursorY + trPx);
@@ -1811,6 +1855,58 @@ function splitTextByWords(text: string, chunks: number): string[] {
   return out;
 }
 
+function splitTranslationByRatios(text: string, weights: number[]): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const chunks = weights.length;
+  if (chunks <= 1 || words.length <= 6) return [text.trim()];
+  const totalW = Math.max(0.001, weights.reduce((a, b) => a + b, 0));
+
+  const splitIndices: number[] = [];
+  let prevIdx = 0;
+  let cumW = 0;
+  for (let c = 0; c < chunks - 1; c++) {
+    cumW += weights[c];
+    const targetIdx = Math.round((cumW / totalW) * words.length);
+    const remainingChunks = chunks - 1 - c;
+    const minIdx = prevIdx + 2;
+    const maxIdx = Math.max(minIdx, words.length - remainingChunks * 2);
+    const clampedTarget = Math.max(minIdx, Math.min(maxIdx, targetIdx));
+    const windowLow = Math.max(minIdx, clampedTarget - Math.max(4, Math.round(words.length * 0.24)));
+    const windowHigh = Math.min(maxIdx, clampedTarget + Math.max(4, Math.round(words.length * 0.24)));
+
+    // Strongly prefer natural sentence/clause punctuation breaks so phrases like "reach old | age" never cut
+    let bestIdx = clampedTarget;
+    let bestScore = -1e9;
+    for (let i = windowLow; i <= windowHigh; i++) {
+      const prevWord = words[i - 1] ?? '';
+      const distPenalty = Math.abs(i - clampedTarget) * 0.7;
+      let bonus = 0;
+      if (/[.!?]["”')\]]*$/.test(prevWord)) bonus = 14;
+      else if (/[;:]["”')\]]*$/.test(prevWord)) bonus = 9.5;
+      else if (/[,]["”')\]]*$/.test(prevWord)) bonus = 5.5;
+      else if (/^(dan|serta|lalu|kemudian|maka|jika|apabila|tetapi|sedangkan|and|then|but|or|whether|when|so|for)$/i.test(words[i] ?? '')) {
+        bonus = 3;
+      }
+      const score = bonus - distPenalty;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    splitIndices.push(bestIdx);
+    prevIdx = bestIdx;
+  }
+
+  const out: string[] = [];
+  let start = 0;
+  for (const idx of splitIndices) {
+    out.push(words.slice(start, idx).join(' '));
+    start = idx;
+  }
+  out.push(words.slice(start).join(' '));
+  return out;
+}
+
 function getVisualAyahChunk(
   ayah: ReelAyah,
   progress: number,
@@ -1892,9 +1988,10 @@ function getVisualAyahChunk(
   }
   const chunkProgress = Math.max(0, Math.min(1, (target - chunkStart) / Math.max(1, chunkLen)));
 
-  const idChunks = splitTextByWords(ayah.translationId, chunkCount);
-  const enChunks = ayah.translationEn ? splitTextByWords(ayah.translationEn, chunkCount) : [];
-  const trChunks = ayah.transliteration ? splitTextByWords(ayah.transliteration, chunkCount) : [];
+  // Split translations proportionally to the Arabic waqf weights & snap cleanly to punctuation boundaries
+  const idChunks = splitTranslationByRatios(ayah.translationId, weights);
+  const enChunks = ayah.translationEn ? splitTranslationByRatios(ayah.translationEn, weights) : [];
+  const trChunks = ayah.transliteration ? splitTranslationByRatios(ayah.transliteration, weights) : [];
 
   return {
     arabic: arabicChunks[activeIdx],
@@ -1982,7 +2079,7 @@ function drawIntroOutroContent(
     ctx.font = `700 ${(isCompactH ? 42 : 48) * scale}px "Fraunces", Georgia, serif`;
     ctx.fillText(ayah.surahNameLatin, centerX, centerY + 12 * spreadScale * scale);
 
-    ctx.fillStyle = tpl.mutedColor;
+    ctx.fillStyle = tpl.isLightSurface ? tpl.mutedColor : 'rgba(244, 241, 232, 0.86)';
     ctx.font = `500 ${28 * scale}px "Plus Jakarta Sans", sans-serif`;
     ctx.fillText(`${ayah.surahMeaningId} · Ayat ${rangeStr}`, centerX, centerY + 66 * spreadScale * scale);
 
@@ -2600,6 +2697,7 @@ async function renderWithWebCodecsMp4(params: {
         rangeLabel: seg.rangeLabel,
         progress,
         overallProgress,
+        segmentDurationSec: Math.max(0.5, seg.endSec - seg.startSec),
         fadeAlpha,
         bgMedia,
         watermarkImg,
@@ -3175,6 +3273,7 @@ export async function renderReelVideo(params: {
         rangeLabel: seg.rangeLabel,
         progress,
         overallProgress,
+        segmentDurationSec: Math.max(0.5, seg.endSec - seg.startSec),
         fadeAlpha,
         bgMedia,
         watermarkImg,

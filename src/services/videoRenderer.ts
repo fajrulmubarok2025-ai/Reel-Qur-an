@@ -694,47 +694,85 @@ export function drawReelFrame(
   ctx.fillStyle = scrimGrad;
   ctx.fillRect(0, 0, canvasW, canvasH);
 
-  // 2b. Subtle living atmospheric tone shift across long multi-ayah videos (3–10 ayah)
-  if (frame.totalAyahs > 1 && !tpl.isLightSurface) {
-    const evoT = Math.max(
-      0,
-      Math.min(
-        1,
-        typeof frame.overallProgress === 'number'
-          ? frame.overallProgress
-          : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs)
-      )
-    );
-    const wave = 0.5 + 0.5 * Math.sin(evoT * Math.PI * 2);
+  // 2b. Subtle living atmospheric tone shift & breathing recitation aura across ayahs
+  const globalClipT = Math.max(
+    0,
+    Math.min(
+      1,
+      typeof frame.overallProgress === 'number'
+        ? frame.overallProgress
+        : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs)
+    )
+  );
+  const ayahPhase = (frame.ayahIndex * 0.37) % 1;
+  const breathWave = 0.5 + 0.5 * Math.sin((globalClipT * 3.2 + frame.progress * 2.0 + ayahPhase) * Math.PI);
+
+  if (tpl.isLightSurface) {
+    // Gentle warm sunlit shift so light templates (kertas-hangat / fajar-emas) feel alive
+    const sunX = canvasW * (0.25 + 0.5 * ((globalClipT + ayahPhase * 0.6) % 1));
+    const sunY = canvasH * (0.18 + 0.22 * breathWave);
+    const sunGrad = ctx.createRadialGradient(sunX, sunY, 18 * scale, sunX, sunY, canvasW * 0.72);
+    sunGrad.addColorStop(0, `rgba(196, 146, 56, ${(0.055 + breathWave * 0.032).toFixed(3)})`);
+    sunGrad.addColorStop(1, 'rgba(196, 146, 56, 0)');
+    ctx.fillStyle = sunGrad;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+  } else {
+    // Multi-ayah tonal evolution (shifts subtly every ayah so long reels never look static)
+    const evoWave = 0.5 + 0.5 * Math.sin((globalClipT * 2 + ayahPhase) * Math.PI);
     const evoGrad = ctx.createRadialGradient(
-      canvasW * (0.28 + 0.44 * evoT),
-      canvasH * (0.22 + 0.36 * wave),
+      canvasW * (0.24 + 0.52 * ((globalClipT + ayahPhase * 0.45) % 1)),
+      canvasH * (0.20 + 0.38 * evoWave),
       20 * scale,
       canvasW * 0.5,
       canvasH * 0.5,
-      canvasH * 0.72
+      canvasH * 0.74
     );
-    evoGrad.addColorStop(
-      0,
-      wave > 0.5 ? 'rgba(229, 198, 112, 0.065)' : 'rgba(110, 178, 168, 0.065)'
-    );
+    const tint =
+      frame.ayahIndex % 3 === 1
+        ? `rgba(104, 182, 174, ${(0.055 + evoWave * 0.035).toFixed(3)})`
+        : frame.ayahIndex % 3 === 2
+          ? `rgba(164, 146, 206, ${(0.048 + evoWave * 0.03).toFixed(3)})`
+          : `rgba(229, 198, 112, ${(0.06 + evoWave * 0.038).toFixed(3)})`;
+    evoGrad.addColorStop(0, tint);
     evoGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = evoGrad;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+
+    // Delicate breathing volumetric halo centered behind Arabic recitation zone
+    const auraGrad = ctx.createRadialGradient(
+      canvasW * 0.5,
+      canvasH * 0.45,
+      20 * scale,
+      canvasW * 0.5,
+      canvasH * 0.45,
+      canvasW * (0.48 + breathWave * 0.14)
+    );
+    auraGrad.addColorStop(0, `rgba(242, 214, 138, ${(0.042 + breathWave * 0.038).toFixed(3)})`);
+    auraGrad.addColorStop(0.55, `rgba(229, 198, 112, ${(0.015 + breathWave * 0.015).toFixed(3)})`);
+    auraGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = auraGrad;
     ctx.fillRect(0, 0, canvasW, canvasH);
   }
 
   // Realistic layered cinematic atmospheric effects + subtle color grading matched to surah/ayah
   const ambientEffect = config.ambientEffect ?? (tpl.isLightSurface ? 'none' : 'dust');
+  if (ambientEffect === 'none' && tpl.isLightSurface) {
+    // Ultra-delicate sunlit parchment dust motes so 'none' light templates remain softly animated
+    ctx.save();
+    for (let p = 0; p < 12; p++) {
+      const px = (((p * 79 + 13) % 90) + 5) / 100 * canvasW + Math.sin(globalClipT * Math.PI * 2.2 + p + ayahPhase * 6) * 16 * scale;
+      const py = (((p * 43 + 17) % 100) / 100 - globalClipT * (0.1 + (p % 3) * 0.03) + 1) % 1 * canvasH;
+      const r = (1.3 + (p % 3) * 1.0) * scale;
+      const a = 0.045 + 0.065 * Math.pow(0.5 + 0.5 * Math.sin(globalClipT * Math.PI * 4 + p * 1.9), 2);
+      ctx.fillStyle = `rgba(154, 116, 38, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   if (ambientEffect !== 'none') {
-    const globalT = Math.max(
-      0,
-      Math.min(
-        1,
-        typeof frame.overallProgress === 'number'
-          ? frame.overallProgress
-          : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs)
-      )
-    );
+    const globalT = globalClipT;
 
     if (ambientEffect === 'dust') {
       // Warm volumetric bloom + 2-layer radial bokeh orbs & crisp floating golden motes
@@ -807,10 +845,16 @@ export function drawReelFrame(
         bloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = bloom;
         ctx.fillRect(0, 0, canvasW, canvasH);
+        // Soft warm horizon rim wash so volumetric shafts feel grounded
+        const horizonGlow = ctx.createLinearGradient(0, canvasH * 0.62, 0, canvasH);
+        horizonGlow.addColorStop(0, 'rgba(255, 224, 152, 0)');
+        horizonGlow.addColorStop(1, `rgba(226, 178, 88, ${(0.04 + breathWave * 0.035).toFixed(3)})`);
+        ctx.fillStyle = horizonGlow;
+        ctx.fillRect(0, canvasH * 0.62, canvasW, canvasH * 0.38);
       }
       const rayCount = 4;
       for (let i = 0; i < rayCount; i++) {
-        const sway = Math.sin(globalT * Math.PI * 1.8 + i * 1.25) * 28 * scale;
+        const sway = Math.sin(globalT * Math.PI * 1.8 + i * 1.25 + ayahPhase * 3.1) * 32 * scale;
         const topX = canvasW * (0.22 + i * 0.23) + sway;
         const topW = (84 + (i % 2) * 52) * scale;
         const botX = topX - canvasW * 0.36;
@@ -1205,6 +1249,30 @@ export function drawReelFrame(
     ctx.closePath();
     ctx.stroke();
   }
+  // Travelling subtle gold specular gleam gliding gently along the frame border
+  if (effectiveFrame !== 'none' && !config.safeRenderMode) {
+    const sweepT = (frame.progress * 1.15 + ayahPhase) % 1;
+    const sweepCenterX = canvasW * (-0.15 + sweepT * 1.3);
+    const sweepHalf = 130 * scale;
+    const padX = (effectiveFrame === 'editorial' ? 76 : effectiveFrame === 'mihrab' ? (isCompactH ? 56 : 74) : isCompactH ? 44 : 64) * scale;
+    const topY = (effectiveFrame === 'editorial' ? frameTopMargin : effectiveFrame === 'mihrab' ? (isCompactH ? 54 : 128) : isCompactH ? 44 : 64) * scale;
+    const botY = canvasH - (hasBottomFooter ? (isCompactH ? 114 : 132) : isCompactH ? 44 : 64) * scale;
+    const gleamAlpha = Math.sin(Math.min(1, Math.max(0, sweepT)) * Math.PI) * (tpl.isLightSurface ? 0.35 : 0.62);
+    if (gleamAlpha > 0.04 && effectiveFrame !== 'mihrab') {
+      const gleamGrad = ctx.createLinearGradient(sweepCenterX - sweepHalf, 0, sweepCenterX + sweepHalf, 0);
+      gleamGrad.addColorStop(0, 'rgba(255, 240, 190, 0)');
+      gleamGrad.addColorStop(0.5, tpl.isLightSurface ? `rgba(182, 134, 46, ${gleamAlpha.toFixed(3)})` : `rgba(255, 244, 206, ${gleamAlpha.toFixed(3)})`);
+      gleamGrad.addColorStop(1, 'rgba(255, 240, 190, 0)');
+      ctx.strokeStyle = gleamGrad;
+      ctx.lineWidth = Math.max(2, 3 * scale);
+      ctx.beginPath();
+      ctx.moveTo(Math.max(padX, sweepCenterX - sweepHalf), topY);
+      ctx.lineTo(Math.min(canvasW - padX, sweepCenterX + sweepHalf), topY);
+      ctx.moveTo(Math.max(padX, canvasW - sweepCenterX - sweepHalf), botY);
+      ctx.lineTo(Math.min(canvasW - padX, canvasW - sweepCenterX + sweepHalf), botY);
+      ctx.stroke();
+    }
+  }
   ctx.restore();
 
   // Optional delicate Islamic geometric corner ornaments (follows template accentColor)
@@ -1448,8 +1516,26 @@ export function drawReelFrame(
   const maxCursorY = Math.max(safeTopY, safeBottomY - totalH);
   let cursorY = Math.max(safeTopY, Math.min(maxCursorY, anchorY + offsetPx));
 
+  // Smooth staggered micro-entrance per ayah block (always reaches exact 1.0 before 20% progress & stays crisp when paused at 0)
+  const baseGroupAlpha = ctx.globalAlpha;
+  const useStagger =
+    tStyle !== 'none' &&
+    (frame.fadeAlpha < 0.99 || (frame.progress > 0.002 && frame.progress < 0.22));
+  const stageEase = (start: number, end: number) => {
+    if (!useStagger) return 1;
+    const raw = Math.max(0, Math.min(1, (frame.progress - start) / Math.max(0.01, end - start)));
+    return 1 - Math.pow(1 - raw, 3);
+  };
+  const refIn = stageEase(0.0, 0.08);
+  const arabIn = stageEase(0.01, 0.12);
+  const divIn = stageEase(0.04, 0.16);
+  const trIn = stageEase(0.06, 0.18);
+
   // Reference Header
   if (config.showReference) {
+    ctx.save();
+    ctx.globalAlpha = baseGroupAlpha * (0.28 + 0.72 * refIn);
+    ctx.translate(0, (1 - refIn) * 10 * scale);
     ctx.direction = 'ltr';
     ctx.textAlign = 'center';
     ctx.fillStyle = tpl.accentColor;
@@ -1459,11 +1545,15 @@ export function drawReelFrame(
       canvasW / 2,
       cursorY + 26 * scale
     );
+    ctx.restore();
     cursorY += refHeight;
   }
 
   // Arabic Text with Estimated Word Highlighting (RTL word-by-word)
   if (shouldShowArabic && arabicLines.length > 0) {
+    ctx.save();
+    ctx.globalAlpha = baseGroupAlpha * (0.22 + 0.78 * arabIn);
+    ctx.translate(0, (1 - arabIn) * 14 * scale);
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
     ctx.font = `400 ${adaptiveArabicPx}px ${arabicFontFamily}`;
@@ -1501,29 +1591,32 @@ export function drawReelFrame(
 
       cursorY += arabicLineH;
     }
+    ctx.restore();
   }
 
-  // Ornamental Divider with delicate diamond crest
+  // Ornamental Divider with animated expanding arms & pulsing diamond crest
   if (dividerHeight > 0) {
     ctx.save();
     ctx.direction = 'ltr';
     const midY = cursorY + dividerHeight / 2;
-    const prevAlpha = ctx.globalAlpha;
+    const armOuter = (18 + 62 * divIn) * scale;
+    const armInner = 14 * scale;
     ctx.strokeStyle = tpl.accentColor;
     ctx.fillStyle = tpl.accentColor;
     ctx.shadowBlur = 0;
-    ctx.globalAlpha = prevAlpha * 0.52;
+    ctx.globalAlpha = baseGroupAlpha * (0.52 * divIn);
     ctx.lineWidth = Math.max(1.2, 2 * scale);
     ctx.beginPath();
-    ctx.moveTo(canvasW / 2 - 78 * scale, midY);
-    ctx.lineTo(canvasW / 2 - 14 * scale, midY);
-    ctx.moveTo(canvasW / 2 + 14 * scale, midY);
-    ctx.lineTo(canvasW / 2 + 78 * scale, midY);
+    ctx.moveTo(canvasW / 2 - armOuter, midY);
+    ctx.lineTo(canvasW / 2 - armInner, midY);
+    ctx.moveTo(canvasW / 2 + armInner, midY);
+    ctx.lineTo(canvasW / 2 + armOuter, midY);
     ctx.stroke();
 
-    // Small center diamond motif
-    ctx.globalAlpha = prevAlpha * 0.85;
-    const d = 5.5 * scale;
+    // Gently breathing center diamond motif
+    const diamondScale = (0.7 + 0.3 * divIn) * (0.94 + 0.08 * breathWave);
+    ctx.globalAlpha = baseGroupAlpha * (0.88 * Math.max(0.25, divIn));
+    const d = 5.8 * scale * diamondScale;
     ctx.beginPath();
     ctx.moveTo(canvasW / 2, midY - d);
     ctx.lineTo(canvasW / 2 + d, midY);
@@ -1534,6 +1627,11 @@ export function drawReelFrame(
     ctx.restore();
     cursorY += dividerHeight;
   }
+
+  // Transliteration & Translations share smooth glide-in after Arabic
+  ctx.save();
+  ctx.globalAlpha = baseGroupAlpha * (0.18 + 0.82 * trIn);
+  ctx.translate(0, (1 - trIn) * 14 * scale);
 
   // Transliteration
   ctx.direction = 'ltr';
@@ -1589,6 +1687,7 @@ export function drawReelFrame(
   }
 
   ctx.restore();
+  ctx.restore();
 
   // 6. Subtle configurable progress bar (bottom, top, or hidden)
   const totalProgress =
@@ -1614,17 +1713,31 @@ function drawVideoProgressBar(
   ctx.fillStyle = tpl.isLightSurface ? 'rgba(23,40,36,0.14)' : 'rgba(255,255,255,0.18)';
   if (pos === 'top') {
     const h = Math.max(3, 5.5 * scale);
+    const fillW = canvasW * clamped;
     ctx.fillRect(0, 0, canvasW, h);
     ctx.fillStyle = tpl.accentColor;
-    ctx.fillRect(0, 0, canvasW * clamped, h);
+    ctx.fillRect(0, 0, fillW, h);
+    if (clamped > 0.01 && clamped < 0.995) {
+      ctx.fillStyle = tpl.isLightSurface ? 'rgba(182,134,46,0.45)' : 'rgba(255,244,206,0.72)';
+      ctx.beginPath();
+      ctx.arc(fillW, h / 2, h * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else {
     const barY = canvasH - 22 * scale;
     const barW = canvasW - 180 * scale;
     const barX = 90 * scale;
     const h = Math.max(2.5, 4.5 * scale);
+    const fillW = barW * clamped;
     ctx.fillRect(barX, barY, barW, h);
     ctx.fillStyle = tpl.accentColor;
-    ctx.fillRect(barX, barY, barW * clamped, h);
+    ctx.fillRect(barX, barY, fillW, h);
+    if (clamped > 0.01 && clamped < 0.995) {
+      ctx.fillStyle = tpl.isLightSurface ? 'rgba(182,134,46,0.45)' : 'rgba(255,244,206,0.72)';
+      ctx.beginPath();
+      ctx.arc(barX + fillW, barY + h / 2, h * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.restore();
 }

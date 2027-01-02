@@ -94,6 +94,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,jpeg,woff,woff2}'],
+          globIgnores: ['assets/aistudio/Screenshot_*', 'assets/aistudio/reel-quran-*.mp4'],
           maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/api\//, /^\/version\.json$/],
           runtimeCaching: [
@@ -189,6 +190,26 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+        },
+      },
+      // Strips unused chat attachment screenshots/videos from dist/assets/aistudio/
+      // (keeps icon-reel-quran_e8ac6831.png and keeps public/ workspace files untouched).
+      {
+        name: 'exclude-unused-chat-attachments',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const dir = path.resolve(__dirname, 'dist/assets/aistudio');
+          if (!fs.existsSync(dir)) {
+            return;
+          }
+          for (const entry of fs.readdirSync(dir)) {
+            if (entry.startsWith('Screenshot_') || /^reel-quran-.*\.mp4$/i.test(entry)) {
+              fs.rmSync(path.join(dir, entry), {force: true});
+            }
           }
         },
       },

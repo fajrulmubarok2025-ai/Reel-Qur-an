@@ -504,6 +504,38 @@ export function SettingsView({
                 File diunduh langsung dalam format <strong>.apk</strong> (tanpa perlu ekstrak ZIP).
                 Setelah unduhan selesai di notifikasi HP, ketuk file lalu pilih <strong>Perbarui / Install</strong>.
               </p>
+
+              <div className="rounded-lg bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/10 dark:border-white/10 p-3 space-y-1.5 text-[11px] leading-relaxed">
+                <p className="font-semibold text-[#14201D] dark:text-[#F3EFE6]">
+                  Muncul &quot;Aplikasi tidak diinstal&quot;? Cek 3 hal ini:
+                </p>
+                <ol className="list-decimal list-inside space-y-1 opacity-80">
+                  <li>
+                    Unduh <strong>ReelQuran.apk</strong> langsung dari <strong>GitHub Releases</strong> (bukan ekstrak ZIP <em>ReelQuran-APK-*</em> dari menu Actions).
+                  </li>
+                  <li>
+                    Jika aplikasi lama berasal dari build <strong>Debug</strong> atau kunci berbeda, cadangkan data lalu hapus versi lama <strong>1 kali saja</strong> — update berikutnya aman timpa langsung.
+                  </li>
+                  <li>
+                    Pastikan sisa memori HP minimal <strong>150 MB</strong> dan versi APK lebih baru.
+                  </li>
+                </ol>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      const res = downloadBackupJson();
+                      onNotify(`Cadangan diunduh (${res.summary})`);
+                    } catch {
+                      onNotify('Gagal membuat file cadangan.');
+                    }
+                  }}
+                  className="mt-1 inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-lg bg-white dark:bg-[#0D201E] border border-[#14201D]/15 dark:border-white/15 text-[11px] font-semibold cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Cadangkan Data (.json) Sebelum Instal Ulang</span>
+                </button>
+              </div>
             </div>
           )}
 

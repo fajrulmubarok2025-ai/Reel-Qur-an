@@ -1,14 +1,14 @@
 {
   "appId": "id.reelquran.app",
-  "version": "2.6.0",
-  "versionCode": 10028,
+  "version": "2.7.0",
+  "versionCode": 10029,
   "releaseDate": "2027-01-02",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Audio Lebih Jernih (Fade & Auto-Ducking): suara alam kini masuk/keluar halus dan otomatis merendah saat qari membaca lalu naik lembut saat jeda antar ayat.",
-    "Cover HD 540px dari Tengah Ayat & Atmosfer Hidup: thumbnail otomatis diambil saat teks Arab dan terjemahan tampil penuh (bukan layar intro), bisa diunduh langsung dari Riwayat, serta pergeseran cahaya halus pada video 3–10 ayat.",
-    "Sorot Kata Kunci, Variasi Intro/Outro & Riwayat Lebih Lengkap: aksen emas otomatis untuk kata kunci penting di terjemahan, animasi garis ornamen pembuka/penutup, pilihan durasi kartu & gaya penutup (Doa/Simpan/Renungan/Lanjut), pencarian & streak harian di Riwayat, peringatan memori penuh di Setelan, serta perbaikan nama qari per item di mode Batch."
+    "APK Lebih Ringan (~50% Lebih Kecil) & Build Lebih Aman: membuang file lampiran video/gambar tak terpakai (~15 MB) dari paket APK dan Workbox, mengunci versionCode selalu naik dari tag GitHub terbaru, serta memperketat verifikasi tanda tangan Keystore Release (SHA-256).",
+    "Panduan Atasi 'Aplikasi tidak diinstal' di Setelan: penjelasan jelas agar selalu mengunduh ReelQuran.apk langsung dari GitHub Releases (bukan ekstrak ZIP Artifacts) serta cadangan data .json 1-ketuk.",
+    "Efek Video Lebih Hidup & Otomatis: pergeseran atmosfer lembut antar ayat, aura cahaya bernapas di belakang teks Arab, partikel cahaya halus di template terang, kilau emas berjalan di bingkai, animasi masuk bertahap (referensi, Arab, garis pembatas mengembang, terjemahan), dan titik cahaya di ujung bilah progres."
   ]
 }

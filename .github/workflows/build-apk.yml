@@ -69,12 +69,16 @@ jobs:
           else
             APP_VERSION="${BASE_VERSION}"
           fi
-          # Monotonically increasing versionCode so Android ALWAYS upgrades in-place without uninstalling
+          # Monotonically increasing versionCode (max of BASE_CODE+run_number and highest existing git tag -bCODE + 1)
           VERSION_CODE=$((BASE_CODE + GITHUB_RUN_NUMBER))
+          MAX_TAG_CODE=$(git tag -l 'v*-b*' 2>/dev/null | sed -n 's/.*-b\([0-9][0-9]*\)$/\1/p' | sort -n | tail -n 1 || true)
+          if [ -n "$MAX_TAG_CODE" ] && [ "$MAX_TAG_CODE" -ge "$VERSION_CODE" ]; then
+            VERSION_CODE=$((MAX_TAG_CODE + 1))
+          fi
           echo "version=${APP_VERSION}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
           echo "tag=v${APP_VERSION}-b${VERSION_CODE}" >> "$GITHUB_OUTPUT"
-          echo "Building Reel Quran v${APP_VERSION} (versionCode=${VERSION_CODE})"
+          echo "Building Reel Quran v${APP_VERSION} (versionCode=${VERSION_CODE}, maxTagCode=${MAX_TAG_CODE:-none})"
 
           APP_VERSION="${APP_VERSION}" VERSION_CODE="${VERSION_CODE}" node -e '
             const fs = require("fs");
@@ -149,6 +153,13 @@ jobs:
             fs.writeFileSync(p, JSON.stringify(v, null, 2) + "\n");
           '
           npm run build
+          # Remove unused chat attachment screenshots/videos from dist/ so APK stays lean (~15 MB instead of ~31 MB).
+          # Keeps icon-reel-quran_e8ac6831.png and all app assets intact.
+          if [ -d "dist/assets/aistudio" ]; then
+            find dist/assets/aistudio -type f \( -name "Screenshot_*" -o -name "reel-quran-*.mp4" \) -delete
+            echo "Remaining bundled files in dist/assets/aistudio:"
+            ls -lh dist/assets/aistudio || true
+          fi
 
       - name: Initialize & sync Capacitor Android project
         shell: bash
@@ -407,6 +418,10 @@ jobs:
 
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > android/app/release.keystore
+            if [ ! -s "android/app/release.keystore" ]; then
+              echo "::error::File android/app/release.keystore kosong setelah decode BASE64!"
+              exit 1
+            fi
             node -e '
               const fs = require("fs");
               const kts = "android/app/build.gradle.kts";
@@ -415,8 +430,20 @@ jobs:
               let g = fs.readFileSync(p, "utf8");
 
               if (p.endsWith(".kts")) {
-                if (!g.includes("signingConfigs")) {
-                  g = g.replace(/buildTypes\s*\{/, `signingConfigs {
+                const hasReleaseSigning = /signingConfigs\s*\{[\s\S]*?create\s*\(\s*"release"\s*\)/.test(g);
+                if (!hasReleaseSigning) {
+                  if (/signingConfigs\s*\{/.test(g)) {
+                    g = g.replace(/signingConfigs\s*\{/, `signingConfigs {
+                    create("release") {
+                        storeFile = file("release.keystore")
+                        storePassword = System.getenv("KEYSTORE_PASSWORD")
+                        keyAlias = System.getenv("KEY_ALIAS")
+                        keyPassword = System.getenv("KEY_PASSWORD")
+                        enableV1Signing = true
+                        enableV2Signing = true
+                    }`);
+                  } else {
+                    g = g.replace(/buildTypes\s*\{/, `signingConfigs {
                     create("release") {
                         storeFile = file("release.keystore")
                         storePassword = System.getenv("KEYSTORE_PASSWORD")
@@ -427,6 +454,7 @@ jobs:
                     }
                 }
                 buildTypes {`);
+                  }
                 }
                 if (!g.includes("signingConfigs.getByName(\"release\")")) {
                   g = g.replace(
@@ -439,8 +467,20 @@ jobs:
                   process.exit(1);
                 }
               } else {
-                if (!g.includes("signingConfigs")) {
-                  g = g.replace(/buildTypes\s*\{/, `signingConfigs {
+                const hasReleaseSigning = /signingConfigs\s*\{[\s\S]*?\brelease\s*\{/.test(g);
+                if (!hasReleaseSigning) {
+                  if (/signingConfigs\s*\{/.test(g)) {
+                    g = g.replace(/signingConfigs\s*\{/, `signingConfigs {
+                    release {
+                        storeFile file("release.keystore")
+                        storePassword System.getenv("KEYSTORE_PASSWORD")
+                        keyAlias System.getenv("KEY_ALIAS")
+                        keyPassword System.getenv("KEY_PASSWORD")
+                        v1SigningEnabled true
+                        v2SigningEnabled true
+                    }`);
+                  } else {
+                    g = g.replace(/buildTypes\s*\{/, `signingConfigs {
                     release {
                         storeFile file("release.keystore")
                         storePassword System.getenv("KEYSTORE_PASSWORD")
@@ -451,10 +491,11 @@ jobs:
                     }
                 }
                 buildTypes {`);
+                  }
                 }
                 if (!g.includes("signingConfig signingConfigs.release")) {
                   g = g.replace(
-                    /(buildTypes\s*\{[\s\S]*?release\s*\{)/,
+                    /(buildTypes\s*\{[\s\S]*?\brelease\s*\{)/,
                     `$1\n            signingConfig signingConfigs.release`
                   );
                 }
@@ -506,16 +547,27 @@ jobs:
             fi
             CERT_SHA256=$("$APKSIGNER" verify --print-certs ../ReelQuran.apk 2>/dev/null | awk -F': ' '/certificate SHA-256 digest/{gsub(/[^A-Fa-f0-9]/,"",$2); print toupper($2); exit}' || true)
           fi
+          EXPECTED_SHA="${{ steps.pre_signing.outputs.cert_sha256 }}"
           if [ "$SIGNING_MODE" = "release" ] && [ -z "$CERT_SHA256" ]; then
             echo "::error::APK release tidak memiliki sidik jari sertifikat SHA-256 yang valid!"
             exit 1
           fi
+          if [ "$SIGNING_MODE" = "release" ] && [ -n "$EXPECTED_SHA" ] && [ "$CERT_SHA256" != "$EXPECTED_SHA" ]; then
+            echo "::error::Sidik jari sertifikat APK (${CERT_SHA256}) tidak cocok dengan keystore Secrets (${EXPECTED_SHA})!"
+            exit 1
+          fi
+          APK_SIZE=$(du -h ../ReelQuran.apk | awk '{print $1}')
           echo "signing_mode=${SIGNING_MODE}" >> "$GITHUB_OUTPUT"
           echo "cert_sha256=${CERT_SHA256}" >> "$GITHUB_OUTPUT"
-          echo "APK signingMode=${SIGNING_MODE} certSha256=${CERT_SHA256:-unknown}"
+          echo "apk_size=${APK_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "APK signingMode=${SIGNING_MODE} size=${APK_SIZE} certSha256=${CERT_SHA256:-unknown}"
           {
+            echo "- \`version\`: \`v${{ steps.version.outputs.version }}\` (build \`${{ steps.version.outputs.version_code }}\`)"
+            echo "- \`apkSize\`: \`${APK_SIZE}\`"
             echo "- \`signingMode\`: \`${SIGNING_MODE}\`"
             echo "- \`certSha256\`: \`${CERT_SHA256:-unknown}\`"
+            echo ""
+            echo "> **Cara Update di HP:** Buka tab **Releases** (bukan menu Artifacts ZIP), lalu unduh langsung file **ReelQuran.apk**."
           } >> "$GITHUB_STEP_SUMMARY"
 
           # Record signing metadata into public/version.json for in-app update diagnostics
@@ -558,9 +610,10 @@ jobs:
             const lines = [
               `## Reel Quran v${process.env.APP_VERSION} (Build ${process.env.VERSION_CODE})`,
               "",
-              "**Unduh & Update Langsung (Tanpa Ekstrak ZIP):**",
-              "Ketuk file **ReelQuran.apk** di bawah ini (atau lewat tombol **Cek Pembaruan** di aplikasi) lalu instal langsung di atas versi lama.",
-              "Riwayat video, draf studio, setelan, dan cache ayat/audio tetap aman.",
+              "**Unduh & Update Langsung (JANGAN Ekstrak ZIP Artifacts):**",
+              "Ketuk file **ReelQuran.apk** langsung di bagian **Assets** di bawah ini (atau lewat tombol **Cek Pembaruan** di aplikasi).",
+              "Jika sebelumnya terpasang versi **Debug** atau muncul *Aplikasi tidak diinstal*: cadangkan data (.json) di Setelan, hapus versi lama **1 kali saja**, lalu instal **ReelQuran.apk** ini.",
+              "Setelah memakai **Release Keystore permanen**, semua update berikutnya cukup timpa langsung tanpa uninstall.",
               "",
               "### Perubahan di Versi Ini",
               bullets,

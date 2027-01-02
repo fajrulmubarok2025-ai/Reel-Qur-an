@@ -35,7 +35,7 @@ import {
   MOMENT_PRESETS,
 } from './data/templates';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
-import { buildAutoCaption } from './services/captionBuilder';
+import { buildAutoCaption, buildYouTubeShortsTitle } from './services/captionBuilder';
 import {
   deleteRenderHistoryItem,
   listRenderHistory,
@@ -501,15 +501,31 @@ export default function App() {
 
         const reciter = getReciterById(effectiveConfig.reciterId);
         const surahMeta = getSurahMeta(effectiveConfig.surahNumber);
+        const resolvedMood =
+          activeAyahs[0]?.mood ??
+          getCuratedMoodForAyah(activeAyahs[0].surahNumber, activeAyahs[0].ayahNumber);
         const caption = buildAutoCaption({
           ayahs: activeAyahs,
           reciterName: reciter.name,
           accountHandle: effectiveConfig.accountHandle,
           platform: 'instagram',
           languageMode: effectiveConfig.languageMode,
-          mood:
-            activeAyahs[0]?.mood ??
-            getCuratedMoodForAyah(activeAyahs[0].surahNumber, activeAyahs[0].ayahNumber),
+          mood: resolvedMood,
+          partNumber: episodePart,
+        });
+        const shortsTitle = buildYouTubeShortsTitle({
+          ayahs: activeAyahs,
+          reciterName: reciter.name,
+          mood: resolvedMood,
+          partNumber: episodePart,
+        });
+        const shortsCaption = buildAutoCaption({
+          ayahs: activeAyahs,
+          reciterName: reciter.name,
+          accountHandle: effectiveConfig.accountHandle,
+          platform: 'shorts',
+          languageMode: effectiveConfig.languageMode,
+          mood: resolvedMood,
           partNumber: episodePart,
         });
 
@@ -526,6 +542,8 @@ export default function App() {
           reciterName: reciter.name,
           accountHandle: effectiveConfig.accountHandle,
           caption,
+          shortsTitle,
+          shortsCaption,
           durationSec: result.durationSec,
           mimeType: result.mimeType,
           fileSizeBytes: result.blob.size,

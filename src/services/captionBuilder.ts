@@ -1,4 +1,5 @@
-import type { CaptionPlatform, MoodId, ReelAyah } from '../types/quran';
+import { getCompletePassageForAyah, getCuratedMoodForAyah } from '../data/curatedReels';
+import type { CaptionPlatform, MoodId, ReelAyah, RenderHistoryItem } from '../types/quran';
 
 function toArabicDigits(num: number): string {
   const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
@@ -66,6 +67,55 @@ const THEME_HASHTAGS: Partial<Record<MoodId, string[]>> = {
   kesehatan: ['doakesembuhan', 'syafakallah', 'penguatjiwa'],
 };
 
+const COMPACT_MOOD_TITLES: Partial<Record<MoodId, string>> = {
+  ketenangan: 'Ketenangan Hati',
+  sabar: 'Penguat Sabar',
+  syukur: 'Indahnya Syukur',
+  doa: 'Doa Pilihan',
+  rezeki: 'Rezeki & Tawakal',
+  cahaya: 'Cahaya Hidayah',
+  orangtua: 'Doa Orang Tua',
+  keluarga: 'Keluarga Sakinah',
+  akhlak: 'Akhlak Mulia',
+  ilmu: 'Cahaya Ilmu',
+  akhirat: 'Pengingat Akhirat',
+  'pagi-petang': 'Zikir Pelindung',
+  harapan: 'Pertolongan Allah',
+  sholat: 'Penjaga Salat',
+  sedekah: 'Keutamaan Sedekah',
+  jodoh: 'Doa Jodoh',
+  malam: 'Doa Sunyi Malam',
+  kejujuran: 'Jaga Amanah',
+  pemuda: 'Istikamah',
+  alam: 'Tadabbur Alam',
+  motivasi: 'Bangkit Lagi',
+  healing: 'Obat Hati',
+  karir: 'Rezeki Halal',
+  persahabatan: 'Sahabat Kebaikan',
+  maaf: 'Lapang Dada',
+  kesehatan: 'Doa Kesembuhan',
+};
+
+export const YOUTUBE_SHORTS_TITLE_LIMIT = 100;
+
+export function getPlatformCaptionLimit(platform: CaptionPlatform): number {
+  if (platform === 'shorts') return 5000;
+  if (platform === 'whatsapp') return 4096;
+  return 2200;
+}
+
+export function sanitizeSingleLineTitle(raw: string, maxLen = YOUTUBE_SHORTS_TITLE_LIMIT): string {
+  const normalized = raw
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (normalized.length <= maxLen) return normalized;
+  const sliced = normalized.slice(0, maxLen).trim();
+  const lastSpace = sliced.lastIndexOf(' ');
+  const safe = lastSpace > Math.floor(maxLen * 0.55) ? sliced.slice(0, lastSpace) : sliced;
+  return safe.replace(/[\s·|—\-,.;:]+$/, '').trim();
+}
+
 export function getThemeHookSuggestion(mood?: MoodId): string {
   if (!mood || mood === 'pilihan') {
     return 'Berhenti sejenak, renungkan pesan indah ini…';
@@ -80,11 +130,160 @@ export function getThemeHashtags(mood?: MoodId, platform: CaptionPlatform = 'ins
   ];
   const base =
     platform === 'shorts'
-      ? ['Quran', 'Murottal', 'Shorts', 'DakwahSingkat']
+      ? ['Shorts', 'Quran', 'Murottal', 'DakwahSingkat']
       : platform === 'tiktok'
         ? ['quran', 'murottal', 'ayatharian', 'fypislami']
         : ['ReelQuran', 'Murottal', 'AyatHarian', 'ReelsIslami'];
   return Array.from(new Set([...base, ...moodTags]));
+}
+
+function buildReferenceLabel(ayahs: ReelAyah[]): string {
+  const first = ayahs[0];
+  if (!first) return '';
+  const sameSurah = ayahs.every((a) => a.surahNumber === first.surahNumber);
+  const isContiguous =
+    sameSurah &&
+    ayahs.every((a, i) => i === 0 || a.ayahNumber === ayahs[i - 1].ayahNumber + 1);
+  if (sameSurah) {
+    if (isContiguous) {
+      return `QS. ${first.surahNameLatin}: ${
+        ayahs.length === 1
+          ? first.ayahNumber
+          : `${first.ayahNumber}–${ayahs[ayahs.length - 1].ayahNumber}`
+      }`;
+    }
+    return `QS. ${first.surahNameLatin}: ${ayahs.map((a) => a.ayahNumber).join(', ')}`;
+  }
+  return Array.from(new Set(ayahs.map((a) => `${a.surahNameLatin} ${a.ayahNumber}`))).join(' · ');
+}
+
+function composeShortsTitle(params: {
+  ref: string;
+  surahNameLatin: string;
+  reciterName: string;
+  hookTitle?: string;
+  partNumber?: number;
+}): string {
+  const { ref, surahNameLatin, reciterName, hookTitle, partNumber } = params;
+  const partPrefix = partNumber && partNumber > 0 ? `Part ${partNumber} · ` : '';
+  const cleanRef = sanitizeSingleLineTitle(ref, 60);
+  const cleanQari = sanitizeSingleLineTitle(reciterName.replace(/\([^)]*\)/g, ''), 32);
+  const cleanHook = hookTitle ? sanitizeSingleLineTitle(hookTitle, 38) : '';
+  const surahTag = surahNameLatin.replace(/[^A-Za-z0-9]/g, '');
+  const tagBoth = surahTag ? `#Shorts #${surahTag}` : '#Shorts';
+  const tagCore = '#Shorts';
+
+  const candidates = [
+    cleanHook && cleanQari
+      ? `${partPrefix}${cleanHook} · ${cleanRef} | ${cleanQari} ${tagBoth}`
+      : '',
+    cleanHook && cleanQari
+      ? `${partPrefix}${cleanHook} · ${cleanRef} | ${cleanQari} ${tagCore}`
+      : '',
+    cleanQari ? `${partPrefix}${cleanRef} | ${cleanQari} ${tagBoth}` : '',
+    cleanQari ? `${partPrefix}${cleanRef} | ${cleanQari} ${tagCore}` : '',
+    cleanHook ? `${partPrefix}${cleanHook} · ${cleanRef} ${tagBoth}` : '',
+    `${partPrefix}${cleanRef} ${tagBoth}`,
+    `${partPrefix}${cleanRef} ${tagCore}`,
+  ].filter(Boolean);
+
+  for (const candidate of candidates) {
+    const clean = candidate.replace(/\s+/g, ' ').trim();
+    if (clean.length <= YOUTUBE_SHORTS_TITLE_LIMIT) {
+      return clean;
+    }
+  }
+
+  // Final hard guard: preserve #Shorts and never exceed 100 chars
+  const suffix = ` ${tagCore}`;
+  const head = sanitizeSingleLineTitle(
+    `${partPrefix}${cleanRef}`,
+    YOUTUBE_SHORTS_TITLE_LIMIT - suffix.length
+  );
+  return `${head}${suffix}`.slice(0, YOUTUBE_SHORTS_TITLE_LIMIT).trim();
+}
+
+export function buildYouTubeShortsTitle(options: {
+  ayahs: ReelAyah[];
+  reciterName: string;
+  mood?: MoodId;
+  partNumber?: number;
+}): string {
+  const { ayahs, reciterName, mood, partNumber } = options;
+  if (ayahs.length === 0) return 'Reel Quran #Shorts';
+  const first = ayahs[0];
+  const sameSurah = ayahs.every((a) => a.surahNumber === first.surahNumber);
+  const ref = buildReferenceLabel(ayahs);
+  const passage = sameSurah ? getCompletePassageForAyah(first.surahNumber, first.ayahNumber) : null;
+  const resolvedMood = mood ?? passage?.mood ?? first.mood ?? getCuratedMoodForAyah(first.surahNumber, first.ayahNumber);
+  const hookTitle =
+    passage?.title && passage.title.length <= 36
+      ? passage.title
+      : resolvedMood
+        ? COMPACT_MOOD_TITLES[resolvedMood]
+        : undefined;
+
+  return composeShortsTitle({
+    ref,
+    surahNameLatin: first.surahNameLatin,
+    reciterName,
+    hookTitle,
+    partNumber,
+  });
+}
+
+export function buildYouTubeShortsTitleFromMeta(params: {
+  surahNumber: number;
+  startAyah: number;
+  endAyah: number;
+  surahNameLatin: string;
+  reciterName: string;
+  mood?: MoodId;
+  partNumber?: number;
+}): string {
+  const { surahNumber, startAyah, endAyah, surahNameLatin, reciterName, mood, partNumber } = params;
+  const ref =
+    startAyah === endAyah
+      ? `QS. ${surahNameLatin}: ${startAyah}`
+      : `QS. ${surahNameLatin}: ${startAyah}–${endAyah}`;
+  const passage = getCompletePassageForAyah(surahNumber, startAyah);
+  const resolvedMood = mood ?? passage?.mood ?? getCuratedMoodForAyah(surahNumber, startAyah);
+  const hookTitle =
+    passage?.title && passage.title.length <= 36
+      ? passage.title
+      : resolvedMood
+        ? COMPACT_MOOD_TITLES[resolvedMood]
+        : undefined;
+
+  return composeShortsTitle({
+    ref,
+    surahNameLatin,
+    reciterName,
+    hookTitle,
+    partNumber,
+  });
+}
+
+export function getYouTubeDescriptionFromHistory(item: RenderHistoryItem): string {
+  if (item.shortsCaption && item.shortsCaption.trim()) {
+    return item.shortsCaption;
+  }
+  const base = (item.caption || '').trim();
+  if (!base) {
+    return `${buildYouTubeShortsTitleFromMeta({
+      surahNumber: item.surahNumber,
+      startAyah: item.startAyah,
+      endAyah: item.endAyah,
+      surahNameLatin: item.surahNameLatin,
+      reciterName: item.reciterName,
+    })}\n\nQari: ${item.reciterName}\nSimpan & bagikan jika bermanfaat.\n\n#Shorts #Quran #Murottal #DakwahSingkat`;
+  }
+  // Convert legacy Instagram caption cleanly for YouTube Shorts description
+  const updated = base
+    .replace(/#ReelsIslami\b/gi, '#Shorts')
+    .replace(/#ReelQuran\b/gi, '#Quran')
+    .replace(/Simpan & bagikan kepada orang yang membutuhkan\./gi, 'Simpan & bagikan jika bermanfaat.');
+  return /#Shorts\b/i.test(updated) ? updated : `${updated} #Shorts`;
 }
 
 export function buildAutoCaption(options: {
@@ -102,19 +301,8 @@ export function buildAutoCaption(options: {
   const first = ayahs[0];
   const resolvedMood = mood ?? first.mood;
   const sameSurah = ayahs.every((a) => a.surahNumber === first.surahNumber);
-  const isContiguous =
-    sameSurah &&
-    ayahs.every((a, i) => i === 0 || a.ayahNumber === ayahs[i - 1].ayahNumber + 1);
 
-  const ref = sameSurah
-    ? isContiguous
-      ? `QS. ${first.surahNameLatin}: ${
-          ayahs.length === 1
-            ? first.ayahNumber
-            : `${first.ayahNumber}–${ayahs[ayahs.length - 1].ayahNumber}`
-        }`
-      : `QS. ${first.surahNameLatin}: ${ayahs.map((a) => a.ayahNumber).join(', ')}`
-    : Array.from(new Set(ayahs.map((a) => `${a.surahNameLatin} ${a.ayahNumber}`))).join(' · ');
+  const ref = buildReferenceLabel(ayahs);
 
   const partTag = partNumber && partNumber > 0 ? `Part ${partNumber} · ` : '';
   const hookLine =
@@ -171,7 +359,7 @@ export function buildAutoCaption(options: {
     platform === 'whatsapp'
       ? ''
       : platform === 'shorts'
-        ? '\nSimpan & bagikan jika bermanfaat.'
+        ? '\n\nSimpan & bagikan jika bermanfaat.'
         : platform === 'tiktok'
           ? '\nSave & share buat pengingat bersama.'
           : '\nSimpan & bagikan kepada orang yang membutuhkan.';
@@ -179,12 +367,20 @@ export function buildAutoCaption(options: {
   const hashtagList =
     platform === 'whatsapp'
       ? []
-      : Array.from(
-          new Set([
-            surahTag,
-            ...getThemeHashtags(resolvedMood, platform),
-          ])
-        ).slice(0, 8);
+      : platform === 'shorts'
+        ? Array.from(
+            new Set([
+              'Shorts',
+              surahTag,
+              ...getThemeHashtags(resolvedMood, platform),
+            ].filter(Boolean))
+          ).slice(0, 8)
+        : Array.from(
+            new Set([
+              surahTag,
+              ...getThemeHashtags(resolvedMood, platform),
+            ].filter(Boolean))
+          ).slice(0, 8);
 
   const tags =
     hashtagList.length > 0
@@ -194,9 +390,10 @@ export function buildAutoCaption(options: {
   const footer = `— ${ref}\nQari: ${reciterName}${handleLine}${ctaLine}${tags}`;
   const full = `${hookLine}${[arabicBlock, translationBlock, footer].filter(Boolean).join('\n\n')}`;
 
-  // Keep safely inside Instagram's 2200-char caption limit without prematurely truncating short surahs
-  if (full.length <= 2100) return full;
-  const maxBody = Math.max(200, 2080 - footer.length - hookLine.length);
+  // Respect platform character limits (YouTube description 5000, IG/TikTok 2200, WA 4096)
+  const softLimit = Math.max(500, getPlatformCaptionLimit(platform) - 100);
+  if (full.length <= softLimit) return full;
+  const maxBody = Math.max(200, softLimit - 20 - footer.length - hookLine.length);
   const body = [arabicBlock, translationBlock].filter(Boolean).join('\n\n').slice(0, maxBody).trim();
   return `${hookLine}${body}…\n\n${footer}`;
 }

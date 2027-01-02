@@ -44,6 +44,56 @@ async function ensurePublicStoragePermission(): Promise<void> {
   }
 }
 
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fall through to execCommand fallback (works inside restricted Android WebViews)
+  }
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '-9999px';
+    textarea.style.left = '-9999px';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, textarea.value.length);
+    const ok = document.execCommand('copy');
+    document.body.removeChild(textarea);
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+async function cleanupOldShareCache(keepFileName: string): Promise<void> {
+  try {
+    const list = await Filesystem.readdir({ path: '', directory: Directory.Cache });
+    const mediaFiles = list.files
+      .filter(
+        (f) =>
+          f.name !== keepFileName &&
+          /^reel-quran-.*\.(mp4|webm|jpg|png)$/i.test(f.name)
+      )
+      .sort((a, b) => Number(b.mtime ?? 0) - Number(a.mtime ?? 0));
+    // Keep the 3 newest cached share files so Android apps finish reading asynchronously
+    const stale = mediaFiles.slice(3);
+    for (const f of stale) {
+      await Filesystem.deleteFile({ path: f.name, directory: Directory.Cache }).catch(() => {});
+    }
+  } catch {
+    // Best-effort cache cleanup; never block sharing
+  }
+}
+
 export type ShareOutcome = 'native-shared' | 'web-shared' | 'cancelled' | 'fallback-download';
 
 export async function shareVideoFile(params: {
@@ -51,8 +101,10 @@ export async function shareVideoFile(params: {
   fileName: string;
   mimeType: string;
   caption: string;
+  shareTitle?: string;
 }): Promise<ShareOutcome> {
-  const { blob, fileName, mimeType, caption } = params;
+  const { blob, fileName, mimeType, caption, shareTitle } = params;
+  const resolvedTitle = (shareTitle || 'Reel Quran').replace(/[\r\n]+/g, ' ').trim();
 
   // 1. Inside Capacitor Android APK: write to cache directory and open native Android Share Sheet
   // so Reels, TikTok, YouTube Shorts, and WhatsApp receive the real video file.
@@ -65,8 +117,10 @@ export async function shareVideoFile(params: {
         directory: Directory.Cache,
       });
 
+      void cleanupOldShareCache(fileName);
+
       await Share.share({
-        title: 'Reel Quran',
+        title: resolvedTitle,
         text: caption,
         files: [saved.uri],
         dialogTitle: 'Bagikan Video Reel Quran',
@@ -84,7 +138,7 @@ export async function shareVideoFile(params: {
     const file = new File([blob], fileName, { type: mimeType });
     if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
       await navigator.share({
-        title: 'Reel Quran',
+        title: resolvedTitle,
         text: caption,
         files: [file],
       });

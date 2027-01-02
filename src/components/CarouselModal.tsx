@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, Images, Loader2, Share2, X } from 'lucide-react';
 import { getCuratedMoodForAyah } from '../data/curatedReels';
 import { buildAutoCaption } from '../services/captionBuilder';
@@ -7,7 +7,11 @@ import {
   exportCoverThumbnail,
   type CarouselSlide,
 } from '../services/carouselExporter';
-import { saveImageDataUrlToDevice, shareVideoFile } from '../services/nativeShare';
+import {
+  copyTextToClipboard,
+  saveImageDataUrlToDevice,
+  shareVideoFile,
+} from '../services/nativeShare';
 import type { ReelAyah, StudioConfig } from '../types/quran';
 
 interface CarouselModalProps {
@@ -36,16 +40,20 @@ export function CarouselModal({
   const [copied, setCopied] = useState(false);
 
   const firstAyah = ayahs[0];
-  const caption = buildAutoCaption({
-    ayahs,
-    reciterName,
-    accountHandle: config.accountHandle,
-    platform: 'instagram',
-    languageMode: config.languageMode,
-    mood: firstAyah
-      ? firstAyah.mood ?? getCuratedMoodForAyah(firstAyah.surahNumber, firstAyah.ayahNumber)
-      : undefined,
-  });
+  const caption = useMemo(
+    () =>
+      buildAutoCaption({
+        ayahs,
+        reciterName,
+        accountHandle: config.accountHandle,
+        platform: 'instagram',
+        languageMode: config.languageMode,
+        mood: firstAyah
+          ? firstAyah.mood ?? getCuratedMoodForAyah(firstAyah.surahNumber, firstAyah.ayahNumber)
+          : undefined,
+      }),
+    [ayahs, reciterName, config.accountHandle, config.languageMode, firstAyah]
+  );
 
   useEffect(() => {
     if (!open || ayahs.length === 0) return;
@@ -92,8 +100,8 @@ export function CarouselModal({
   };
 
   const handleShareOne = async (slide: CarouselSlide) => {
-    if (caption.trim() && navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(caption).catch(() => {});
+    if (caption.trim()) {
+      await copyTextToClipboard(caption);
     }
     const outcome = await shareVideoFile({
       blob: slide.blob,
@@ -130,12 +138,12 @@ export function CarouselModal({
   };
 
   const handleCopyCaption = async () => {
-    try {
-      await navigator.clipboard.writeText(caption);
+    const ok = await copyTextToClipboard(caption);
+    if (ok) {
       setCopied(true);
       onNotify('Caption carousel tersalin');
       window.setTimeout(() => setCopied(false), 1600);
-    } catch {
+    } else {
       onNotify('Gagal menyalin caption');
     }
   };

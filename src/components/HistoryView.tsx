@@ -13,8 +13,18 @@ import {
 import { SOCIAL_PLATFORM_OPTIONS } from '../data/backdrops';
 import { getSurahMeta } from '../data/surahs';
 import { getTemplateById } from '../data/templates';
+import {
+  buildYouTubeShortsTitleFromMeta,
+  getYouTubeDescriptionFromHistory,
+  sanitizeSingleLineTitle,
+  YOUTUBE_SHORTS_TITLE_LIMIT,
+} from '../services/captionBuilder';
 import { getRenderVideoBlob } from '../services/mediaStore';
-import { saveVideoToDevice, shareVideoFile } from '../services/nativeShare';
+import {
+  copyTextToClipboard,
+  saveVideoToDevice,
+  shareVideoFile,
+} from '../services/nativeShare';
 import type { RenderHistoryItem, SocialPlatformId } from '../types/quran';
 
 type UploadFilter = 'semua' | 'belum' | 'sudah';
@@ -42,6 +52,9 @@ export function HistoryView({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [previewCaption, setPreviewCaption] = useState('');
+  const [previewShortsTitle, setPreviewShortsTitle] = useState('');
+  const [previewShortsDesc, setPreviewShortsDesc] = useState('');
+  const [previewMode, setPreviewMode] = useState<'caption' | 'shorts'>('caption');
 
   useEffect(() => {
     const url = previewItem?.url;
@@ -131,26 +144,56 @@ export function HistoryView({
     }
     const url = URL.createObjectURL(blob);
     if (previewItem?.url) URL.revokeObjectURL(previewItem.url);
+    const ytTitle =
+      item.shortsTitle?.trim() ||
+      buildYouTubeShortsTitleFromMeta({
+        surahNumber: item.surahNumber,
+        startAyah: item.startAyah,
+        endAyah: item.endAyah,
+        surahNameLatin: getSurahMeta(item.surahNumber).nameLatin,
+        reciterName: item.reciterName,
+      });
     setPreviewCaption(item.caption);
+    setPreviewShortsTitle(sanitizeSingleLineTitle(ytTitle, YOUTUBE_SHORTS_TITLE_LIMIT));
+    setPreviewShortsDesc(getYouTubeDescriptionFromHistory(item));
+    setPreviewMode('caption');
     setPreviewItem({ item, url });
   };
 
-  const shareHistoryVideo = async (item: RenderHistoryItem, customCaption?: string) => {
+  const getItemShortsTitle = (item: RenderHistoryItem): string =>
+    sanitizeSingleLineTitle(
+      item.shortsTitle?.trim() ||
+        buildYouTubeShortsTitleFromMeta({
+          surahNumber: item.surahNumber,
+          startAyah: item.startAyah,
+          endAyah: item.endAyah,
+          surahNameLatin: getSurahMeta(item.surahNumber).nameLatin,
+          reciterName: item.reciterName,
+        }),
+      YOUTUBE_SHORTS_TITLE_LIMIT
+    );
+
+  const shareHistoryVideo = async (
+    item: RenderHistoryItem,
+    options?: { customCaption?: string; mode?: 'default' | 'shorts'; customShortsTitle?: string }
+  ) => {
     const blob = await getRenderVideoBlob(item.id);
     if (!blob) {
       onNotify('File video sudah tidak tersimpan lokal — buka ulang di Studio.');
       return;
     }
-    const captionToUse = customCaption ?? item.caption;
-    let copiedBackup = false;
-    if (captionToUse.trim() && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(captionToUse);
-        copiedBackup = true;
-      } catch {
-        // Ignore clipboard errors
-      }
-    }
+    const isShorts = options?.mode === 'shorts';
+    const captionToCopy = isShorts
+      ? options?.customCaption?.trim() || getYouTubeDescriptionFromHistory(item)
+      : options?.customCaption ?? item.caption;
+    const shareText = isShorts
+      ? sanitizeSingleLineTitle(
+          options?.customShortsTitle?.trim() || getItemShortsTitle(item),
+          YOUTUBE_SHORTS_TITLE_LIMIT
+        )
+      : captionToCopy;
+
+    const copiedBackup = await copyTextToClipboard(captionToCopy);
     const ext = item.mimeType.includes('mp4') ? 'mp4' : 'webm';
     const fileName = `reel-quran-${item.surahNumber}-${item.startAyah}${
       item.endAyah !== item.startAyah ? `-${item.endAyah}` : ''
@@ -159,18 +202,27 @@ export function HistoryView({
       blob,
       fileName,
       mimeType: item.mimeType || `video/${ext}`,
-      caption: captionToUse,
+      caption: shareText,
+      shareTitle: isShorts ? shareText : 'Reel Quran',
     });
     if (outcome === 'fallback-download') {
       await openVideo(item, true);
       if (copiedBackup) {
-        onNotify('Video disimpan & caption disalin untuk ditempel di medsos.');
+        onNotify(
+          isShorts
+            ? 'Video disimpan & deskripsi Shorts disalin.'
+            : 'Video disimpan & caption disalin untuk ditempel di medsos.'
+        );
       }
     } else if (outcome === 'native-shared' || outcome === 'web-shared') {
       onNotify(
-        copiedBackup
-          ? 'Menu bagikan dibuka — caption lengkap ikut dikirim & disalin.'
-          : 'Menu bagikan dibuka.'
+        isShorts
+          ? copiedBackup
+            ? 'Judul Shorts dikirim (≤100) & Deskripsi disalin ke clipboard.'
+            : 'Judul Shorts (≤100) dikirim ke menu bagikan.'
+          : copiedBackup
+            ? 'Menu bagikan dibuka — caption lengkap ikut dikirim & disalin.'
+            : 'Menu bagikan dibuka.'
       );
     }
   };
@@ -180,14 +232,18 @@ export function HistoryView({
     setPreviewItem(null);
   };
 
-  const copyCaption = async (item: RenderHistoryItem, customCaption?: string) => {
-    try {
-      await navigator.clipboard.writeText(customCaption ?? item.caption);
+  const copyCaption = async (
+    item: RenderHistoryItem,
+    customText?: string,
+    label = 'Caption lengkap tersalin'
+  ) => {
+    const ok = await copyTextToClipboard(customText ?? item.caption);
+    if (ok) {
       setCopiedId(item.id);
-      onNotify('Caption lengkap tersalin');
+      onNotify(label);
       window.setTimeout(() => setCopiedId(null), 1600);
-    } catch {
-      onNotify('Gagal menyalin caption');
+    } else {
+      onNotify('Gagal menyalin teks');
     }
   };
 
@@ -322,6 +378,8 @@ export function HistoryView({
                       <img
                         src={item.thumbnailDataUrl}
                         alt={surahLabel}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-cover"
                       />
                     ) : (
@@ -380,7 +438,14 @@ export function HistoryView({
                         className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg bg-[#E5C670] text-[#041C1A] text-xs font-semibold cursor-pointer"
                       >
                         <Share2 className="h-3.5 w-3.5" />
-                        <span>Bagikan + Caption</span>
+                        <span>Bagikan</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void shareHistoryVideo(item, { mode: 'shorts' })}
+                        className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg bg-red-600/12 dark:bg-red-500/18 border border-red-600/30 text-red-700 dark:text-red-300 text-xs font-semibold cursor-pointer"
+                      >
+                        <span>YT Shorts</span>
                       </button>
                       <button
                         type="button"
@@ -466,29 +531,97 @@ export function HistoryView({
                 className="h-full w-full object-contain"
               />
             </div>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="history-caption-edit"
-                className="block text-[11px] font-medium text-white/70"
-              >
-                Caption Lengkap (bisa diedit sebelum dibagikan)
-              </label>
-              <textarea
-                id="history-caption-edit"
-                rows={4}
-                value={previewCaption}
-                onChange={(e) => setPreviewCaption(e.target.value)}
-                className="w-full rounded-xl bg-black/40 border border-white/15 p-2.5 text-xs leading-relaxed text-white focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50 resize-none"
-              />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-white/75">
+                  {previewMode === 'shorts' ? 'YouTube Shorts' : 'Caption Lengkap'}
+                </span>
+                <div className="flex p-0.5 rounded-lg bg-white/10">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('caption')}
+                    className={`px-2 py-0.5 text-[10px] font-semibold rounded-md cursor-pointer ${
+                      previewMode === 'caption' ? 'bg-[#E5C670] text-[#041C1A]' : 'text-white/70'
+                    }`}
+                  >
+                    Reels/WA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode('shorts')}
+                    className={`px-2 py-0.5 text-[10px] font-semibold rounded-md cursor-pointer ${
+                      previewMode === 'shorts' ? 'bg-[#E5C670] text-[#041C1A]' : 'text-white/70'
+                    }`}
+                  >
+                    Shorts
+                  </button>
+                </div>
+              </div>
+
+              {previewMode === 'shorts' ? (
+                <div className="space-y-2">
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px]">
+                      <label htmlFor="history-shorts-title" className="text-[#E5C670] font-semibold">
+                        Judul Shorts (otomatis ke YouTube)
+                      </label>
+                      <span
+                        className={`tabular-nums font-semibold ${
+                          previewShortsTitle.length > YOUTUBE_SHORTS_TITLE_LIMIT
+                            ? 'text-red-400'
+                            : 'text-emerald-300'
+                        }`}
+                      >
+                        {previewShortsTitle.length}/{YOUTUBE_SHORTS_TITLE_LIMIT}
+                      </span>
+                    </div>
+                    <input
+                      id="history-shorts-title"
+                      type="text"
+                      value={previewShortsTitle}
+                      onChange={(e) =>
+                        setPreviewShortsTitle(e.target.value.replace(/[\r\n]+/g, ' '))
+                      }
+                      className="w-full min-h-[38px] rounded-xl bg-black/40 border border-white/15 px-3 text-xs text-white focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                    />
+                  </div>
+                  <textarea
+                    id="history-caption-edit"
+                    rows={3}
+                    value={previewShortsDesc}
+                    onChange={(e) => setPreviewShortsDesc(e.target.value)}
+                    placeholder="Deskripsi Shorts (disalin otomatis ke clipboard)"
+                    className="w-full rounded-xl bg-black/40 border border-white/15 p-2.5 text-xs leading-relaxed text-white focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50 resize-none"
+                  />
+                </div>
+              ) : (
+                <textarea
+                  id="history-caption-edit"
+                  rows={4}
+                  value={previewCaption}
+                  onChange={(e) => setPreviewCaption(e.target.value)}
+                  className="w-full rounded-xl bg-black/40 border border-white/15 p-2.5 text-xs leading-relaxed text-white focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50 resize-none"
+                />
+              )}
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => void shareHistoryVideo(previewItem.item, previewCaption)}
+                onClick={() =>
+                  void shareHistoryVideo(previewItem.item, {
+                    mode: previewMode === 'shorts' ? 'shorts' : 'default',
+                    customCaption: previewMode === 'shorts' ? previewShortsDesc : previewCaption,
+                    customShortsTitle: previewShortsTitle,
+                  })
+                }
                 className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#E5C670] text-[#041C1A] text-xs font-semibold cursor-pointer"
               >
                 <Share2 className="h-4 w-4" />
-                <span>Bagikan Video + Caption</span>
+                <span>
+                  {previewMode === 'shorts'
+                    ? 'Bagikan ke YT Shorts'
+                    : 'Bagikan Video + Caption'}
+                </span>
               </button>
               <button
                 type="button"
@@ -500,7 +633,15 @@ export function HistoryView({
               </button>
               <button
                 type="button"
-                onClick={() => void copyCaption(previewItem.item, previewCaption)}
+                onClick={() =>
+                  void copyCaption(
+                    previewItem.item,
+                    previewMode === 'shorts' ? previewShortsTitle : previewCaption,
+                    previewMode === 'shorts'
+                      ? 'Judul Shorts tersalin'
+                      : 'Caption lengkap tersalin'
+                  )
+                }
                 aria-label="Salin caption"
                 className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-white/12 text-white hover:bg-white/20 cursor-pointer"
               >

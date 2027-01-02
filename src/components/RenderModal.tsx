@@ -12,8 +12,15 @@ import {
   X,
 } from 'lucide-react';
 import { getCuratedMoodForAyah } from '../data/curatedReels';
-import { buildAutoCaption } from '../services/captionBuilder';
 import {
+  buildAutoCaption,
+  buildYouTubeShortsTitle,
+  getPlatformCaptionLimit,
+  sanitizeSingleLineTitle,
+  YOUTUBE_SHORTS_TITLE_LIMIT,
+} from '../services/captionBuilder';
+import {
+  copyTextToClipboard,
   saveImageDataUrlToDevice,
   saveVideoToDevice,
   shareVideoFile,
@@ -70,7 +77,9 @@ export function RenderModal({
 }: RenderModalProps) {
   const [platform, setPlatform] = useState<CaptionPlatform>('instagram');
   const [captionText, setCaptionText] = useState('');
+  const [shortsTitle, setShortsTitle] = useState('');
   const [copied, setCopied] = useState(false);
+  const [copiedTitle, setCopiedTitle] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const videoUrl = useMemo(() => {
@@ -100,6 +109,19 @@ export function RenderModal({
     );
   }, [open, ayahs, reciterName, config.accountHandle, platform, config.languageMode, partNumber]);
 
+  useEffect(() => {
+    if (!open || ayahs.length === 0) return;
+    const mood = ayahs[0]?.mood ?? getCuratedMoodForAyah(ayahs[0].surahNumber, ayahs[0].ayahNumber);
+    setShortsTitle(
+      buildYouTubeShortsTitle({
+        ayahs,
+        reciterName,
+        mood,
+        partNumber,
+      })
+    );
+  }, [open, ayahs, reciterName, partNumber]);
+
   if (!open) return null;
 
   const isMp4 = (result?.mimeType ?? '').includes('mp4');
@@ -113,6 +135,12 @@ export function RenderModal({
     : `reel-quran.${ext}`;
   const sizeMB = result ? Math.max(0.1, result.blob.size / (1024 * 1024)).toFixed(1) : '0.0';
 
+  const isShorts = platform === 'shorts';
+  const cleanShortsTitle = sanitizeSingleLineTitle(shortsTitle, YOUTUBE_SHORTS_TITLE_LIMIT);
+  const captionLimit = getPlatformCaptionLimit(platform);
+  const isCaptionOver = captionText.length > captionLimit;
+  const isTitleOver = shortsTitle.length > YOUTUBE_SHORTS_TITLE_LIMIT;
+
   const handleDownload = async () => {
     if (!result || saving) return;
     setSaving(true);
@@ -121,7 +149,7 @@ export function RenderModal({
         blob: result.blob,
         fileName,
         mimeType: result.mimeType || `video/${ext}`,
-        caption: captionText,
+        caption: isShorts ? cleanShortsTitle : captionText,
       });
       onNotify(saved.message);
     } finally {
@@ -131,33 +159,37 @@ export function RenderModal({
 
   const handleShare = async () => {
     if (!result) return;
-    let copiedBackup = false;
-    if (captionText.trim() && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(captionText);
-        copiedBackup = true;
-      } catch {
-        // Ignore clipboard restrictions; caption is still passed to Share Sheet
-      }
-    }
+    const sharePayloadText = isShorts ? cleanShortsTitle : captionText;
+    // Copy full description on Shorts (so user can paste into "Tambahkan deskripsi")
+    // or full caption on Reels/TikTok/WA as a reliable backup
+    const copiedBackup = await copyTextToClipboard(captionText);
     const outcome = await shareVideoFile({
       blob: result.blob,
       fileName,
       mimeType: result.mimeType || `video/${ext}`,
-      caption: captionText,
+      caption: sharePayloadText,
+      shareTitle: isShorts ? cleanShortsTitle : 'Reel Quran',
     });
     if (outcome === 'fallback-download') {
       await handleDownload();
       onNotify(
-        copiedBackup
-          ? 'Video disimpan & caption disalin — unggah ke Reels/TikTok/Shorts/WA.'
-          : 'File disimpan untuk diunggah manual.'
+        isShorts
+          ? copiedBackup
+            ? 'Video disimpan & deskripsi Shorts disalin.'
+            : 'Video disimpan untuk diunggah ke YouTube Shorts.'
+          : copiedBackup
+            ? 'Video disimpan & caption disalin — unggah ke Reels/TikTok/WA.'
+            : 'File disimpan untuk diunggah manual.'
       );
     } else if (outcome === 'native-shared' || outcome === 'web-shared') {
       onNotify(
-        copiedBackup
-          ? 'Menu bagikan dibuka — caption lengkap ikut dikirim & disalin.'
-          : 'Menu bagikan dibuka — caption ikut disiapkan.'
+        isShorts
+          ? copiedBackup
+            ? 'Judul Shorts dikirim (≤100 karakter) & Deskripsi disalin ke clipboard.'
+            : 'Judul Shorts (≤100 karakter) dikirim ke menu bagikan.'
+          : copiedBackup
+            ? 'Menu bagikan dibuka — caption lengkap ikut dikirim & disalin.'
+            : 'Menu bagikan dibuka — caption ikut disiapkan.'
       );
     }
   };
@@ -193,13 +225,24 @@ export function RenderModal({
   };
 
   const handleCopyCaption = async () => {
-    try {
-      await navigator.clipboard.writeText(captionText);
+    const ok = await copyTextToClipboard(captionText);
+    if (ok) {
       setCopied(true);
-      onNotify('Caption otomatis tersalin');
+      onNotify(isShorts ? 'Deskripsi Shorts tersalin' : 'Caption otomatis tersalin');
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      onNotify('Gagal menyalin caption');
+    } else {
+      onNotify('Gagal menyalin teks');
+    }
+  };
+
+  const handleCopyShortsTitle = async () => {
+    const ok = await copyTextToClipboard(cleanShortsTitle);
+    if (ok) {
+      setCopiedTitle(true);
+      onNotify('Judul Shorts (≤100 karakter) tersalin');
+      window.setTimeout(() => setCopiedTitle(false), 1800);
+    } else {
+      onNotify('Gagal menyalin judul Shorts');
     }
   };
 
@@ -338,10 +381,14 @@ export function RenderModal({
                     className="w-full min-h-[48px] flex items-center justify-center gap-2.5 rounded-xl btn-gold-primary font-semibold text-sm cursor-pointer"
                   >
                     <Share2 className="h-4 w-4 shrink-0" />
-                    <span>Bagikan Video + Caption</span>
+                    <span>
+                      {isShorts ? 'Bagikan ke YouTube Shorts' : 'Bagikan Video + Caption'}
+                    </span>
                   </button>
                   <p className="text-[11px] text-center text-[#14201D]/60 dark:text-[#F3EFE6]/60">
-                    Untuk Reels, TikTok, YouTube Shorts, atau WhatsApp
+                    {isShorts
+                      ? 'Judul Shorts (≤100 karakter) otomatis dikirim & Deskripsi disalin ke clipboard'
+                      : 'Untuk Reels, TikTok, YouTube Shorts, atau WhatsApp'}
                   </p>
 
                   <div className="grid grid-cols-3 gap-2">
@@ -421,10 +468,10 @@ export function RenderModal({
                 <div className="space-y-2.5 pt-4 border-t border-[#14201D]/10 dark:border-white/10">
                   <div className="flex items-center justify-between gap-2">
                     <label
-                      htmlFor="auto-caption-area"
+                      htmlFor={isShorts ? 'shorts-title-input' : 'auto-caption-area'}
                       className="text-xs font-semibold text-[#14201D]/80 dark:text-[#F3EFE6]/80"
                     >
-                      Caption Otomatis
+                      {isShorts ? 'Caption YouTube Shorts' : 'Caption Otomatis'}
                     </label>
                     <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[#14201D]/6 dark:bg-white/8">
                       {PLATFORMS.map((p) => (
@@ -443,20 +490,98 @@ export function RenderModal({
                       ))}
                     </div>
                   </div>
-                  <textarea
-                    id="auto-caption-area"
-                    rows={5}
-                    value={captionText}
-                    onChange={(e) => setCaptionText(e.target.value)}
-                    className="w-full rounded-xl bg-white dark:bg-[#081312] border border-[#14201D]/12 dark:border-white/12 p-3 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50 resize-none"
-                  />
+
+                  {isShorts && (
+                    <div className="space-y-1.5 rounded-xl bg-[#E5C670]/8 border border-[#E5C670]/30 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="shorts-title-input"
+                          className="text-[11px] font-semibold text-[#8A6623] dark:text-[#E5C670]"
+                        >
+                          Judul Shorts (dikirim ke kolom Judul YouTube)
+                        </label>
+                        <span
+                          className={`text-[11px] font-semibold tabular-nums ${
+                            isTitleOver
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-emerald-700 dark:text-emerald-300'
+                          }`}
+                        >
+                          {shortsTitle.length}/{YOUTUBE_SHORTS_TITLE_LIMIT}
+                        </span>
+                      </div>
+                      <input
+                        id="shorts-title-input"
+                        type="text"
+                        value={shortsTitle}
+                        onChange={(e) =>
+                          setShortsTitle(e.target.value.replace(/[\r\n]+/g, ' '))
+                        }
+                        className={`w-full min-h-[40px] rounded-lg bg-white dark:bg-[#081312] border px-3 text-xs focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50 ${
+                          isTitleOver
+                            ? 'border-red-500'
+                            : 'border-[#14201D]/12 dark:border-white/12'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyShortsTitle()}
+                        className="w-full min-h-[34px] flex items-center justify-center gap-1.5 rounded-lg bg-[#E5C670]/18 hover:bg-[#E5C670]/28 text-[#8A6623] dark:text-[#E5C670] text-[11px] font-semibold cursor-pointer"
+                      >
+                        {copiedTitle ? (
+                          <Check className="h-3.5 w-3.5" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedTitle ? 'Judul Tersalin' : 'Salin Judul Shorts'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-medium text-[#14201D]/70 dark:text-[#F3EFE6]/70">
+                        {isShorts
+                          ? 'Deskripsi Shorts (tempel di "Tambahkan deskripsi")'
+                          : 'Teks Caption'}
+                      </span>
+                      <span
+                        className={`tabular-nums ${
+                          isCaptionOver
+                            ? 'text-red-600 dark:text-red-400 font-semibold'
+                            : 'opacity-55'
+                        }`}
+                      >
+                        {captionText.length}/{captionLimit}
+                      </span>
+                    </div>
+                    <textarea
+                      id="auto-caption-area"
+                      rows={isShorts ? 4 : 5}
+                      value={captionText}
+                      onChange={(e) => setCaptionText(e.target.value)}
+                      className={`w-full rounded-xl bg-white dark:bg-[#081312] border p-3 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50 resize-none ${
+                        isCaptionOver
+                          ? 'border-red-500'
+                          : 'border-[#14201D]/12 dark:border-white/12'
+                      }`}
+                    />
+                  </div>
                   <button
                     type="button"
                     onClick={() => void handleCopyCaption()}
                     className="w-full min-h-[40px] flex items-center justify-center gap-2 rounded-xl bg-[#14201D] text-white dark:bg-white/10 dark:text-[#F3EFE6] text-xs font-medium hover:opacity-90 cursor-pointer"
                   >
                     {copied ? <Check className="h-3.5 w-3.5 text-[#6CC4A8]" /> : <Copy className="h-3.5 w-3.5" />}
-                    <span>{copied ? 'Caption Tersalin' : 'Salin Caption'}</span>
+                    <span>
+                      {copied
+                        ? isShorts
+                          ? 'Deskripsi Tersalin'
+                          : 'Caption Tersalin'
+                        : isShorts
+                          ? 'Salin Deskripsi Shorts'
+                          : 'Salin Caption'}
+                    </span>
                   </button>
                 </div>
 

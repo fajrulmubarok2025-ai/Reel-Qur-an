@@ -294,6 +294,8 @@ export interface RenderHistoryItem {
   reciterName: string;
   accountHandle: string;
   caption: string;
+  shortsTitle?: string;
+  shortsCaption?: string;
   durationSec: number;
   mimeType: string;
   fileSizeBytes: number;

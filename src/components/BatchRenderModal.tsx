@@ -12,7 +12,7 @@ import { getReciterById } from '../data/reciters';
 import { getSurahMeta } from '../data/surahs';
 import { getAyahThemeRecommendation, getTemplateById } from '../data/templates';
 import { getAmbientSoundLabel } from '../services/ambientAudio';
-import { buildAutoCaption } from '../services/captionBuilder';
+import { buildAutoCaption, buildYouTubeShortsTitle } from '../services/captionBuilder';
 import { saveRenderHistoryItem } from '../services/mediaStore';
 import { renderReelVideo } from '../services/videoRenderer';
 import type { RenderHistoryItem, StudioConfig } from '../types/quran';
@@ -162,6 +162,19 @@ export function BatchRenderModal({
             languageMode: itemConfig.languageMode,
             mood: group.mood,
           });
+          const shortsTitle = buildYouTubeShortsTitle({
+            ayahs: group.ayahs,
+            reciterName: reciter.name,
+            mood: group.mood,
+          });
+          const shortsCaption = buildAutoCaption({
+            ayahs: group.ayahs,
+            reciterName: reciter.name,
+            accountHandle: itemConfig.accountHandle,
+            platform: 'shorts',
+            languageMode: itemConfig.languageMode,
+            mood: group.mood,
+          });
 
           const historyItem: RenderHistoryItem = {
             id: `rq-${Date.now()}-${i}`,
@@ -176,6 +189,8 @@ export function BatchRenderModal({
             reciterName: reciter.name,
             accountHandle: itemConfig.accountHandle,
             caption,
+            shortsTitle,
+            shortsCaption,
             durationSec: result.durationSec,
             mimeType: result.mimeType,
             fileSizeBytes: result.blob.size,

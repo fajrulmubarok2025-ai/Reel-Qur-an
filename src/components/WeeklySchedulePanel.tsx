@@ -1,6 +1,10 @@
 import { useMemo } from 'react';
 import { CalendarDays, CheckCircle2, Play, Sparkles, Trash2 } from 'lucide-react';
-import { CURATED_REELS, getCuratedMoodForAyah } from '../data/curatedReels';
+import {
+  getCompletePassageForAyah,
+  getCuratedMoodForAyah,
+  getGroupedCuratedByMood,
+} from '../data/curatedReels';
 import { getSurahMeta } from '../data/surahs';
 import { getAyahThemeRecommendation } from '../data/templates';
 import { getAyahKey } from '../services/storage';
@@ -63,13 +67,19 @@ export function WeeklySchedulePanel({
   }, [schedule]);
 
   const handleAutoFillWeek = () => {
-    const alreadyScheduledKeys = new Set(
-      schedule.map((s) => getAyahKey(s.surahNumber, s.startAyah))
+    const alreadyScheduledKeys = new Set<string>();
+    for (const s of schedule) {
+      for (let n = s.startAyah; n <= s.endAyah; n++) {
+        alreadyScheduledKeys.add(getAyahKey(s.surahNumber, n));
+      }
+    }
+    const pool = getGroupedCuratedByMood('pilihan').filter(
+      (g) =>
+        !g.ayahs.some((a) => {
+          const key = getAyahKey(a.surahNumber, a.ayahNumber);
+          return usedAyahKeys.has(key) || alreadyScheduledKeys.has(key);
+        })
     );
-    const pool = CURATED_REELS.filter((r) => {
-      const key = getAyahKey(r.surahNumber, r.ayahNumber);
-      return !usedAyahKeys.has(key) && !alreadyScheduledKeys.has(key);
-    });
 
     const nextMap = new Map(byDate);
     let added = 0;
@@ -83,18 +93,18 @@ export function WeeklySchedulePanel({
         id: `sch-${day.dateKey}-${Date.now()}-${added}`,
         date: day.dateKey,
         surahNumber: pick.surahNumber,
-        startAyah: pick.ayahNumber,
-        endAyah: pick.ayahNumber,
+        startAyah: pick.startAyah,
+        endAyah: pick.endAyah,
       });
       added += 1;
     }
 
     if (added === 0) {
-      onNotify('Semua 7 hari sudah terisi atau semua ayat pilihan sudah dibuat.');
+      onNotify('Semua 7 hari sudah terisi atau semua paket ayat pilihan sudah dibuat.');
       return;
     }
     onSaveSchedule(Array.from(nextMap.values()).sort((a, b) => a.date.localeCompare(b.date)));
-    onNotify(`${added} hari berhasil diisi otomatis dengan ayat yang belum dibuat`);
+    onNotify(`${added} hari diisi otomatis dengan paket ayat satu makna yang belum dibuat`);
   };
 
   const handleRemoveDay = (dateKey: string) => {
@@ -159,16 +169,19 @@ export function WeeklySchedulePanel({
           }
 
           const meta = getSurahMeta(item.surahNumber);
+          const passage = getCompletePassageForAyah(item.surahNumber, item.startAyah);
           const themeRec = getAyahThemeRecommendation(
             item.surahNumber,
             item.startAyah,
-            getCuratedMoodForAyah(item.surahNumber, item.startAyah)
+            passage?.mood ?? getCuratedMoodForAyah(item.surahNumber, item.startAyah),
+            passage?.reflectionId
           );
           const isUsed = usedAyahKeys.has(getAyahKey(item.surahNumber, item.startAyah));
           const rangeText =
             item.startAyah === item.endAyah
               ? `${item.startAyah}`
               : `${item.startAyah}–${item.endAyah}`;
+          const ayahCount = item.endAyah - item.startAyah + 1;
 
           return (
             <article
@@ -195,9 +208,13 @@ export function WeeklySchedulePanel({
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <p className="text-sm font-semibold">
+                <p className="text-sm font-semibold tabular-nums">
                   QS. {meta.nameLatin} · {item.surahNumber}:{rangeText}
+                  {ayahCount > 1 ? ` (${ayahCount} ayat)` : ''}
                 </p>
+                {passage?.title && (
+                  <p className="text-xs font-medium opacity-85 line-clamp-1">{passage.title}</p>
+                )}
                 <p className="text-[11px] opacity-60">Tema {themeRec.themeLabel}</p>
               </div>
 

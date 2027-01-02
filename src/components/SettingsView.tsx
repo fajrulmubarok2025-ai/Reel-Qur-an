@@ -15,7 +15,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { getDailyCuratedAyah } from '../data/curatedReels';
+import { getDailyCuratedGroup } from '../data/curatedReels';
 import { RECITERS } from '../data/reciters';
 import { downloadBackupJson, restoreBackupFromJsonText } from '../services/backupService';
 import {
@@ -64,8 +64,14 @@ export function SettingsView({
   onNotify,
 }: SettingsViewProps) {
   const backupInputRef = useRef<HTMLInputElement | null>(null);
-  const dailyAyah = useMemo(() => getDailyCuratedAyah(new Date(), usedAyahKeys), [usedAyahKeys]);
-  const dailyAlreadyUsed = usedAyahKeys.has(`${dailyAyah.surahNumber}:${dailyAyah.ayahNumber}`);
+  const dailyGroup = useMemo(() => getDailyCuratedGroup(new Date(), usedAyahKeys), [usedAyahKeys]);
+  const dailyAlreadyUsed = dailyGroup.ayahs.some((a) =>
+    usedAyahKeys.has(`${a.surahNumber}:${a.ayahNumber}`)
+  );
+  const dailyRangeLabel =
+    dailyGroup.startAyah === dailyGroup.endAyah
+      ? `${dailyGroup.startAyah}`
+      : `${dailyGroup.startAyah}–${dailyGroup.endAyah}`;
   const [repoInput, setRepoInput] = useState(settings.githubRepo || DEFAULT_GITHUB_REPO);
   const [showRepoConfig, setShowRepoConfig] = useState(false);
   const [showKeystoreGuide, setShowKeystoreGuide] = useState(false);
@@ -755,16 +761,22 @@ export function SettingsView({
 
           <div className="rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/8 dark:border-white/8 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0 space-y-0.5">
-              <p className="text-[11px] font-semibold text-[#9A7426] dark:text-[#E5C670]">
-                Saran Ayat Hari Ini · QS. {dailyAyah.surahNameLatin} {dailyAyah.surahNumber}:{dailyAyah.ayahNumber}
-                {dailyAlreadyUsed ? ' (Sudah Dibuat)' : ' (Belum Dibuat)'}
+              <p className="text-[11px] font-semibold text-[#9A7426] dark:text-[#E5C670] tabular-nums">
+                Saran Ayat Hari Ini · QS. {dailyGroup.surahNameLatin} {dailyGroup.surahNumber}:{dailyRangeLabel}
+                {dailyGroup.ayahs.length > 1 ? ` (${dailyGroup.ayahs.length} ayat utuh)` : ''}
+                {dailyAlreadyUsed ? ' · Sudah Dibuat' : ''}
               </p>
-              <p className="text-xs opacity-75 line-clamp-2">{dailyAyah.translationId}</p>
+              {dailyGroup.title && (
+                <p className="text-xs font-semibold truncate">{dailyGroup.title}</p>
+              )}
+              <p className="text-xs opacity-75 line-clamp-2">
+                {dailyGroup.reflectionId || dailyGroup.ayahs[0]?.translationId}
+              </p>
             </div>
             <button
               type="button"
               disabled={dailyAlreadyUsed}
-              onClick={() => onUseDailyAyah(dailyAyah.surahNumber, dailyAyah.ayahNumber)}
+              onClick={() => onUseDailyAyah(dailyGroup.surahNumber, dailyGroup.startAyah)}
               className="shrink-0 min-h-[38px] px-3.5 rounded-xl bg-[#042A27] text-white dark:bg-[#E5C670] dark:text-[#041C1A] text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed"
             >
               {dailyAlreadyUsed ? 'Sudah Dibuat' : 'Buat Sekarang'}

@@ -21,8 +21,10 @@ import { StudioView } from './components/StudioView';
 import { TemaSuggestionsView } from './components/TemaSuggestionsView';
 import {
   CURATED_REELS,
+  getCompletePassageForAyah,
   getCuratedMoodForAyah,
-  getDailyCuratedAyah,
+  getDailyCuratedGroup,
+  getGroupedCuratedByMood,
   type CuratedReelGroup,
 } from './data/curatedReels';
 import { getReciterById } from './data/reciters';
@@ -107,7 +109,7 @@ export default function App() {
   const [customQueue, setCustomQueue] = useState<ReelAyah[] | null>(null);
   const [carouselOpen, setCarouselOpen] = useState(false);
   const [batchGroups, setBatchGroups] = useState<CuratedReelGroup[] | null>(null);
-  const [dailyReminderCard, setDailyReminderCard] = useState<ReelAyah | null>(null);
+  const [dailyReminderCard, setDailyReminderCard] = useState<CuratedReelGroup | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const [dismissUpdateBanner, setDismissUpdateBanner] = useState(false);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
@@ -347,13 +349,17 @@ export default function App() {
       const targetMin = (rh || 6) * 60 + (rm || 0);
       const currentMin = now.getHours() * 60 + now.getMinutes();
       if (currentMin >= targetMin) {
-        const daily = getDailyCuratedAyah(now, usedAyahKeys);
+        const daily = getDailyCuratedGroup(now, usedAyahKeys);
         setDailyReminderCard(daily);
         updateSettings({ lastReminderDate: today });
         if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
           try {
+            const rangeStr =
+              daily.startAyah === daily.endAyah
+                ? `${daily.startAyah}`
+                : `${daily.startAyah}–${daily.endAyah}`;
             new Notification('Waktunya buat konten Reel Quran', {
-              body: `Saran hari ini: QS. ${daily.surahNameLatin} ${daily.surahNumber}:${daily.ayahNumber}`,
+              body: `Saran hari ini: QS. ${daily.surahNameLatin} ${daily.surahNumber}:${rangeStr}${daily.title ? ` — ${daily.title}` : ''}`,
             });
           } catch {
             // Ignore notification errors in restricted WebViews
@@ -576,35 +582,45 @@ export default function App() {
   const handlePickFreshRandomAyah = useCallback(() => {
     setCustomQueue(null);
     setEpisodePart(undefined);
-    const unused = CURATED_REELS.filter(
-      (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+    const allGroups = getGroupedCuratedByMood('pilihan');
+    const unused = allGroups.filter(
+      (g) => !g.ayahs.some((a) => usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber)))
     );
-    const pool = unused.length > 0 ? unused : CURATED_REELS;
+    const pool = unused.length > 0 ? unused : allGroups;
     const candidates =
       pool.length > 1
         ? pool.filter(
-            (a) =>
-              !(a.surahNumber === config.surahNumber && a.ayahNumber === config.startAyah)
+            (g) =>
+              !(g.surahNumber === config.surahNumber && g.startAyah === config.startAyah)
           )
         : pool;
     const pick =
       candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0];
     if (!pick) return;
 
-    const mood = pick.mood ?? getCuratedMoodForAyah(pick.surahNumber, pick.ayahNumber);
+    const combinedText = [
+      ...pick.ayahs.map((a) => a.translationId),
+      pick.reflectionId ?? '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     const rec = getAyahThemeRecommendation(
       pick.surahNumber,
-      pick.ayahNumber,
-      mood,
-      pick.translationId
+      pick.startAyah,
+      pick.mood,
+      combinedText
     );
     const chosenReciter = rec.reciterId ?? config.reciterId;
     const savedOffset = settings.reciterSyncOffsets?.[chosenReciter] ?? 0;
+    const rangeLabel =
+      pick.startAyah === pick.endAyah
+        ? `${pick.startAyah}`
+        : `${pick.startAyah}–${pick.endAyah} (${pick.ayahs.length} ayat utuh)`;
 
     updateConfig({
       surahNumber: pick.surahNumber,
-      startAyah: pick.ayahNumber,
-      endAyah: pick.ayahNumber,
+      startAyah: pick.startAyah,
+      endAyah: pick.endAyah,
       templateId: rec.templateId,
       scrimOpacity: rec.scrimOpacity,
       ambientSound: rec.ambientSound,
@@ -630,8 +646,8 @@ export default function App() {
     });
     notify(
       unused.length > 0
-        ? `Ayat baru ${pick.surahNameLatin}:${pick.ayahNumber} + tema & qari disinkronkan`
-        : `Semua ayat kurasi sudah dibuat — memuat ulang ${pick.surahNameLatin}:${pick.ayahNumber}`
+        ? `QS. ${pick.surahNameLatin} ${rangeLabel}${pick.title ? ` · ${pick.title}` : ''}`
+        : `Semua paket sudah dibuat — memuat ulang QS. ${pick.surahNameLatin} ${rangeLabel}`
     );
   }, [
     config.arabicFont,
@@ -653,14 +669,13 @@ export default function App() {
         ? MOMENT_PRESETS.find((m) => m.id === momentId) ?? getMomentPresetForCurrentTime()
         : getMomentPresetForCurrentTime();
 
-      const matchingAll = CURATED_REELS.filter(
-        (a) => Boolean(a.mood) && moment.moods.includes(a.mood!)
-      );
+      const allGroups = getGroupedCuratedByMood('pilihan');
+      const matchingAll = allGroups.filter((g) => moment.moods.includes(g.mood));
       const matchingUnused = matchingAll.filter(
-        (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+        (g) => !g.ayahs.some((a) => usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber)))
       );
-      const anyUnused = CURATED_REELS.filter(
-        (a) => !usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber))
+      const anyUnused = allGroups.filter(
+        (g) => !g.ayahs.some((a) => usedAyahKeys.has(getAyahKey(a.surahNumber, a.ayahNumber)))
       );
       const pool =
         matchingUnused.length > 0
@@ -669,31 +684,41 @@ export default function App() {
             ? anyUnused
             : matchingAll.length > 0
               ? matchingAll
-              : CURATED_REELS;
+              : allGroups;
       const candidates =
         pool.length > 1
           ? pool.filter(
-              (a) =>
-                !(a.surahNumber === config.surahNumber && a.ayahNumber === config.startAyah)
+              (g) =>
+                !(g.surahNumber === config.surahNumber && g.startAyah === config.startAyah)
             )
           : pool;
       const pick =
         candidates[Math.floor(Math.random() * candidates.length)] ?? pool[0];
       if (!pick) return;
 
+      const combinedText = [
+        ...pick.ayahs.map((a) => a.translationId),
+        pick.reflectionId ?? '',
+      ]
+        .filter(Boolean)
+        .join(' ');
       const rec = getAyahThemeRecommendation(
         pick.surahNumber,
-        pick.ayahNumber,
-        pick.mood ?? getCuratedMoodForAyah(pick.surahNumber, pick.ayahNumber),
-        pick.translationId
+        pick.startAyah,
+        pick.mood,
+        combinedText
       );
       const chosenReciter = moment.reciterId || rec.reciterId || config.reciterId;
       const savedOffset = settings.reciterSyncOffsets?.[chosenReciter] ?? 0;
+      const rangeLabel =
+        pick.startAyah === pick.endAyah
+          ? `${pick.surahNumber}:${pick.startAyah}`
+          : `${pick.surahNumber}:${pick.startAyah}–${pick.endAyah}`;
 
       updateConfig({
         surahNumber: pick.surahNumber,
-        startAyah: pick.ayahNumber,
-        endAyah: pick.ayahNumber,
+        startAyah: pick.startAyah,
+        endAyah: pick.endAyah,
         templateId: moment.templateId,
         scrimOpacity: moment.scrimOpacity,
         ambientSound: moment.ambientSound,
@@ -718,7 +743,7 @@ export default function App() {
         },
       });
       notify(
-        `Paket ${moment.label} siap: QS. ${pick.surahNameLatin} ${pick.surahNumber}:${pick.ayahNumber} + tema & qari sinkron`
+        `Paket ${moment.label}: QS. ${pick.surahNameLatin} ${rangeLabel}${pick.ayahs.length > 1 ? ` (${pick.ayahs.length} ayat utuh)` : ''}${pick.title ? ` — ${pick.title}` : ''}`
       );
     },
     [
@@ -836,19 +861,36 @@ export default function App() {
     ) => {
       setCustomQueue(null);
       setEpisodePart(undefined);
-      const mood = getCuratedMoodForAyah(surahNumber, ayahNumber);
-      const curatedTranslation = CURATED_REELS.find(
-        (c) => c.surahNumber === surahNumber && c.ayahNumber === ayahNumber
-      )?.translationId;
-      const rec = getAyahThemeRecommendation(surahNumber, ayahNumber, mood, curatedTranslation);
+      const passage = getCompletePassageForAyah(surahNumber, ayahNumber);
+      const resolvedStart = passage ? passage.startAyah : ayahNumber;
+      const resolvedEnd = passage ? passage.endAyah : ayahNumber;
+      const surahMeta = getSurahMeta(surahNumber);
+      const mood = passage?.mood ?? getCuratedMoodForAyah(surahNumber, resolvedStart);
+      const combinedTranslation = [
+        ...CURATED_REELS.filter(
+          (c) =>
+            c.surahNumber === surahNumber &&
+            c.ayahNumber >= resolvedStart &&
+            c.ayahNumber <= resolvedEnd
+        ).map((c) => c.translationId),
+        passage?.reflectionId ?? '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const rec = getAyahThemeRecommendation(
+        surahNumber,
+        resolvedStart,
+        mood,
+        combinedTranslation
+      );
       const applyEffects = Boolean(templateId) || config.autoMatchTheme !== false;
       const fullStack = applyEffects && settings.autoPickFullStack !== false;
       const chosenReciter = fullStack ? rec.reciterId ?? config.reciterId : config.reciterId;
       const savedOffset = settings.reciterSyncOffsets?.[chosenReciter] ?? 0;
       updateConfig({
         surahNumber,
-        startAyah: ayahNumber,
-        endAyah: ayahNumber,
+        startAyah: resolvedStart,
+        endAyah: resolvedEnd,
         ...(templateId ? { templateId } : applyEffects ? { templateId: rec.templateId } : {}),
         ...(typeof scrimOpacity === 'number'
           ? { scrimOpacity }
@@ -902,12 +944,15 @@ export default function App() {
             : {}),
       });
       setTab('studio');
+      const count = resolvedEnd - resolvedStart + 1;
       notify(
-        fullStack
-          ? 'Ayat, tema, template, qari, font & efek disinkronkan'
-          : applyEffects
-            ? 'Ayat, template, efek, latar & suara tema dimuat ke Studio'
-            : 'Ayat dimuat ke Studio'
+        count > 1
+          ? `QS. ${surahMeta.nameLatin} ${resolvedStart}–${resolvedEnd} (${count} ayat utuh) + tema & qari dimuat`
+          : fullStack
+            ? 'Ayat, tema, template, qari, font & efek disinkronkan'
+            : applyEffects
+              ? 'Ayat, template, efek, latar & suara tema dimuat ke Studio'
+              : 'Ayat dimuat ke Studio'
       );
     },
     [
@@ -1272,9 +1317,20 @@ export default function App() {
                 <p className="text-xs font-semibold text-[#E5C670]">
                   Saran Ayat Hari Ini
                 </p>
-                <p className="text-[11px] text-[#F3EFE6]/85 truncate">
-                  QS. {dailyReminderCard.surahNameLatin} {dailyReminderCard.surahNumber}:{dailyReminderCard.ayahNumber}
+                <p className="text-[11px] text-[#F3EFE6]/90 truncate">
+                  QS. {dailyReminderCard.surahNameLatin} {dailyReminderCard.surahNumber}:
+                  {dailyReminderCard.startAyah === dailyReminderCard.endAyah
+                    ? dailyReminderCard.startAyah
+                    : `${dailyReminderCard.startAyah}–${dailyReminderCard.endAyah}`}
+                  {dailyReminderCard.ayahs.length > 1
+                    ? ` (${dailyReminderCard.ayahs.length} ayat utuh)`
+                    : ''}
                 </p>
+                {dailyReminderCard.title && (
+                  <p className="text-[10px] text-[#F3EFE6]/70 truncate">
+                    {dailyReminderCard.title}
+                  </p>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -1283,7 +1339,7 @@ export default function App() {
                 onClick={() => {
                   const target = dailyReminderCard;
                   setDailyReminderCard(null);
-                  handleUseSuggestion(target.surahNumber, target.ayahNumber);
+                  handleUseRangeInStudio(target.surahNumber, target.startAyah, target.endAyah);
                 }}
                 className="min-h-[34px] px-3 rounded-lg btn-gold-primary text-xs font-semibold cursor-pointer"
               >

@@ -1,16 +1,15 @@
 {
   "appId": "id.reelquran.app",
-  "version": "2.2.0",
-  "versionCode": 10024,
-  "releaseDate": "2027-01-01",
+  "version": "2.3.0",
+  "versionCode": 10025,
+  "releaseDate": "2027-01-02",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Siapkan Otomatis 1 Klik & Paket Waktu Tayang (Subuh, Dhuha, Jumat, Malam, Sebelum Tidur): memilih ayat segar yang belum dibuat beserta tema, template, qari, font Arab, bingkai, filter warna, efek atmosfer, dan suara latar secara sinkron.",
-    "Acak Ayat Baru & Sinkronisasi Penuh Otomatis: setiap memilih ayat dari Studio atau tab Tema, pengaturan visual, qari, kecepatan, dan offset sinkronisasi qari tersimpan otomatis disesuaikan.",
-    "Peningkatan Produksi & Kualitas Video: Mode Render Aman Android (720p/24fps), Uji Render 3 detik, Normalisasi Volume antar ayat, Kalibrasi offset per-qari, Watermark Logo PNG (sudut, ukuran & transparansi), 3 Font Arab (Amiri, Scheherazade, Naskh), 5 Bingkai Islami termasuk Geometris, Filter Warna Latar, dan Mode Kartu Quote Arti.",
-    "Ekspor & Konsistensi Konten: Sampul PNG, Ekspor subtitle .SRT, tombol Buat Versi Multi-Ukuran (9:16 ↔ 4:5), Lanjut Episode Berikutnya otomatis (Part X), kode Preset RQ1: untuk salin/impor, serta Rekap Konsistensi mingguan di Riwayat.",
-    "Mempertahankan seluruh perbaikan stabilitas WebView v2.1.1 (onRenderProcessGone, largeHeap, audio/gradien ringan) dan pengamanan tanda tangan APK V1+V2."
+    "Rekomendasi Ayat Satu Makna Utuh: seluruh fitur rekomendasi (Siapkan Otomatis, Acak Baru, Saran Ayat Hari Ini, Pengingat Harian, Tema, Favorit, Jadwal 7 Hari, dan Pilihan Populer) kini selalu memuat rangkaian ayat lengkap tanpa memotong makna di tengah.",
+    "Teks & Rangkaian Ayat Dilengkapi Sesuai Kemenag RI / eQuran.id: termasuk Taha 25–28 (4 ayat doa Nabi Musa), Al-Fatihah 1–7, Ad-Duha 1–5 / 6–8 / 9–11, Al-Insyirah 1–4 / 5–6 / 7–8, Al-Qadr 1–5, Al-Quraisy 1–4, At-Takatsur 1–8, Al-Anbiya 87–88, Al-Muzzammil 1–4, serta penyempurnaan ayat utuh Al-Baqarah 286 & 186, Az-Zumar 53, dan At-Talaq 2–3.",
+    "Judul & Ringkasan Makna Mendalam: setiap paket rekomendasi di tab Tema dan Studio menampilkan judul tema dan hikmah inti, lengkap dengan tombol Lihat semua / Ringkas untuk ayat panjang.",
+    "Bantuan Lengkapi Ayat 1-Ketuk di Studio: jika rentang ayat yang dipilih hanya sebagian dari satu makna utuh, Studio menampilkan tombol Lengkapi otomatis beserta ringkasan hikmahnya."
   ]
 }

@@ -31,7 +31,7 @@ import {
   X,
 } from 'lucide-react';
 import { REEL_BACKDROPS, SOCIAL_PLATFORM_OPTIONS } from '../data/backdrops';
-import { getCuratedMoodForAyah } from '../data/curatedReels';
+import { getCompletePassageForAyah, getCuratedMoodForAyah } from '../data/curatedReels';
 import { getReciterById, RECITERS } from '../data/reciters';
 import { getSurahMeta, matchesSurahQuery, SURAHS } from '../data/surahs';
 import {
@@ -120,11 +120,14 @@ interface StudioViewProps {
 }
 
 const QUICK_PICKS = [
+  { label: 'Taha 25–28', surah: 20, start: 25, end: 28 },
   { label: 'Al-Insyirah 5–6', surah: 94, start: 5, end: 6 },
-  { label: "Ar-Ra'd 28", surah: 13, start: 28, end: 28 },
+  { label: 'Al-Fatihah 1–7', surah: 1, start: 1, end: 7 },
+  { label: 'Ad-Duha 1–5', surah: 93, start: 1, end: 5 },
+  { label: "Al-'Asr 1–3", surah: 103, start: 1, end: 3 },
+  { label: 'Al-Ikhlas 1–4', surah: 112, start: 1, end: 4 },
   { label: 'Al-Baqarah 286', surah: 2, start: 286, end: 286 },
   { label: 'Az-Zumar 53', surah: 39, start: 53, end: 53 },
-  { label: 'Al-Fatihah 1–7', surah: 1, start: 1, end: 7 },
 ];
 
 const HIGHLIGHT_OPTIONS: { id: HighlightStyle; label: string }[] = [
@@ -217,9 +220,17 @@ export function StudioView({
 
   const surahMeta = useMemo(() => getSurahMeta(config.surahNumber), [config.surahNumber]);
   const selectedReciter = useMemo(() => getReciterById(config.reciterId), [config.reciterId]);
+  const activePassage = useMemo(
+    () => (isCustomQueue ? null : getCompletePassageForAyah(config.surahNumber, config.startAyah)),
+    [isCustomQueue, config.surahNumber, config.startAyah]
+  );
+  const isPartialPassage = Boolean(
+    activePassage &&
+      (config.startAyah > activePassage.startAyah || config.endAyah < activePassage.endAyah)
+  );
   const activeAyahMood = useMemo(
-    () => getCuratedMoodForAyah(config.surahNumber, config.startAyah),
-    [config.surahNumber, config.startAyah]
+    () => activePassage?.mood ?? getCuratedMoodForAyah(config.surahNumber, config.startAyah),
+    [activePassage, config.surahNumber, config.startAyah]
   );
   const activeTranslationSample = useMemo(
     () => ayahs.map((a) => a.translationId).join(' '),
@@ -1831,6 +1842,42 @@ export function StudioView({
               <p className="text-xs text-[#14201D]/60 dark:text-[#F3EFE6]/60 tabular-nums -mt-2">
                 {rangeCount} ayat dipilih (maksimal 10 ayat berurutan).
               </p>
+              {activePassage && (
+                isPartialPassage ? (
+                  <div className="rounded-xl bg-amber-500/12 border border-amber-500/40 px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300 truncate tabular-nums">
+                        Satu makna utuh: {activePassage.title} ({activePassage.startAyah}–{activePassage.endAyah})
+                      </p>
+                      <p className="text-[10.5px] opacity-80 line-clamp-2">
+                        {activePassage.reflectionId}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSurahChange(
+                          activePassage.surahNumber,
+                          activePassage.startAyah,
+                          activePassage.endAyah
+                        )
+                      }
+                      className="shrink-0 min-h-[34px] px-3 rounded-lg bg-amber-600 text-white text-[11px] font-semibold cursor-pointer whitespace-nowrap tabular-nums"
+                    >
+                      Lengkapi {activePassage.endAyah - activePassage.startAyah + 1} ayat
+                    </button>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-[#E5C670]/10 dark:bg-[#0D201E] border border-[#E5C670]/30 px-3.5 py-2.5 space-y-0.5">
+                    <p className="text-[11px] font-semibold text-[#8A6623] dark:text-[#E5C670]">
+                      Makna Utuh · {activePassage.title}
+                    </p>
+                    <p className="text-[11px] opacity-75 leading-relaxed">
+                      {activePassage.reflectionId}
+                    </p>
+                  </div>
+                )
+              )}
               {(rangeCount >= 8 || estimatedDurationSec > 90) && (
                 <p className="text-[11px] text-amber-700 dark:text-amber-300 -mt-1">
                   Perkiraan durasi ~{estimatedDurationSec} dtk.

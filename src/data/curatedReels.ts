@@ -32,11 +32,11 @@ const CURATED_SEEDS: CuratedSeed[] = [
     surahNumber: 2,
     ayahNumber: 286,
     juz: 3,
-    arabic: 'لَا يُكَلِّفُ اللَّهُ نَفْسًا إِلَّا وُسْعَهَا ۚ لَهَا مَا كَسَبَتْ وَعَلَيْهَا مَا اكْتَسَبَتْ',
-    transliteration: "La yukallifullahu nafsan illa wus'aha, laha ma kasabat wa 'alaiha maktasabat.",
-    translationId: 'Allah tidak membebani seseorang melainkan sesuai dengan kesanggupannya. Dia mendapat (pahala) dari kebajikan yang dikerjakannya dan dia mendapat (siksa) dari kejahatan yang diperbuatnya.',
-    translationEn: 'Allah does not charge a soul except [with that within] its capacity.',
-    tafsirShortId: 'Setiap amanah dan ujian sudah ditakar dengan penuh kebijaksanaan oleh Allah.',
+    arabic: 'لَا يُكَلِّفُ اللّٰهُ نَفْسًا اِلَّا وُسْعَهَا ۗ لَهَا مَا كَسَبَتْ وَعَلَيْهَا مَا اكْتَسَبَتْ ۗ رَبَّنَا لَا تُؤَاخِذْنَآ اِنْ نَّسِيْنَآ اَوْ اَخْطَأْنَا ۚ رَبَّنَا وَلَا تَحْمِلْ عَلَيْنَآ اِصْرًا كَمَا حَمَلْتَهٗ عَلَى الَّذِيْنَ مِنْ قَبْلِنَا ۚ رَبَّنَا وَلَا تُحَمِّلْنَا مَا لَا طَاقَةَ لَنَا بِهٖۚ وَاعْفُ عَنَّاۗ وَاغْفِرْ لَنَاۗ وَارْحَمْنَا ۗ اَنْتَ مَوْلٰىنَا فَانْصُرْنَا عَلَى الْقَوْمِ الْكٰفِرِيْنَ ࣖ',
+    transliteration: "Lā yukallifullāhu nafsan illā wus‘ahā, lahā mā kasabat wa ‘alaihā maktasabat. Rabbanā lā tuākhidznā in nasīnā au akhṭa’nā, rabbanā wa lā taḥmil ‘alainā iṣran kamā ḥamaltahū ‘alal-lażīna min qablinā, rabbanā wa lā tuḥammilnā mā lā ṭāqata lanā bih, wa‘fu ‘annā, wagfir lanā, warḥamnā, anta maulānā fanṣurnā ‘alal-qaumil-kāfirīn.",
+    translationId: 'Allah tidak membebani seseorang melainkan sesuai dengan kesanggupannya. Dia mendapat (pahala) dari (kebajikan) yang dikerjakannya dan dia mendapat (siksa) dari (kejahatan) yang diperbuatnya. (Mereka berdoa), “Ya Tuhan kami, janganlah Engkau hukum kami jika kami lupa atau kami melakukan kesalahan. Ya Tuhan kami, janganlah Engkau bebani kami dengan beban yang berat sebagaimana Engkau bebankan kepada orang-orang sebelum kami. Ya Tuhan kami, janganlah Engkau pikulkan kepada kami apa yang tidak sanggup kami memikulnya. Maafkanlah kami, ampunilah kami, dan rahmatilah kami. Engkaulah pelindung kami, maka tolonglah kami menghadapi orang-orang kafir.”',
+    translationEn: 'Allah does not charge a soul except [with that within] its capacity. It will have [the consequence of] what [good] it has gained, and it will bear [the consequence of] what [evil] it has earned. Our Lord, do not impose blame upon us if we have forgotten or erred. Pardon us, forgive us, and have mercy upon us.',
+    tafsirShortId: 'Setiap ujian ditakar sesuai kesanggupan hamba, lalu ditutup dengan doa terindah memohon maaf, ampunan, rahmat, dan pertolongan.',
     mood: 'ketenangan',
     backdropIndex: 4,
   },
@@ -124,8 +124,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: 'Fadzkuruni adzkurkum wasykuru li wa la takfurun.',
     translationId: 'Maka ingatlah kepada-Ku, Aku pun akan ingat kepadamu. Bersyukurlah kepada-Ku, dan janganlah kamu ingkar kepada-Ku.',
     translationEn: 'So remember Me; I will remember you. And be grateful to Me and do not deny Me.',
-    tafsirShortId: 'Mengingat Allah membuka rahmat dan ketenteraman yang jauh lebih agung.',
-    mood: 'syukur',
+    tafsirShortId: 'Mengingat Allah dan bersyukur membuka rahmat serta ketenteraman yang beriringan dengan kesabaran.',
+    mood: 'sabar',
     backdropIndex: 2,
   },
   {
@@ -148,8 +148,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: "Wa lasaufa yu'thika rabbuka fa tardha.",
     translationId: 'Dan sungguh, kelak Tuhanmu pasti memberikan karunia-Nya kepadamu, sehingga engkau menjadi puas.',
     translationEn: 'And your Lord is going to give you, and you will be satisfied.',
-    tafsirShortId: 'Janji Allah tentang karunia terbaik hingga hati merasa ridha.',
-    mood: 'syukur',
+    tafsirShortId: 'Puncak janji surah Ad-Duha: kelak Allah menganugerahkan karunia terbaik hingga hati menjadi ridha dan tenang.',
+    mood: 'ketenangan',
     backdropIndex: 0,
   },
   {
@@ -170,11 +170,11 @@ const CURATED_SEEDS: CuratedSeed[] = [
     surahNumber: 2,
     ayahNumber: 186,
     juz: 2,
-    arabic: 'وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ ۖ أُجِيبُ دَعْوَةَ الدَّاعِ إِذَا دَعَانِ',
-    transliteration: "Wa idza sa'alaka 'ibadi 'anni fa inni qarib, ujibu da'watad da'i idza da'an.",
-    translationId: 'Dan apabila hamba-hamba-Ku bertanya kepadamu (Muhammad) tentang Aku, maka sesungguhnya Aku dekat. Aku kabulkan permohonan orang yang berdoa apabila dia berdoa kepada-Ku.',
-    translationEn: 'And when My servants ask you concerning Me - indeed I am near.',
-    tafsirShortId: 'Allah menegaskan betapa dekatnya Dia dengan setiap doa yang dipanjatkan.',
+    arabic: 'وَإِذَا سَأَلَكَ عِبَادِي عَنِّي فَإِنِّي قَرِيبٌ ۖ أُجِيبُ دَعْوَةَ الدَّاعِ إِذَا دَعَانِ ۖ فَلْيَسْتَجِيبُوا لِي وَلْيُؤْمِنُوا بِي لَعَلَّهُمْ يَرْشُدُونَ',
+    transliteration: "Wa iżā sa’alaka ‘ibādī ‘annī fa innī qarīb, ujību da‘watad-dā‘i iżā da‘āni, falyastajībū lī walyu’minū bī la‘allahum yarsyudūn.",
+    translationId: 'Dan apabila hamba-hamba-Ku bertanya kepadamu (Muhammad) tentang Aku, maka sesungguhnya Aku dekat. Aku kabulkan permohonan orang yang berdoa apabila dia berdoa kepada-Ku. Hendaklah mereka itu memenuhi (perintah)-Ku dan beriman kepada-Ku agar mereka memperoleh petunjuk.',
+    translationEn: 'And when My servants ask you concerning Me - indeed I am near. I respond to the invocation of the supplicant when he calls upon Me.',
+    tafsirShortId: 'Allah langsung menjawab tanpa perantara bahwa Dia dekat, mengabulkan doa, dan membimbing hamba yang taat menuju petunjuk.',
     mood: 'doa',
     backdropIndex: 0,
   },
@@ -182,11 +182,11 @@ const CURATED_SEEDS: CuratedSeed[] = [
     surahNumber: 39,
     ayahNumber: 53,
     juz: 24,
-    arabic: 'لَا تَقْنَطُوا مِن رَّحْمَةِ اللَّهِ ۚ إِنَّ اللَّهَ يَغْفِرُ الذُّنُوبَ جَمِيعًا',
-    transliteration: "La taqnathu min rahmatillah, innallaha yaghfirudz dzunuba jami'a.",
-    translationId: 'Janganlah kamu berputus asa dari rahmat Allah. Sesungguhnya Allah mengampuni dosa-dosa semuanya.',
-    translationEn: 'Do not despair of the mercy of Allah. Indeed, Allah forgives all sins.',
-    tafsirShortId: 'Pintu ampunan Allah selalu terbuka bagi siapa pun yang sungguh-sungguh kembali.',
+    arabic: 'قُلْ يٰعِبَادِيَ الَّذِيْنَ أَسْرَفُوْا عَلٰى أَنْفُسِهِمْ لَا تَقْنَطُوْا مِنْ رَّحْمَةِ اللّٰهِ ۗ إِنَّ اللّٰهَ يَغْفِرُ الذُّنُوْبَ جَمِيْعًا ۗ إِنَّهٗ هُوَ الْغَفُوْرُ الرَّحِيْمُ',
+    transliteration: "Qul yā ‘ibādiyallażīna asrafū ‘alā anfusihim lā taqnaṭū mir raḥmatillāh, innallāha yagfiruż-żunūba jamī‘ā, innahū huwal-gafūrur-raḥīm.",
+    translationId: 'Katakanlah, “Wahai hamba-hamba-Ku yang melampaui batas terhadap diri mereka sendiri! Janganlah kamu berputus asa dari rahmat Allah. Sesungguhnya Allah mengampuni dosa-dosa semuanya. Sungguh, Dialah Yang Maha Pengampun lagi Maha Penyayang.”',
+    translationEn: 'Say, "O My servants who have transgressed against themselves, do not despair of the mercy of Allah. Indeed, Allah forgives all sins."',
+    tafsirShortId: 'Panggilan paling lembut bagi hati yang merasa banyak dosa: rahmat dan ampunan Allah selalu lebih luas dari masa lalu kita.',
     mood: 'doa',
     backdropIndex: 4,
   },
@@ -220,11 +220,11 @@ const CURATED_SEEDS: CuratedSeed[] = [
     surahNumber: 65,
     ayahNumber: 3,
     juz: 28,
-    arabic: 'وَمَن يَتَوَكَّلْ عَلَى اللَّهِ فَهُوَ حَسْبُهُ ۚ إِنَّ اللَّهَ بَالِغُ أَمْرِهِ',
-    transliteration: "Wa man yatawakkal 'alallahi fahuwa hasbuh, innallaha balighu amrih.",
-    translationId: 'Dan barang siapa bertawakal kepada Allah, niscaya Allah akan mencukupkan (keperluan)-nya. Sesungguhnya Allah melaksanakan urusan-Nya.',
-    translationEn: 'And whoever relies upon Allah - then He is sufficient for him.',
-    tafsirShortId: 'Ikhtiar maksimal diiringi tawakal penuh membuat jiwa tidak runtuh oleh cemas.',
+    arabic: 'وَيَرْزُقْهُ مِنْ حَيْثُ لَا يَحْتَسِبُ ۗ وَمَنْ يَّتَوَكَّلْ عَلَى اللّٰهِ فَهُوَ حَسْبُهٗ ۗ اِنَّ اللّٰهَ بَالِغُ اَمْرِهٖ ۗ قَدْ جَعَلَ اللّٰهُ لِكُلِّ شَيْءٍ قَدْرًا',
+    transliteration: "Wa yarzuq-hu min ḥaiṡu lā yaḥtasib, wa may yatawakkal ‘alallāhi fa huwa ḥasbuh, innallāha bāligu amrih, qad ja‘alallāhu likulli syai’in qadrā.",
+    translationId: 'dan Dia memberinya rezeki dari arah yang tidak disangka-sangkanya. Siapa yang bertawakal kepada Allah, niscaya Allah akan mencukupkan (keperluan)-nya. Sesungguhnya Allah menuntaskan urusan-Nya. Sungguh, Allah telah mengadakan ketentuan bagi setiap sesuatu.',
+    translationEn: 'And will provide for him from where he does not expect. And whoever relies upon Allah - then He is sufficient for him.',
+    tafsirShortId: 'Kelengkapan ayat 2: takwa membuka jalan keluar, rezeki datang tanpa diduga, dan tawakal membuat hati tenang dalam ketentuan Allah.',
     mood: 'rezeki',
     backdropIndex: 1,
   },
@@ -298,8 +298,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: 'Bismillahirrahmanirrahim.',
     translationId: 'Dengan nama Allah Yang Maha Pengasih, Maha Penyayang.',
     translationEn: 'In the name of Allah, the Entirely Merciful, the Especially Merciful.',
-    tafsirShortId: 'Membuka setiap langkah dengan menyebut nama Allah Yang Maha Penyayang.',
-    mood: 'cahaya',
+    tafsirShortId: 'Membuka setiap langkah dan doa dengan rahmat Allah Yang Maha Pengasih dan Penyayang.',
+    mood: 'doa',
     backdropIndex: 2,
   },
   {
@@ -486,8 +486,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: 'Fa iżā faragta fanṣab.',
     translationId: 'Apabila engkau telah selesai (dengan suatu kebajikan), teruslah bekerja keras (untuk kebajikan yang lain).',
     translationEn: 'So when you have finished [your duties], then stand up [for worship].',
-    tafsirShortId: 'Semangat menjaga produktivitas kebaikan agar hari-hari selalu bermakna.',
-    mood: 'ilmu',
+    tafsirShortId: 'Semangat menjaga produktivitas kebaikan agar hari-hari selalu bermakna sebelum menutupnya dengan harapan penuh kepada Allah.',
+    mood: 'motivasi',
     backdropIndex: 2,
   },
 
@@ -686,8 +686,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: 'Wa ila rabbika farghab.',
     translationId: 'Dan hanya kepada Tuhanmulah engkau berharap.',
     translationEn: 'And to your Lord direct [your] longing.',
-    tafsirShortId: 'Menyandarkan harapan hanya kepada Allah membebaskan hati dari kecewa.',
-    mood: 'ketenangan',
+    tafsirShortId: 'Pasangan ayat 7: setelah selesai beramal dan berikhtiar, arahkan seluruh harapan hanya kepada Allah.',
+    mood: 'motivasi',
     backdropIndex: 5,
   },
   {
@@ -810,8 +810,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: "Wa amma bini'mati rabbika fahaddits.",
     translationId: 'Dan terhadap nikmat Tuhanmu, hendaklah engkau nyatakan (dengan bersyukur).',
     translationEn: 'But as for the favor of your Lord, report [it].',
-    tafsirShortId: 'Menceritakan nikmat Allah dengan rendah hati menumbuhkan rasa cukup.',
-    mood: 'syukur',
+    tafsirShortId: 'Penutup Ad-Duha 9–11: syukur terbaik diwujudkan dengan menjaga yatim, lembut kepada yang meminta, dan menyebut nikmat Allah.',
+    mood: 'akhlak',
     backdropIndex: 8,
   },
   {
@@ -822,8 +822,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: "Alhamdulillahi rabbil 'alamin.",
     translationId: 'Segala puji bagi Allah, Tuhan seluruh alam.',
     translationEn: '[All] praise is [due] to Allah, Lord of the worlds.',
-    tafsirShortId: 'Kalimat pujian dan syukur yang tak pernah lekang di lisan seorang hamba.',
-    mood: 'syukur',
+    tafsirShortId: 'Kalimat pujian dan syukur pembuka Al-Fatihah sebelum memanjatkan doa jalan lurus.',
+    mood: 'doa',
     backdropIndex: 0,
   },
   {
@@ -958,8 +958,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: "Wa al laisa lil insani illa ma sa'a.",
     translationId: 'Dan bahwa manusia hanya memperoleh apa yang telah diusahakannya.',
     translationEn: 'And that there is not for man except that [good] for which he strives.',
-    tafsirShortId: 'Setiap usaha sungguh-sungguh dan jujur memiliki nilainya sendiri di sisi Allah.',
-    mood: 'rezeki',
+    tafsirShortId: 'Pembuka rangkaian An-Najm 39–41: setiap usaha sungguh-sungguh dan jujur memiliki nilainya di sisi Allah.',
+    mood: 'karir',
     backdropIndex: 8,
   },
   {
@@ -970,8 +970,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: "Wa anna sa'yahu saufa yura.",
     translationId: 'Dan sesungguhnya usahanya itu kelak akan diperlihatkan (kepadanya).',
     translationEn: 'And that his effort is going to be seen.',
-    tafsirShortId: 'Kerja keras yang halal tidak pernah luput dari pengawasan dan balasan Allah.',
-    mood: 'rezeki',
+    tafsirShortId: 'Kerja keras yang halal tidak pernah luput dari pengawasan dan penilaian Allah.',
+    mood: 'karir',
     backdropIndex: 1,
   },
   {
@@ -1045,7 +1045,7 @@ const CURATED_SEEDS: CuratedSeed[] = [
     translationId: 'Yang Maha Pengasih, Maha Penyayang.',
     translationEn: 'The Entirely Merciful, the Especially Merciful.',
     tafsirShortId: 'Rahmat Allah mendahului murka-Nya dan meliputi seluruh ciptaan.',
-    mood: 'cahaya',
+    mood: 'doa',
     backdropIndex: 6,
   },
   {
@@ -1056,8 +1056,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: 'Laqad khalaqnal insana fi ahsani taqwim.',
     translationId: 'Sungguh, Kami telah menciptakan manusia dalam bentuk yang sebaik-baiknya.',
     translationEn: 'We have certainly created man in the best of stature.',
-    tafsirShortId: 'Bersyukurlah atas diri sendiri karena Allah menciptakan kita dengan sempurna.',
-    mood: 'cahaya',
+    tafsirShortId: 'Pembuka rangkaian At-Tin 4–6: manusia diciptakan mulia, dan kemuliaan itu terjaga lewat iman serta amal saleh.',
+    mood: 'motivasi',
     backdropIndex: 8,
   },
 
@@ -1304,8 +1304,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: "Ya bunayya aqimish shalata wa'mur bil ma'rufi wanha 'anil munkari washbir 'ala ma ashabak, inna dzalika min 'azmil umur.",
     translationId: 'Wahai anakku! Laksanakanlah salat dan suruhlah (manusia) berbuat yang makruf dan cegahlah (mereka) dari yang mungkar dan bersabarlah terhadap apa yang menimpamu; sesungguhnya yang demikian itu termasuk perkara yang penting.',
     translationEn: 'O my son, establish prayer, enjoin what is right, forbid what is wrong, and be patient over what befalls you.',
-    tafsirShortId: 'Bekal utama menjadi pribadi tangguh yang membawa manfaat bagi sekitar.',
-    mood: 'ilmu',
+    tafsirShortId: 'Pembuka wasiat akhlak Luqman 17–19: menegakkan salat, berbuat baik, bersabar, lalu rendah hati dan santun.',
+    mood: 'akhlak',
     backdropIndex: 3,
   },
 
@@ -1452,8 +1452,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: 'Inna anzalnahu fi lailatil qadr.',
     translationId: 'Sesungguhnya Kami telah menurunkannya (Al-Qur’an) pada malam kemuliaan.',
     translationEn: 'Indeed, We sent the Qur’an down during the Night of Decree.',
-    tafsirShortId: 'Al-Qur’an adalah cahaya penjaga di malam-malam sunyi dan sepanjang zaman.',
-    mood: 'pagi-petang',
+    tafsirShortId: 'Pembuka Surah Al-Qadr 1–5: Al-Qur’an diturunkan pada malam mulia yang nilainya melebihi seribu bulan.',
+    mood: 'malam',
     backdropIndex: 5,
   },
 
@@ -2136,8 +2136,8 @@ const CURATED_SEEDS: CuratedSeed[] = [
     transliteration: 'Tsumma yujzahul jaza-al aufa.',
     translationId: 'Kemudian akan diberi balasan kepadanya dengan balasan yang paling sempurna.',
     translationEn: 'Then he will be recompensed for it with the fullest recompense.',
-    tafsirShortId: 'Tidak ada usaha baik yang sia-sia; Allah membalas lebih sempurna dari dugaan.',
-    mood: 'motivasi',
+    tafsirShortId: 'Penutup An-Najm 39–41: tidak ada usaha baik yang sia-sia; Allah membalas lebih sempurna dari dugaan.',
+    mood: 'karir',
     backdropIndex: 11,
   },
   {
@@ -2498,6 +2498,211 @@ const CURATED_SEEDS: CuratedSeed[] = [
     mood: 'kesehatan',
     backdropIndex: 10,
   },
+
+  // ===== PELENGKAP MAKNA UTUH (v2.3.0 — standar Kemenag RI / eQuran.id) =====
+  // Al-Fatihah 4 & 7 (melengkapi 1:1–7)
+  {
+    surahNumber: 1,
+    ayahNumber: 4,
+    juz: 1,
+    arabic: 'مٰلِكِ يَوْمِ الدِّيْنِۗ',
+    transliteration: 'Māliki yaumid-dīn.',
+    translationId: 'Pemilik hari Pembalasan.',
+    translationEn: 'Sovereign of the Day of Recompense.',
+    tafsirShortId: 'Mengingat Allah sebagai Penguasa hari pembalasan meluruskan niat setiap amal.',
+    mood: 'doa',
+    backdropIndex: 0,
+  },
+  {
+    surahNumber: 1,
+    ayahNumber: 7,
+    juz: 1,
+    arabic: 'صِرَاطَ الَّذِيْنَ اَنْعَمْتَ عَلَيْهِمْ ەۙ غَيْرِ الْمَغْضُوْبِ عَلَيْهِمْ وَلَا الضَّاۤلِّيْنَࣖ',
+    transliteration: "Ṣirāṭallażīna an‘amta ‘alaihim gairil-magḍūbi ‘alaihim wa laḍ-ḍāllīn.",
+    translationId: '(yaitu) jalan orang-orang yang telah Engkau beri nikmat, bukan (jalan) mereka yang dimurkai dan bukan (pula jalan) orang-orang yang sesat.',
+    translationEn: 'The path of those upon whom You have bestowed favor, not of those who have evoked [Your] anger or of those who are astray.',
+    tafsirShortId: 'Penutup Al-Fatihah yang menegaskan arah hidup yang kita mohonkan dalam setiap rakaat.',
+    mood: 'doa',
+    backdropIndex: 0,
+  },
+
+  // Al-Anbiya 21:88 (melengkapi doa Nabi Yunus 21:87–88)
+  {
+    surahNumber: 21,
+    ayahNumber: 88,
+    juz: 17,
+    arabic: 'فَاسْتَجَبْنَا لَهٗ وَنَجَّيْنٰهُ مِنَ الْغَمِّۗ وَكَذٰلِكَ نُـْۨجِى الْمُؤْمِنِيْنَ',
+    transliteration: "Fastajabnā lahū wa najjaināhu minal-gamm, wa każālika nunjil-mu’minīn.",
+    translationId: 'Maka Kami kabulkan (doa)nya dan Kami selamatkan dia dari kedukaan. Dan demikianlah Kami menyelamatkan orang-orang yang beriman.',
+    translationEn: 'So We responded to him and saved him from the distress. And thus do We save the believers.',
+    tafsirShortId: 'Janji Allah langsung menyusul doa Nabi Yunus: siapa pun yang beriman dan jujur berserah akan diselamatkan dari kesempitan.',
+    mood: 'doa',
+    backdropIndex: 1,
+  },
+
+  // Al-Muzzammil 73:3–4 (melengkapi panggilan tahajud 73:1–4)
+  {
+    surahNumber: 73,
+    ayahNumber: 3,
+    juz: 29,
+    arabic: 'نِصْفَهٗٓ اَوِ انْقُصْ مِنْهُ قَلِيْلًاۙ',
+    transliteration: 'Niṣfahū awin-quṣ minhu qalīlā.',
+    translationId: '(yaitu) separuhnya atau kurang sedikit dari itu,',
+    translationEn: 'Half of it - or subtract from it a little.',
+    tafsirShortId: 'Ibadah malam diatur penuh kasih sayang agar sesuai dengan kemampuan seorang hamba.',
+    mood: 'malam',
+    backdropIndex: 5,
+  },
+  {
+    surahNumber: 73,
+    ayahNumber: 4,
+    juz: 29,
+    arabic: 'اَوْ زِدْ عَلَيْهِ وَرَتِّلِ الْقُرْاٰنَ تَرْتِيْلًاۗ',
+    transliteration: "Au zid ‘alaihi wa rattilil-qur’āna tartīlā.",
+    translationId: 'atau lebih dari (seperdua) itu, dan bacalah Al-Qur’an itu dengan perlahan-lahan.',
+    translationEn: 'Or add to it, and recite the Qur’an with measured recitation.',
+    tafsirShortId: 'Membaca Al-Qur’an perlahan (tartil) memberi ruang bagi hati untuk benar-benar memahami maknanya.',
+    mood: 'malam',
+    backdropIndex: 5,
+  },
+
+  // Ad-Duha 93:1–2 (melengkapi pembuka 93:1–5)
+  {
+    surahNumber: 93,
+    ayahNumber: 1,
+    juz: 30,
+    arabic: 'وَالضُّحٰىۙ',
+    transliteration: 'Waḍ-ḍuḥā.',
+    translationId: 'Demi waktu duha (ketika matahari naik sepenggalan),',
+    translationEn: 'By the morning brightness.',
+    tafsirShortId: 'Waktu duha menjadi simbol harapan baru setelah malam yang panjang terasa berat.',
+    mood: 'ketenangan',
+    backdropIndex: 3,
+  },
+  {
+    surahNumber: 93,
+    ayahNumber: 2,
+    juz: 30,
+    arabic: 'وَالَّيْلِ اِذَا سَجٰىۙ',
+    transliteration: 'Wal-laili iżā sajā.',
+    translationId: 'dan demi waktu malam apabila telah sunyi,',
+    translationEn: 'And [by] the night when it covers with darkness.',
+    tafsirShortId: 'Sunyi malam bukan tanda ditinggalkan, melainkan ruang menenangkan diri bersama Allah.',
+    mood: 'ketenangan',
+    backdropIndex: 3,
+  },
+
+  // At-Takatsur 102:2–7 (melengkapi surah utuh 102:1–8)
+  {
+    surahNumber: 102,
+    ayahNumber: 2,
+    juz: 30,
+    arabic: 'حَتّٰى زُرْتُمُ الْمَقَابِرَۗ',
+    transliteration: 'Ḥattā zurtumul-maqābir.',
+    translationId: 'sampai kamu masuk ke dalam kubur.',
+    translationEn: 'Until you visit the graveyards.',
+    tafsirShortId: 'Ambisi dunia tak pernah ada batasnya hingga kematian sendiri yang menghentikannya.',
+    mood: 'akhirat',
+    backdropIndex: 1,
+  },
+  {
+    surahNumber: 102,
+    ayahNumber: 3,
+    juz: 30,
+    arabic: 'كَلَّا سَوْفَ تَعْلَمُوْنَۙ',
+    transliteration: 'Kallā saufa ta‘lamūn.',
+    translationId: 'Sekali-kali tidak! Kelak kamu akan mengetahui (akibat perbuatanmu itu),',
+    translationEn: 'No! You are going to know.',
+    tafsirShortId: 'Peringatan lembut agar kita menyadari prioritas hidup sebelum terlambat.',
+    mood: 'akhirat',
+    backdropIndex: 1,
+  },
+  {
+    surahNumber: 102,
+    ayahNumber: 4,
+    juz: 30,
+    arabic: 'ثُمَّ كَلَّا سَوْفَ تَعْلَمُوْنَ',
+    transliteration: 'Ṡumma kallā saufa ta‘lamūn.',
+    translationId: 'kemudian sekali-kali tidak! Kelak kamu akan mengetahui.',
+    translationEn: 'Then no! You are going to know.',
+    tafsirShortId: 'Pengulangan ayat ini menggetarkan hati agar segera menata ulang arah hidup.',
+    mood: 'akhirat',
+    backdropIndex: 1,
+  },
+  {
+    surahNumber: 102,
+    ayahNumber: 5,
+    juz: 30,
+    arabic: 'كَلَّا لَوْ تَعْلَمُوْنَ عِلْمَ الْيَقِيْنِۗ',
+    transliteration: 'Kallā lau ta‘lamūna ‘ilmal-yaqīn.',
+    translationId: 'Sekali-kali tidak! Sekiranya kamu mengetahui dengan pasti,',
+    translationEn: 'No! If you only knew with knowledge of certainty.',
+    tafsirShortId: 'Keyakinan yang dalam membuat manusia lebih bijak memilih mana yang kekal.',
+    mood: 'akhirat',
+    backdropIndex: 9,
+  },
+  {
+    surahNumber: 102,
+    ayahNumber: 6,
+    juz: 30,
+    arabic: 'لَتَرَوُنَّ الْجَحِيْمَۙ',
+    transliteration: 'Latarawunnal-jaḥīm.',
+    translationId: 'niscaya kamu benar-benar akan melihat neraka Jahim.',
+    translationEn: 'You will surely see the Hellfire.',
+    tafsirShortId: 'Pengingat akan beratnya akibat kelalaian agar kita menjaga amal setiap hari.',
+    mood: 'akhirat',
+    backdropIndex: 9,
+  },
+  {
+    surahNumber: 102,
+    ayahNumber: 7,
+    juz: 30,
+    arabic: 'ثُمَّ لَتَرَوُنَّهَا عَيْنَ الْيَقِيْنِۙ',
+    transliteration: 'Ṡumma latarawunnahā ‘ainal-yaqīn.',
+    translationId: 'Kemudian kamu benar-benar akan melihatnya dengan mata kepala sendiri.',
+    translationEn: 'Then you will surely see it with the eye of certainty.',
+    tafsirShortId: 'Hari akhir bukanlah dongeng, melainkan kenyataan yang pasti datang.',
+    mood: 'akhirat',
+    backdropIndex: 9,
+  },
+
+  // Al-Quraisy 106:1–3 (melengkapi surah utuh 106:1–4)
+  {
+    surahNumber: 106,
+    ayahNumber: 1,
+    juz: 30,
+    arabic: 'لِاِيْلٰفِ قُرَيْشٍۙ',
+    transliteration: 'Li’īlāfi quraisy.',
+    translationId: 'Karena kebiasaan orang-orang Quraisy,',
+    translationEn: 'For the accustomed security of the Quraysh.',
+    tafsirShortId: 'Allah mengingatkan nikmat rutinitas aman yang sering dianggap biasa.',
+    mood: 'rezeki',
+    backdropIndex: 7,
+  },
+  {
+    surahNumber: 106,
+    ayahNumber: 2,
+    juz: 30,
+    arabic: 'اٖلٰفِهِمْ رِحْلَةَ الشِّتَاۤءِ وَالصَّيْفِۚ',
+    transliteration: 'Īlāfihim riḥlatasy-syitā’i waṣ-ṣaif.',
+    translationId: '(yaitu) kebiasaan mereka bepergian pada musim dingin dan musim panas,',
+    translationEn: 'Their accustomed security [in] the caravan of winter and summer.',
+    tafsirShortId: 'Kelancaran perjalanan dan usaha adalah karunia Allah yang patut disyukuri.',
+    mood: 'rezeki',
+    backdropIndex: 7,
+  },
+  {
+    surahNumber: 106,
+    ayahNumber: 3,
+    juz: 30,
+    arabic: 'فَلْيَعْبُدُوْا رَبَّ هٰذَا الْبَيْتِۙ',
+    transliteration: 'Falya‘budū rabba hāżal-bait.',
+    translationId: 'maka hendaklah mereka menyembah Tuhan (pemilik) rumah ini (Ka‘bah),',
+    translationEn: 'Let them worship the Lord of this House.',
+    tafsirShortId: 'Jawaban atas rezeki yang lancar adalah mendekat dan beribadah tulus kepada Allah.',
+    mood: 'rezeki',
+    backdropIndex: 7,
+  },
 ];
 
 export const CURATED_REELS: ReelAyah[] = CURATED_SEEDS.map((seed) => {
@@ -2522,6 +2727,349 @@ export const CURATED_REELS: ReelAyah[] = CURATED_SEEDS.map((seed) => {
   };
 });
 
+export interface CompletePassageSpec {
+  surahNumber: number;
+  startAyah: number;
+  endAyah: number;
+  mood: MoodId;
+  title: string;
+  reflectionId: string;
+}
+
+/**
+ * Kurasi batas ayat yang memiliki 1 kesatuan makna utuh (maksimal 10 ayat).
+ * Setiap rekomendasi otomatis (Siapkan Otomatis, Acak Baru, Ayat Harian, Favorit, Tema,
+ * Jadwal 7 Hari) akan selalu merujuk rentang lengkap ini agar makna ayat tidak terpotong.
+ */
+export const COMPLETE_PASSAGE_RANGES: CompletePassageSpec[] = [
+  {
+    surahNumber: 1,
+    startAyah: 1,
+    endAyah: 7,
+    mood: 'doa',
+    title: 'Induk Al-Qur’an & Doa Jalan Lurus',
+    reflectionId: 'Al-Fatihah memadukan pujian, pengakuan tauhid, ketergantungan penuh, dan doa terpenting agar Allah selalu membimbing kita di jalan orang-orang yang diberi nikmat.',
+  },
+  {
+    surahNumber: 2,
+    startAyah: 152,
+    endAyah: 153,
+    mood: 'sabar',
+    title: 'Zikir, Syukur, Sabar & Salat Saat Diuji',
+    reflectionId: 'Dua ayat berpasangan yang merangkum resep kekuatan batin: mengingat dan bersyukur kepada Allah, lalu memohon pertolongan lewat sabar dan salat.',
+  },
+  {
+    surahNumber: 2,
+    startAyah: 155,
+    endAyah: 157,
+    mood: 'healing',
+    title: 'Kabar Gembira bagi yang Sabar dalam Ujian',
+    reflectionId: 'Ujian adalah kepastian hidup, namun hati yang kembali kepada Allah (istirja’) akan dibalas dengan ampunan, rahmat, dan petunjuk langsung dari-Nya.',
+  },
+  {
+    surahNumber: 17,
+    startAyah: 23,
+    endAyah: 24,
+    mood: 'orangtua',
+    title: 'Berbakti & Doa Terbaik untuk Orang Tua',
+    reflectionId: 'Setelah perintah bertauhid, Allah menyambungnya langsung dengan adab lembut kepada kedua orang tua dan doa penuh kasih sayang untuk mereka.',
+  },
+  {
+    surahNumber: 20,
+    startAyah: 25,
+    endAyah: 28,
+    mood: 'doa',
+    title: 'Doa Nabi Musa: Lapang Dada & Lancar Lisan',
+    reflectionId: 'Keempat ayat ini adalah satu doa utuh Nabi Musa: memohon kelapangan dada, kemudahan urusan, dilepaskan kekakuan lidah, dan agar perkataannya dipahami dengan baik.',
+  },
+  {
+    surahNumber: 21,
+    startAyah: 83,
+    endAyah: 84,
+    mood: 'kesehatan',
+    title: 'Doa Kesembuhan Nabi Ayyub & Jawaban Allah',
+    reflectionId: 'Mengisahkan adab lembut Nabi Ayyub saat diuji sakit dan bagaimana Allah segera mengabulkan doanya serta mengangkat penyakitnya.',
+  },
+  {
+    surahNumber: 21,
+    startAyah: 87,
+    endAyah: 88,
+    mood: 'doa',
+    title: 'Doa Nabi Yunus & Jalan Keluar dari Kedukaan',
+    reflectionId: 'Sepasang ayat yang tak terpisahkan: pengakuan tulus Nabi Yunus di tengah kegelapan dan janji Allah menyelamatkan setiap orang beriman dari kesempitan.',
+  },
+  {
+    surahNumber: 23,
+    startAyah: 1,
+    endAyah: 2,
+    mood: 'sholat',
+    title: 'Keberuntungan Orang yang Khusyuk Salat',
+    reflectionId: 'Ayat 1 membuka kabar gembira tentang keberuntungan sejati, dan ayat 2 langsung menegaskan ciri pertamanya: kekhusyukan hati dalam salat.',
+  },
+  {
+    surahNumber: 31,
+    startAyah: 13,
+    endAyah: 14,
+    mood: 'orangtua',
+    title: 'Wasiat Tauhid & Bakti kepada Orang Tua',
+    reflectionId: 'Nasihat penuh kelembutan Lukman tentang keesaan Allah lalu disambung wasiat agar manusia bersyukur kepada Allah dan kedua orang tuanya.',
+  },
+  {
+    surahNumber: 31,
+    startAyah: 17,
+    endAyah: 19,
+    mood: 'akhlak',
+    title: 'Nasihat Lukman: Salat, Sabar & Rendah Hati',
+    reflectionId: 'Tiga ayat utuh pembentuk karakter muslim: menegakkan salat dan sabar, menjauhi kesombongan, serta berjalan sederhana dan melunakkan suara.',
+  },
+  {
+    surahNumber: 33,
+    startAyah: 70,
+    endAyah: 71,
+    mood: 'kejujuran',
+    title: 'Berkah Perkataan Jujur & Lurus',
+    reflectionId: 'Perintah bertakwa dan berkata jujur (ayat 70) langsung dibalas janji Allah memperbaiki amal serta mengampuni dosa (ayat 71).',
+  },
+  {
+    surahNumber: 53,
+    startAyah: 39,
+    endAyah: 41,
+    mood: 'karir',
+    title: 'Nilai Usaha & Balasan yang Paling Sempurna',
+    reflectionId: 'Rangkaian lengkap etos kerja Qur’ani: manusia memperoleh apa yang diusahakannya, setiap ikhtiar pasti terlihat, lalu dibalas dengan ganjaran sempurna.',
+  },
+  {
+    surahNumber: 65,
+    startAyah: 2,
+    endAyah: 3,
+    mood: 'rezeki',
+    title: 'Jalan Keluar, Rezeki Tak Terduga & Tawakal',
+    reflectionId: 'Satu rangkaian janji Allah yang utuh: takwa membuka jalan keluar, rezeki datang dari arah tak terduga, dan tawakal membuat hati tercukupi.',
+  },
+  {
+    surahNumber: 73,
+    startAyah: 1,
+    endAyah: 4,
+    mood: 'malam',
+    title: 'Panggilan Bangun Malam & Tartil Al-Qur’an',
+    reflectionId: 'Empat ayat pembuka Al-Muzzammil mengajak kita bangun di kesunyian malam secukupnya lalu membaca Al-Qur’an perlahan dengan penghayatan penuh.',
+  },
+  {
+    surahNumber: 78,
+    startAyah: 6,
+    endAyah: 7,
+    mood: 'alam',
+    title: 'Bumi sebagai Hamparan & Gunung sebagai Pasak',
+    reflectionId: 'Pasangan ayat tadabbur yang memperlihatkan kerapian ciptaan Allah dalam menstabilkan bumi sebagai tempat tinggal manusia.',
+  },
+  {
+    surahNumber: 78,
+    startAyah: 10,
+    endAyah: 11,
+    mood: 'alam',
+    title: 'Keseimbangan Malam untuk Rehat & Siang untuk Ikhtiar',
+    reflectionId: 'Dua ayat berpasangan tentang hikmah pergantian waktu: malam menjadi naungan istirahat dan siang untuk mencari penghidupan.',
+  },
+  {
+    surahNumber: 88,
+    startAyah: 17,
+    endAyah: 20,
+    mood: 'alam',
+    title: 'Tadabbur Penciptaan Unta, Langit, Gunung & Bumi',
+    reflectionId: 'Empat pertanyaan reflektif yang utuh agar manusia berhenti sejenak mengagumi kebesaran Allah melalui alam sekitar.',
+  },
+  {
+    surahNumber: 89,
+    startAyah: 27,
+    endAyah: 30,
+    mood: 'ketenangan',
+    title: 'Panggilan Lembut bagi Jiwa yang Tenang',
+    reflectionId: 'Keempat ayat penutup Al-Fajr membentuk satu pesan utuh: jiwa yang tenang dipanggil pulang dengan ridha, masuk golongan hamba saleh, lalu ke surga-Nya.',
+  },
+  {
+    surahNumber: 91,
+    startAyah: 1,
+    endAyah: 4,
+    mood: 'alam',
+    title: 'Sumpah Alam: Matahari, Bulan, Siang & Malam',
+    reflectionId: 'Empat ayat pembuka Asy-Syams menggambarkan keteraturan cahaya dan gelap sebagai tanda kekuasaan Allah.',
+  },
+  {
+    surahNumber: 91,
+    startAyah: 9,
+    endAyah: 10,
+    mood: 'akhirat',
+    title: 'Menyucikan Jiwa Kunci Keberuntungan',
+    reflectionId: 'Dua kalimat kontras yang saling melengkapi: beruntung siapa yang menyucikan jiwanya, dan rugi siapa yang mengotorinya.',
+  },
+  {
+    surahNumber: 92,
+    startAyah: 5,
+    endAyah: 7,
+    mood: 'rezeki',
+    title: 'Sedekah, Takwa & Jalan Kemudahan',
+    reflectionId: 'Tiga ayat sebab-akibat yang utuh: memberi, bertakwa, dan meyakini janji terbaik membuat Allah memudahkan jalan hidup menuju kebahagiaan.',
+  },
+  {
+    surahNumber: 93,
+    startAyah: 1,
+    endAyah: 5,
+    mood: 'ketenangan',
+    title: 'Allah Tidak Meninggalkanmu & Janji Terbaik',
+    reflectionId: 'Dimulai sumpah waktu duha dan malam sunyi hingga penegasan bahwa Allah tidak pernah membenci hamba-Nya dan kelak akan memberi karunia hingga hati puas.',
+  },
+  {
+    surahNumber: 93,
+    startAyah: 6,
+    endAyah: 8,
+    mood: 'ketenangan',
+    title: 'Mengingat Penjagaan Allah di Masa Tersulit',
+    reflectionId: 'Tiga pengingat berurutan tentang bagaimana Allah selalu melindungi saat sendiri, memberi petunjuk saat bingung, dan mencukupkan saat kekurangan.',
+  },
+  {
+    surahNumber: 93,
+    startAyah: 9,
+    endAyah: 11,
+    mood: 'akhlak',
+    title: 'Memuliakan Yatim, Peminta & Syukur Nikmat',
+    reflectionId: 'Penutup Ad-Duha yang utuh: cara terbaik membalas kasih sayang Allah adalah lembut kepada yatim, santun kepada yang meminta, dan menyebut nikmat-Nya.',
+  },
+  {
+    surahNumber: 94,
+    startAyah: 1,
+    endAyah: 4,
+    mood: 'ketenangan',
+    title: 'Kelapangan Dada & Beban yang Diangkat',
+    reflectionId: 'Empat ayat pertama Al-Insyirah merangkai satu penghiburan utuh: Allah melapangkan dada, mengangkat beban berat, dan meninggikan sebutan baik.',
+  },
+  {
+    surahNumber: 94,
+    startAyah: 5,
+    endAyah: 6,
+    mood: 'sabar',
+    title: 'Beserta Kesulitan Selalu Ada Kemudahan',
+    reflectionId: 'Pengulangan janji yang tak terpisahkan untuk menenangkan hati bahwa setiap kesulitan selalu diiringi kemudahan.',
+  },
+  {
+    surahNumber: 94,
+    startAyah: 7,
+    endAyah: 8,
+    mood: 'motivasi',
+    title: 'Terus Beramal & Berharap Hanya kepada Allah',
+    reflectionId: 'Penutup Al-Insyirah yang utuh: selesai satu kebajikan terus lanjutkan kebajikan lain, sambil menggantungkan seluruh harapan hanya kepada Allah.',
+  },
+  {
+    surahNumber: 95,
+    startAyah: 4,
+    endAyah: 6,
+    mood: 'motivasi',
+    title: 'Kemuliaan Manusia, Iman & Amal Saleh',
+    reflectionId: 'Tiga ayat berkesinambungan tentang bentuk penciptaan terbaik, peringatan merosotnya derajat, serta kunci kemuliaan abadi lewat iman dan amal saleh.',
+  },
+  {
+    surahNumber: 96,
+    startAyah: 1,
+    endAyah: 5,
+    mood: 'ilmu',
+    title: 'Wahyu Pertama: Membaca & Kemuliaan Ilmu',
+    reflectionId: 'Lima ayat pertama yang turun kepada Rasulullah: satu rangkaian utuh tentang perintah membaca, asal penciptaan, pena, dan anugerah ilmu dari Allah.',
+  },
+  {
+    surahNumber: 97,
+    startAyah: 1,
+    endAyah: 5,
+    mood: 'malam',
+    title: 'Kemuliaan Lailatul Qadar',
+    reflectionId: 'Surah utuh 5 ayat tentang malam turunnya Al-Qur’an yang nilainya lebih baik dari seribu bulan dan dipenuhi kedamaian hingga fajar.',
+  },
+  {
+    surahNumber: 99,
+    startAyah: 7,
+    endAyah: 8,
+    mood: 'akhirat',
+    title: 'Balasan Amal Sekecil Zarah',
+    reflectionId: 'Dua ayat berpasangan yang menegaskan keadilan sempurna Allah: setiap kebaikan maupun keburukan sekecil apa pun pasti akan diperlihatkan balasannya.',
+  },
+  {
+    surahNumber: 102,
+    startAyah: 1,
+    endAyah: 8,
+    mood: 'akhirat',
+    title: 'Jangan Lalai oleh Dunia & Hisab Nikmat',
+    reflectionId: 'Surah utuh 8 ayat yang menyadarkan hati dari perlombaan dunia hingga setiap kenikmatan kelak akan dimintai pertanggungjawaban.',
+  },
+  {
+    surahNumber: 103,
+    startAyah: 1,
+    endAyah: 3,
+    mood: 'sabar',
+    title: 'Empat Kunci Agar Hidup Tidak Merugi',
+    reflectionId: 'Surah utuh 3 ayat yang diringkas para ulama sebagai pedoman hidup: iman, amal saleh, saling menasihati dalam kebenaran, dan kesabaran.',
+  },
+  {
+    surahNumber: 106,
+    startAyah: 1,
+    endAyah: 4,
+    mood: 'rezeki',
+    title: 'Syukur atas Kecukupan Rezeki & Rasa Aman',
+    reflectionId: 'Surah utuh 4 ayat yang mengingatkan dua nikmat paling mendasar dalam hidup — makan dan rasa aman — agar kita menyembah Allah dengan tulus.',
+  },
+  {
+    surahNumber: 108,
+    startAyah: 1,
+    endAyah: 3,
+    mood: 'syukur',
+    title: 'Nikmat yang Banyak, Salat & Kurban',
+    reflectionId: 'Surah utuh 3 ayat tentang anugerah nikmat berlimpah, wujud syukur melalui salat dan berbagi, serta pembelaan Allah bagi hamba-Nya.',
+  },
+  {
+    surahNumber: 110,
+    startAyah: 1,
+    endAyah: 3,
+    mood: 'harapan',
+    title: 'Menyambut Pertolongan dengan Tasbih & Istighfar',
+    reflectionId: 'Surah utuh 3 ayat yang mengajarkan adab saat meraih kemenangan dan kelapangan: tetap rendah hati, bertasbih, memuji, dan memohon ampunan.',
+  },
+  {
+    surahNumber: 112,
+    startAyah: 1,
+    endAyah: 4,
+    mood: 'cahaya',
+    title: 'Kemurnian Tauhid (Al-Ikhlas)',
+    reflectionId: 'Surah utuh 4 ayat yang sebanding dengan sepertiga Al-Qur’an karena memurnikan pengenalan kita kepada Allah Yang Maha Esa.',
+  },
+  {
+    surahNumber: 113,
+    startAyah: 1,
+    endAyah: 5,
+    mood: 'pagi-petang',
+    title: 'Doa Perlindungan Menjelang Pagi & Malam',
+    reflectionId: 'Surah utuh 5 ayat memohon penjagaan Allah dari segala bentuk keburukan makhluk, gelap malam, tipu daya, dan kedengkian.',
+  },
+  {
+    surahNumber: 114,
+    startAyah: 1,
+    endAyah: 6,
+    mood: 'pagi-petang',
+    title: 'Doa Perlindungan dari Bisikan Keburukan',
+    reflectionId: 'Penutup Al-Qur’an yang utuh 6 ayat: bersandar hanya kepada Raja dan Sembahan manusia dari bisikan yang melemahkan hati.',
+  },
+];
+
+export function getCompletePassageForAyah(
+  surahNumber: number,
+  ayahNumber: number
+): CompletePassageSpec | null {
+  return (
+    COMPLETE_PASSAGE_RANGES.find(
+      (p) =>
+        p.surahNumber === surahNumber &&
+        ayahNumber >= p.startAyah &&
+        ayahNumber <= p.endAyah
+    ) ?? null
+  );
+}
+
 export interface CuratedReelGroup {
   id: string;
   surahNumber: number;
@@ -2531,6 +3079,8 @@ export interface CuratedReelGroup {
   juz: number;
   mood: MoodId;
   backdropIndex: number;
+  title?: string;
+  reflectionId?: string;
   ayahs: ReelAyah[];
 }
 
@@ -2543,29 +3093,67 @@ export function getCuratedByMood(mood: MoodId): ReelAyah[] {
 }
 
 /**
- * Groups consecutive ayahs from the SAME surah and SAME mood into one unified ready-to-make card
- * (for example Al-Insyirah 94:5–6, Al-'Asr 103:1–3, Al-Ikhlas 112:1–4, Taha 20:25–28).
+ * Groups consecutive ayahs from the SAME surah into complete unified-meaning cards
+ * (respecting COMPLETE_PASSAGE_RANGES so passages like Taha 20:25–28, Al-Fatihah 1:1–7,
+ * Ad-Duha 93:1–5 / 6–8 / 9–11, Al-Insyirah 94:1–4 / 5–6 / 7–8, Al-Qadr 97:1–5,
+ * and At-Takatsur 102:1–8 are NEVER split or cut mid-meaning).
  */
-export function getGroupedCuratedByMood(mood: MoodId, maxPerGroup = 6): CuratedReelGroup[] {
+export function getGroupedCuratedByMood(mood: MoodId, maxPerGroup = 10): CuratedReelGroup[] {
   const source = getCuratedByMood(mood);
-  // Group buckets by mood + surah, then sort by ayahNumber and merge consecutive verses
-  const bucketMap = new Map<string, ReelAyah[]>();
-  const bucketOrder: string[] = [];
-
-  for (const ayah of source) {
-    const bucketKey = `${ayah.mood ?? 'pilihan'}:${ayah.surahNumber}`;
-    if (!bucketMap.has(bucketKey)) {
-      bucketMap.set(bucketKey, []);
-      bucketOrder.push(bucketKey);
-    }
-    bucketMap.get(bucketKey)!.push(ayah);
+  const byKey = new Map<string, ReelAyah>();
+  for (const r of CURATED_REELS) {
+    byKey.set(`${r.surahNumber}:${r.ayahNumber}`, r);
   }
 
+  const emittedPassageKeys = new Set<string>();
+  const standaloneBuckets = new Map<string, ReelAyah[]>();
   const groups: CuratedReelGroup[] = [];
-  for (const key of bucketOrder) {
-    const sorted = bucketMap.get(key)!.slice().sort((a, b) => a.ayahNumber - b.ayahNumber);
-    let current: ReelAyah[] = [];
 
+  for (const ayah of source) {
+    const spec = getCompletePassageForAyah(ayah.surahNumber, ayah.ayahNumber);
+    if (spec) {
+      const passageKey = `${spec.surahNumber}:${spec.startAyah}-${spec.endAyah}`;
+      if (emittedPassageKeys.has(passageKey)) continue;
+      emittedPassageKeys.add(passageKey);
+
+      const collected: ReelAyah[] = [];
+      for (let n = spec.startAyah; n <= spec.endAyah; n++) {
+        const hit = byKey.get(`${spec.surahNumber}:${n}`);
+        if (hit) collected.push(hit);
+      }
+      if (collected.length === 0) continue;
+      const first = collected[0];
+      const last = collected[collected.length - 1];
+      groups.push({
+        id:
+          collected.length === 1
+            ? `${first.surahNumber}:${first.ayahNumber}`
+            : `${first.surahNumber}:${first.ayahNumber}-${last.ayahNumber}`,
+        surahNumber: first.surahNumber,
+        surahNameLatin: first.surahNameLatin,
+        startAyah: first.ayahNumber,
+        endAyah: last.ayahNumber,
+        juz: first.juz,
+        mood: spec.mood,
+        backdropIndex: first.backdropIndex,
+        title: spec.title,
+        reflectionId: spec.reflectionId,
+        ayahs: collected,
+      });
+      continue;
+    }
+
+    const bucketKey = `${ayah.mood ?? 'pilihan'}:${ayah.surahNumber}`;
+    if (!standaloneBuckets.has(bucketKey)) {
+      standaloneBuckets.set(bucketKey, []);
+    }
+    standaloneBuckets.get(bucketKey)!.push(ayah);
+  }
+
+  // Merge any remaining consecutive standalone ayahs from the same surah & mood
+  for (const bucket of standaloneBuckets.values()) {
+    const sorted = bucket.slice().sort((a, b) => a.ayahNumber - b.ayahNumber);
+    let current: ReelAyah[] = [];
     const flush = () => {
       if (current.length === 0) return;
       const first = current[0];
@@ -2582,18 +3170,14 @@ export function getGroupedCuratedByMood(mood: MoodId, maxPerGroup = 6): CuratedR
         juz: first.juz,
         mood: first.mood ?? 'ketenangan',
         backdropIndex: first.backdropIndex,
+        reflectionId: first.tafsirShortId,
         ayahs: current,
       });
       current = [];
     };
-
     for (const item of sorted) {
       const prev = current[current.length - 1];
-      if (
-        prev &&
-        item.ayahNumber === prev.ayahNumber + 1 &&
-        current.length < maxPerGroup
-      ) {
+      if (prev && item.ayahNumber === prev.ayahNumber + 1 && current.length < maxPerGroup) {
         current.push(item);
       } else {
         flush();
@@ -2610,20 +3194,30 @@ export function getCuratedMoodForAyah(
   surahNumber: number,
   ayahNumber: number
 ): MoodId | undefined {
+  const spec = getCompletePassageForAyah(surahNumber, ayahNumber);
+  if (spec) return spec.mood;
   const match = CURATED_REELS.find(
     (r) => r.surahNumber === surahNumber && r.ayahNumber === ayahNumber
   );
   return match?.mood;
 }
 
-export function getDailyCuratedAyah(date: Date = new Date(), usedKeys?: Set<string>): ReelAyah {
+export function getDailyCuratedGroup(
+  date: Date = new Date(),
+  usedKeys?: Set<string>
+): CuratedReelGroup {
+  const allGroups = getGroupedCuratedByMood('pilihan');
   const pool =
     usedKeys && usedKeys.size > 0
-      ? CURATED_REELS.filter((r) => !usedKeys.has(`${r.surahNumber}:${r.ayahNumber}`))
-      : CURATED_REELS;
-  const activePool = pool.length > 0 ? pool : CURATED_REELS;
+      ? allGroups.filter((g) => !g.ayahs.some((a) => usedKeys.has(`${a.surahNumber}:${a.ayahNumber}`)))
+      : allGroups;
+  const activePool = pool.length > 0 ? pool : allGroups;
   const daySeed =
     date.getFullYear() * 372 + (date.getMonth() + 1) * 31 + date.getDate();
   const idx = Math.abs(daySeed) % activePool.length;
   return activePool[idx];
+}
+
+export function getDailyCuratedAyah(date: Date = new Date(), usedKeys?: Set<string>): ReelAyah {
+  return getDailyCuratedGroup(date, usedKeys).ayahs[0];
 }

@@ -92,6 +92,16 @@ export function TemaSuggestionsView({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchMode, setBatchMode] = useState(false);
   const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
+  const [expandedGroupKeys, setExpandedGroupKeys] = useState<Set<string>>(() => new Set());
+
+  const toggleExpandGroup = (groupKey: string) => {
+    setExpandedGroupKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
+      return next;
+    });
+  };
 
   const allGroups: CuratedReelGroup[] = useMemo(() => getGroupedCuratedByMood('pilihan'), []);
   const moodGroups: CuratedReelGroup[] = useMemo(
@@ -161,10 +171,17 @@ export function TemaSuggestionsView({
     const pool = moodUnused.length > 0 ? moodUnused : allGroups.filter((g) => !isGroupUsed(g));
     if (pool.length === 0) return;
     const chosen = pool[Math.floor(Math.random() * pool.length)];
+    const combinedText = [
+      ...chosen.ayahs.map((a) => a.translationId),
+      chosen.reflectionId ?? '',
+    ]
+      .filter(Boolean)
+      .join(' ');
     const themeRec = getAyahThemeRecommendation(
       chosen.surahNumber,
       chosen.startAyah,
-      chosen.mood
+      chosen.mood,
+      combinedText
     );
     onUseRangeInStudio(
       chosen.surahNumber,
@@ -246,7 +263,7 @@ export function TemaSuggestionsView({
               Saran Ayat &amp; Favorit
             </h1>
             <p className="mt-1 text-sm text-[#14201D]/65 dark:text-[#F3EFE6]/65 tabular-nums">
-              {allGroups.length} kartu siap buat ({CURATED_REELS.length} ayat · {totalUnusedAll} kartu belum dibuat) · ayat berurutan digabung otomatis
+              {allGroups.length} paket satu makna utuh ({CURATED_REELS.length} ayat · {totalUnusedAll} belum dibuat)
             </p>
           </div>
           <div className="flex items-center gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8 self-start overflow-x-auto max-w-full">
@@ -420,10 +437,17 @@ export function TemaSuggestionsView({
                   const isUsed = usedKeysInGroup.length > 0;
                   const allUsed = usedKeysInGroup.length === group.ayahs.length;
                   const isMulti = group.ayahs.length > 1;
+                  const combinedText = [
+                    ...group.ayahs.map((a) => a.translationId),
+                    group.reflectionId ?? '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
                   const themeRec = getAyahThemeRecommendation(
                     group.surahNumber,
                     group.startAyah,
-                    group.mood
+                    group.mood,
+                    combinedText
                   );
                   const tpl = getTemplateById(themeRec.templateId);
                   const allSaved = group.ayahs.every((a) =>
@@ -431,7 +455,10 @@ export function TemaSuggestionsView({
                   );
                   const groupKey = `${mood}-${group.id}`;
                   const confirmingUnlock = confirmUnlockKey === groupKey;
-                  const maxPreview = group.ayahs.length > 3 ? 2 : group.ayahs.length;
+                  const isExpanded = expandedGroupKeys.has(groupKey);
+                  const maxPreview = isExpanded
+                    ? group.ayahs.length
+                    : Math.min(3, group.ayahs.length);
                   const previewAyahs = group.ayahs.slice(0, maxPreview);
                   const hiddenCount = group.ayahs.length - previewAyahs.length;
                   const rangeLabel = isMulti
@@ -474,7 +501,7 @@ export function TemaSuggestionsView({
                             </span>
                             {isMulti && (
                               <span className="px-1.5 py-0.5 rounded-md bg-[#E5C670]/16 text-[#8A6623] dark:text-[#E5C670] text-[10px] font-semibold shrink-0 tabular-nums">
-                                {group.ayahs.length} ayat
+                                {group.ayahs.length} ayat utuh
                               </span>
                             )}
                             {isUsed && (
@@ -509,6 +536,16 @@ export function TemaSuggestionsView({
                           </div>
                         </div>
 
+                        {group.title && (
+                          <p
+                            className={`text-sm font-semibold leading-snug text-[#14201D] dark:text-[#FCF9F2] ${
+                              isUsed ? 'opacity-65' : ''
+                            }`}
+                          >
+                            {group.title}
+                          </p>
+                        )}
+
                         {isMulti ? (
                           <div className={`space-y-2.5 ${isUsed ? 'opacity-65' : ''}`}>
                             <p
@@ -527,17 +564,26 @@ export function TemaSuggestionsView({
                             </p>
                             <div className="space-y-1 text-[13px] leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78">
                               {previewAyahs.map((a) => (
-                                <p key={a.id} className="line-clamp-2">
+                                <p key={a.id} className={isExpanded ? '' : 'line-clamp-2'}>
                                   <span className="font-semibold text-[#9A7426] dark:text-[#E5C670] mr-1 tabular-nums">
                                     {a.ayahNumber}.
                                   </span>
                                   {a.translationId}
                                 </p>
                               ))}
-                              {hiddenCount > 0 && (
-                                <p className="text-[11px] font-medium text-[#9A7426] dark:text-[#E5C670]/90 pt-0.5 tabular-nums">
-                                  +{hiddenCount} ayat lanjutan ikut masuk ke Studio
-                                </p>
+                              {(hiddenCount > 0 || (isExpanded && group.ayahs.length > 3)) && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleExpandGroup(groupKey);
+                                  }}
+                                  className="text-[11px] font-semibold text-[#9A7426] dark:text-[#E5C670] hover:underline pt-0.5 tabular-nums cursor-pointer"
+                                >
+                                  {isExpanded
+                                    ? 'Ringkas'
+                                    : `Lihat semua ${group.ayahs.length} ayat`}
+                                </button>
                               )}
                             </div>
                           </div>
@@ -552,13 +598,28 @@ export function TemaSuggestionsView({
                               {group.ayahs[0].arabic}
                             </p>
                             <p
-                              className={`text-sm leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 line-clamp-3 ${
-                                isUsed ? 'opacity-65' : ''
-                              }`}
+                              className={`text-sm leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 ${
+                                isExpanded ? '' : 'line-clamp-3'
+                              } ${isUsed ? 'opacity-65' : ''}`}
                             >
                               {group.ayahs[0].translationId}
                             </p>
                           </>
+                        )}
+
+                        {group.reflectionId && (
+                          <div
+                            className={`rounded-xl bg-[#F6F4EF] dark:bg-[#061312] border border-[#14201D]/8 dark:border-white/8 px-3 py-2 text-[11.5px] leading-relaxed text-[#14201D]/78 dark:text-[#F3EFE6]/78 ${
+                              isUsed ? 'opacity-65' : ''
+                            }`}
+                          >
+                            <span className="font-semibold text-[#9A7426] dark:text-[#E5C670]">
+                              Makna:{' '}
+                            </span>
+                            <span className={isExpanded ? '' : 'line-clamp-3'}>
+                              {group.reflectionId}
+                            </span>
+                          </div>
                         )}
                       </div>
 

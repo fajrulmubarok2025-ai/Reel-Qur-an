@@ -92,6 +92,9 @@ export function createDefaultStudioConfig(settings: AppSettings): StudioConfig {
     watermarkOpacity: 0.78,
     watermarkSize: 84,
     watermarkCorner: 'top-right',
+    highlightKeywords: true,
+    introOutroDurationSec: 2.1,
+    outroPreset: 'custom',
   };
 }
 
@@ -280,6 +283,19 @@ export function loadStudioDraft(settings: AppSettings): StudioConfig {
     const validCorners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
     if (!merged.watermarkCorner || !validCorners.includes(merged.watermarkCorner)) {
       merged.watermarkCorner = 'top-right';
+    }
+    if (typeof merged.highlightKeywords !== 'boolean') merged.highlightKeywords = true;
+    if (
+      typeof merged.introOutroDurationSec !== 'number' ||
+      !Number.isFinite(merged.introOutroDurationSec)
+    ) {
+      merged.introOutroDurationSec = 2.1;
+    } else {
+      merged.introOutroDurationSec = Math.max(1.2, Math.min(4.5, merged.introOutroDurationSec));
+    }
+    const validOutros = ['custom', 'doa', 'simpan', 'renungan', 'lanjut'];
+    if (!merged.outroPreset || !validOutros.includes(merged.outroPreset)) {
+      merged.outroPreset = 'custom';
     }
     if (typeof merged.watermarkDataUrl === 'string' && !merged.watermarkDataUrl.startsWith('data:image/')) {
       merged.watermarkDataUrl = undefined;
@@ -477,6 +493,9 @@ export function createStylePresetFromConfig(name: string, config: StudioConfig):
     watermarkOpacity: config.watermarkOpacity ?? 0.78,
     watermarkSize: config.watermarkSize ?? 84,
     watermarkCorner: config.watermarkCorner ?? 'top-right',
+    highlightKeywords: config.highlightKeywords !== false,
+    introOutroDurationSec: config.introOutroDurationSec ?? 2.1,
+    outroPreset: config.outroPreset ?? 'custom',
   };
 }
 

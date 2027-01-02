@@ -1,14 +1,14 @@
 {
   "appId": "id.reelquran.app",
-  "version": "2.4.0",
-  "versionCode": 10026,
+  "version": "2.6.0",
+  "versionCode": 10028,
   "releaseDate": "2027-01-02",
   "channel": "stable",
   "minSupportedVersionCode": 10001,
   "apkUrl": "https://github.com/fajrulmubarok2025-ai/Reel-Qur-an/releases/latest/download/ReelQuran.apk",
   "releaseNotes": [
-    "Perbaikan Caption & Berbagi YouTube Shorts: kini memisahkan Judul Shorts (1 baris rapi, maksimal 100 karakter dengan #Shorts tanpa kata menempel) dan Deskripsi Shorts lengkap (hingga 5000 karakter) yang otomatis disalin ke clipboard saat dibagikan.",
-    "Tombol YT Shorts 1-Ketuk di Riwayat: video lama maupun baru langsung bisa dibagikan ke YouTube Shorts tanpa melebihi batas 100 karakter atau merusak spasi judul.",
-    "Peningkatan Keandalan & Performa: penghitung karakter langsung per platform, cadangan salin clipboard khusus WebView Android, pembersihan otomatis file cache berbagi lama, memoization caption di Carousel, dan lazy loading thumbnail di Riwayat."
+    "Audio Lebih Jernih (Fade & Auto-Ducking): suara alam kini masuk/keluar halus dan otomatis merendah saat qari membaca lalu naik lembut saat jeda antar ayat.",
+    "Cover HD 540px dari Tengah Ayat & Atmosfer Hidup: thumbnail otomatis diambil saat teks Arab dan terjemahan tampil penuh (bukan layar intro), bisa diunduh langsung dari Riwayat, serta pergeseran cahaya halus pada video 3–10 ayat.",
+    "Sorot Kata Kunci, Variasi Intro/Outro & Riwayat Lebih Lengkap: aksen emas otomatis untuk kata kunci penting di terjemahan, animasi garis ornamen pembuka/penutup, pilihan durasi kartu & gaya penutup (Doa/Simpan/Renungan/Lanjut), pencarian & streak harian di Riwayat, peringatan memori penuh di Setelan, serta perbaikan nama qari per item di mode Batch."
   ]
 }

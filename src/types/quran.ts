@@ -164,6 +164,9 @@ export interface StudioConfig {
   watermarkOpacity?: number; // 0.25 .. 1
   watermarkSize?: number; // 48 .. 140 logical px on 1080w canvas
   watermarkCorner?: WatermarkCorner;
+  highlightKeywords?: boolean;
+  introOutroDurationSec?: number; // 1.5 | 2.1 | 3 | 4
+  outroPreset?: 'custom' | 'doa' | 'simpan' | 'renungan' | 'lanjut';
 }
 
 export interface StylePreset {
@@ -219,6 +222,9 @@ export interface StylePreset {
   watermarkOpacity?: number;
   watermarkSize?: number;
   watermarkCorner?: WatermarkCorner;
+  highlightKeywords?: boolean;
+  introOutroDurationSec?: number;
+  outroPreset?: 'custom' | 'doa' | 'simpan' | 'renungan' | 'lanjut';
 }
 
 export interface BookmarkedAyah {

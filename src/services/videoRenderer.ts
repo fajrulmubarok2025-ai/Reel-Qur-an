@@ -472,6 +472,127 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
+const HIGHLIGHT_KEYWORD_RE =
+  /^(allah|tuhan|tuhanku|rabb|rahmat|rahmat-nya|ampun|ampunan|mengampuni|taubat|sabar|bersabar|syukur|bersyukur|tenang|tenteram|damai|ketenangan|ilmu|hikmah|cahaya|petunjuk|surga|firdaus|rezeki|karunia|nikmat|salat|shalat|sujud|iman|beriman|takwa|bertakwa|ikhlas|tawakal|doa|berdoa|wahyu)$/i;
+
+function drawHighlightedTranslationLine(
+  ctx: CanvasRenderingContext2D,
+  line: string,
+  centerX: number,
+  baselineY: number,
+  normalColor: string,
+  accentColor: string,
+  enabled: boolean
+) {
+  if (!enabled) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = normalColor;
+    ctx.fillText(line, centerX, baselineY);
+    return;
+  }
+  const tokens = line.split(/(\s+)/);
+  if (tokens.length <= 1) {
+    const clean = line.replace(/^["“'(\[]+|["”').,:;!?\]—-]+$/g, '');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = HIGHLIGHT_KEYWORD_RE.test(clean) ? accentColor : normalColor;
+    ctx.fillText(line, centerX, baselineY);
+    return;
+  }
+  const totalW = ctx.measureText(line).width;
+  let cursorX = centerX - totalW / 2;
+  ctx.save();
+  ctx.textAlign = 'left';
+  for (const tok of tokens) {
+    if (!tok) continue;
+    const w = ctx.measureText(tok).width;
+    if (/^\s+$/.test(tok)) {
+      cursorX += w;
+      continue;
+    }
+    const clean = tok.replace(/^["“'(\[]+|["”').,:;!?\]—-]+$/g, '');
+    ctx.fillStyle = HIGHLIGHT_KEYWORD_RE.test(clean) ? accentColor : normalColor;
+    ctx.fillText(tok, cursorX, baselineY);
+    cursorX += w;
+  }
+  ctx.restore();
+}
+
+function getOutroPresetSubtitle(preset?: StudioConfig['outroPreset']): string {
+  if (preset === 'doa') return 'Aamiin yaa Rabbal ‘aalamiin';
+  if (preset === 'renungan') return 'Renungkan hari ini, amalkan perlahan';
+  if (preset === 'lanjut') return 'Simpan & nantikan kelanjutan ayat berikutnya';
+  if (preset === 'simpan') return 'Simpan & bagikan kepada yang membutuhkan';
+  return 'Simpan & bagikan kepada yang membutuhkan';
+}
+
+function getOutroPresetHeadline(
+  preset: StudioConfig['outroPreset'],
+  customText: string
+): string {
+  const clean = customText.trim();
+  if (clean && (!preset || preset === 'custom')) return clean;
+  if (preset === 'doa') return 'Ya Allah, berkahilah ilmu & langkah kami';
+  if (preset === 'simpan') return 'Simpan sebagai pengingat hati';
+  if (preset === 'renungan') return 'Semoga menenangkan hati hari ini';
+  if (preset === 'lanjut') return 'Bersambung ke ayat berikutnya';
+  return clean || 'Semoga bermanfaat';
+}
+
+function scheduleAmbientEnvelope(
+  gainParam: AudioParam,
+  baseGain: number,
+  startAt: number,
+  totalDurationSec: number,
+  segments: TimelineSegment[],
+  rate: number
+) {
+  try {
+    const safeTotal = Math.max(0.5, totalDurationSec);
+    const fadeIn = Math.min(0.65, safeTotal * 0.15);
+    const fadeOut = Math.min(0.95, safeTotal * 0.2);
+    const duckGain = Math.max(0.0001, baseGain * 0.42);
+    const fullGain = Math.max(0.0001, baseGain);
+
+    gainParam.cancelScheduledValues(startAt);
+    gainParam.setValueAtTime(0.0001, startAt);
+    gainParam.linearRampToValueAtTime(fullGain, startAt + fadeIn);
+
+    // Collect strictly monotonic speech ducking windows inside [fadeIn, safeTotal - fadeOut]
+    const minT = startAt + fadeIn + 0.05;
+    const maxT = startAt + safeTotal - fadeOut - 0.05;
+    let lastScheduled = startAt + fadeIn;
+
+    for (const seg of segments) {
+      if (seg.phase !== 'ayah' || !seg.buffer) continue;
+      const speechStart =
+        seg.startSec + (seg.analysis ? seg.analysis.speechStartSec / rate : 0);
+      const speechEnd =
+        seg.startSec + (seg.analysis ? seg.analysis.speechEndSec / rate : seg.durationSec);
+      const wStart = startAt + speechStart;
+      const wEnd = startAt + speechEnd;
+      if (wEnd <= minT || wStart >= maxT) continue;
+
+      const duckAt = Math.max(lastScheduled + 0.02, Math.min(maxT - 0.2, wStart));
+      const riseAt = Math.max(duckAt + 0.18, Math.min(maxT, wEnd));
+      if (duckAt > lastScheduled + 0.04) {
+        gainParam.linearRampToValueAtTime(fullGain, duckAt - 0.02);
+      }
+      gainParam.linearRampToValueAtTime(duckGain, Math.min(riseAt, duckAt + 0.22));
+      gainParam.setValueAtTime(duckGain, Math.max(duckAt + 0.22, riseAt - 0.18));
+      gainParam.linearRampToValueAtTime(fullGain, Math.min(maxT + 0.02, riseAt + 0.24));
+      lastScheduled = Math.min(maxT + 0.02, riseAt + 0.24);
+    }
+
+    const fadeOutStart = Math.max(lastScheduled + 0.02, startAt + safeTotal - fadeOut);
+    if (fadeOutStart < startAt + safeTotal) {
+      gainParam.setValueAtTime(fullGain, fadeOutStart);
+      gainParam.linearRampToValueAtTime(0.0001, startAt + safeTotal);
+    }
+  } catch {
+    gainParam.value = baseGain;
+  }
+}
+
 export function drawReelFrame(
   ctx: CanvasRenderingContext2D,
   canvasW: number,
@@ -573,6 +694,35 @@ export function drawReelFrame(
   ctx.fillStyle = scrimGrad;
   ctx.fillRect(0, 0, canvasW, canvasH);
 
+  // 2b. Subtle living atmospheric tone shift across long multi-ayah videos (3–10 ayah)
+  if (frame.totalAyahs > 1 && !tpl.isLightSurface) {
+    const evoT = Math.max(
+      0,
+      Math.min(
+        1,
+        typeof frame.overallProgress === 'number'
+          ? frame.overallProgress
+          : (frame.ayahIndex + frame.progress) / Math.max(1, frame.totalAyahs)
+      )
+    );
+    const wave = 0.5 + 0.5 * Math.sin(evoT * Math.PI * 2);
+    const evoGrad = ctx.createRadialGradient(
+      canvasW * (0.28 + 0.44 * evoT),
+      canvasH * (0.22 + 0.36 * wave),
+      20 * scale,
+      canvasW * 0.5,
+      canvasH * 0.5,
+      canvasH * 0.72
+    );
+    evoGrad.addColorStop(
+      0,
+      wave > 0.5 ? 'rgba(229, 198, 112, 0.065)' : 'rgba(110, 178, 168, 0.065)'
+    );
+    evoGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = evoGrad;
+    ctx.fillRect(0, 0, canvasW, canvasH);
+  }
+
   // Realistic layered cinematic atmospheric effects + subtle color grading matched to surah/ayah
   const ambientEffect = config.ambientEffect ?? (tpl.isLightSurface ? 'none' : 'dust');
   if (ambientEffect !== 'none') {
@@ -641,51 +791,64 @@ export function drawReelFrame(
       }
       ctx.restore();
     } else if (ambientEffect === 'god-rays') {
-      // Diagonal volumetric sunlight shafts for fajar, ilmu, motivasi, harapan & cahaya
+      // Soft realistic volumetric sunlight shafts for fajar, ilmu, motivasi, harapan & cahaya
       ctx.save();
       if (!tpl.isLightSurface) {
-        const tint = ctx.createLinearGradient(canvasW, 0, 0, canvasH);
-        tint.addColorStop(0, 'rgba(250, 206, 120, 0.13)');
-        tint.addColorStop(0.55, 'rgba(235, 180, 90, 0.03)');
-        tint.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = tint;
+        const bloom = ctx.createRadialGradient(
+          canvasW * 0.72,
+          canvasH * 0.06,
+          12 * scale,
+          canvasW * 0.62,
+          canvasH * 0.24,
+          canvasW * 0.95
+        );
+        bloom.addColorStop(0, 'rgba(255, 224, 152, 0.20)');
+        bloom.addColorStop(0.45, 'rgba(235, 184, 96, 0.06)');
+        bloom.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = bloom;
         ctx.fillRect(0, 0, canvasW, canvasH);
       }
-      const rayCount = 5;
+      const rayCount = 4;
       for (let i = 0; i < rayCount; i++) {
-        const sway = Math.sin(globalT * Math.PI * 2 + i * 1.1) * 32 * scale;
-        const topX = canvasW * (0.28 + i * 0.18) + sway;
-        const topW = (55 + (i % 2) * 38) * scale;
-        const botX = topX - canvasW * 0.34;
-        const botW = topW * 2.5;
-        const pulse = 0.6 + 0.4 * Math.sin(globalT * Math.PI * 3 + i * 1.4);
-        const alpha = (tpl.isLightSurface ? 0.055 : 0.08) * pulse;
-        const rayGrad = ctx.createLinearGradient(topX, 0, botX, canvasH * 0.92);
+        const sway = Math.sin(globalT * Math.PI * 1.8 + i * 1.25) * 28 * scale;
+        const topX = canvasW * (0.22 + i * 0.23) + sway;
+        const topW = (84 + (i % 2) * 52) * scale;
+        const botX = topX - canvasW * 0.36;
+        const botW = topW * 2.9;
+        const pulse = 0.62 + 0.38 * Math.sin(globalT * Math.PI * 2.6 + i * 1.5);
+        const alpha = (tpl.isLightSurface ? 0.048 : 0.068) * pulse;
+        const rayGrad = ctx.createLinearGradient(topX, -20 * scale, botX, canvasH * 0.88);
         rayGrad.addColorStop(
           0,
           tpl.isLightSurface
-            ? `rgba(196, 145, 52, ${alpha.toFixed(3)})`
-            : `rgba(255, 228, 158, ${alpha.toFixed(3)})`
+            ? `rgba(196, 145, 52, ${(alpha * 1.15).toFixed(3)})`
+            : `rgba(255, 234, 174, ${(alpha * 1.15).toFixed(3)})`
+        );
+        rayGrad.addColorStop(
+          0.55,
+          tpl.isLightSurface
+            ? `rgba(196, 145, 52, ${(alpha * 0.42).toFixed(3)})`
+            : `rgba(255, 226, 154, ${(alpha * 0.42).toFixed(3)})`
         );
         rayGrad.addColorStop(1, 'rgba(255, 228, 158, 0)');
         ctx.fillStyle = rayGrad;
         ctx.beginPath();
-        ctx.moveTo(topX - topW / 2, -20 * scale);
-        ctx.lineTo(topX + topW / 2, -20 * scale);
-        ctx.lineTo(botX + botW / 2, canvasH * 0.95);
-        ctx.lineTo(botX - botW / 2, canvasH * 0.95);
+        ctx.moveTo(topX - topW / 2, -30 * scale);
+        ctx.lineTo(topX + topW / 2, -30 * scale);
+        ctx.lineTo(botX + botW / 2, canvasH * 0.94);
+        ctx.lineTo(botX - botW / 2, canvasH * 0.94);
         ctx.closePath();
         ctx.fill();
       }
-      // Sunlit dust drifting inside the rays
-      for (let d = 0; d < 16; d++) {
-        const dx = (((d * 61 + 23) % 92) + 4) / 100 * canvasW;
-        const dy = (((d * 37 + 13) % 88) / 100 - globalT * 0.14 + 1) % 1 * canvasH * 0.85;
-        const r = (1.5 + (d % 3) * 1.2) * scale;
-        const a = (tpl.isLightSurface ? 0.08 : 0.16) * (0.4 + 0.6 * Math.sin(globalT * Math.PI * 4 + d));
+      // Sunlit dust drifting gently through the light beams
+      for (let d = 0; d < 22; d++) {
+        const dx = (((d * 61 + 23) % 92) + 4) / 100 * canvasW + Math.sin(globalT * Math.PI * 2 + d) * 14 * scale;
+        const dy = (((d * 37 + 13) % 88) / 100 - globalT * 0.12 + 1) % 1 * canvasH * 0.86;
+        const r = (1.3 + (d % 3) * 1.15) * scale;
+        const a = (tpl.isLightSurface ? 0.08 : 0.18) * (0.35 + 0.65 * Math.sin(globalT * Math.PI * 4 + d * 1.3));
         ctx.fillStyle = tpl.isLightSurface
           ? `rgba(165, 118, 36, ${a.toFixed(3)})`
-          : `rgba(255, 240, 196, ${a.toFixed(3)})`;
+          : `rgba(255, 242, 202, ${a.toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(dx, dy, r, 0, Math.PI * 2);
         ctx.fill();
@@ -1131,7 +1294,7 @@ export function drawReelFrame(
     return;
   }
 
-  const contentMaxW = canvasW - 220 * scale;
+  const contentMaxW = canvasW - (isCompactH ? 180 : 204) * scale;
   const visualChunk = getVisualAyahChunk(
     ayah,
     frame.progress,
@@ -1145,69 +1308,135 @@ export function drawReelFrame(
       ? -1
       : estimateActiveWordIndex(displayArabic, visualChunk.chunkProgress);
 
-  // Measure Arabic block (uses active visual chunk when long-ayah split is enabled)
-  const arabicFontFamily = getArabicFontFamily(config.arabicFont);
-  const isQuoteCard = Boolean(config.quoteCardMode);
-  const baseArabicPx = (isQuoteCard ? Math.min(54, config.arabicSize * 0.78) : config.arabicSize) * scale;
-  const adaptiveArabicPx =
-    displayArabic.length > 220
-      ? baseArabicPx * 0.72
-      : displayArabic.length > 130
-        ? baseArabicPx * 0.85
-        : baseArabicPx;
-  const arabicLineH = adaptiveArabicPx * 1.92;
-  let arabicLines: ArabicWordToken[][] = [];
-  let arabicSpaceW = 0;
-
-  if (config.showArabic && !isQuoteCard) {
-    ctx.font = `400 ${adaptiveArabicPx}px ${arabicFontFamily}`;
-    arabicSpaceW = Math.max(14 * scale, ctx.measureText(' ').width * 1.35);
-    arabicLines = wrapArabicWords(ctx, displayArabic, contentMaxW, arabicSpaceW);
-  }
-
-  // Measure Transliteration block
-  const transPx = Math.max(20, config.translationSize - 4) * scale;
-  const transLineH = transPx * 1.55;
-  let transLines: string[] = [];
-  if (config.showTransliteration && visualChunk.transliteration && !isQuoteCard) {
-    ctx.font = `italic 400 ${transPx}px "Plus Jakarta Sans", sans-serif`;
-    transLines = wrapLtrLines(ctx, visualChunk.transliteration, contentMaxW, 4);
-  }
-
-  // Measure Translation block(s)
-  const trPx = (isQuoteCard ? Math.max(38, config.translationSize * 1.36) : config.translationSize) * scale;
-  const trLineH = trPx * (isQuoteCard ? 1.52 : 1.58);
-  let trIdLines: string[] = [];
-  let trEnLines: string[] = [];
-  if (config.showTranslation) {
-    ctx.font = `400 ${trPx}px "Plus Jakarta Sans", sans-serif`;
-    if (config.languageMode === 'id' || config.languageMode === 'both') {
-      trIdLines = wrapLtrLines(ctx, displayTranslationId, contentMaxW, 6);
-    }
-    if ((config.languageMode === 'en' || config.languageMode === 'both') && displayTranslationEn) {
-      trEnLines = wrapLtrLines(ctx, displayTranslationEn, contentMaxW, 5);
-    }
-  }
-
-  // Total vertical height to place harmoniously inside safe zone with user-chosen position & offset
-  const refHeight = config.showReference ? 76 * scale : 0;
-  const arabicHeight = arabicLines.length * arabicLineH;
-  const dividerHeight =
-    config.showArabic && (transLines.length > 0 || trIdLines.length > 0 || trEnLines.length > 0)
-      ? (isCompactH ? 54 : 72) * scale
-      : 0;
-  const transHeight = transLines.length > 0 ? transLines.length * transLineH + 24 * scale : 0;
-  const trIdHeight = trIdLines.length > 0 ? trIdLines.length * trLineH : 0;
-  const trEnHeight =
-    trEnLines.length > 0 ? trEnLines.length * trLineH + (trIdLines.length > 0 ? 20 * scale : 0) : 0;
-
-  const totalH = refHeight + arabicHeight + dividerHeight + transHeight + trIdHeight + trEnHeight;
   const hasTopHandle =
     config.handlePosition === 'top' &&
     (config.accountHandle.trim().length > 0 || (config.socialPlatforms?.length ?? 0) > 0);
-  const safeTopY = (hasTopHandle ? 136 : isCompactH ? 96 : 220) * scale;
-  const safeBottomY = canvasH - (hasBottomFooter ? (isCompactH ? 156 : 220) : isCompactH ? 96 : 160) * scale;
-  const availableH = Math.max(totalH, safeBottomY - safeTopY);
+  const safeTopY = (hasTopHandle ? 136 : isCompactH ? 92 : 204) * scale;
+  const safeBottomY =
+    canvasH - (hasBottomFooter ? (isCompactH ? 152 : 210) : isCompactH ? 92 : 150) * scale;
+  const safeSpanH = Math.max(160 * scale, safeBottomY - safeTopY);
+
+  // Measure with automatic vertical fit scaling so Arabic & FULL translations never truncate prematurely
+  const arabicFontFamily = getArabicFontFamily(config.arabicFont);
+  const isQuoteCard = Boolean(config.quoteCardMode);
+  const shouldShowArabic = Boolean(config.showArabic) && displayArabic.trim().length > 0;
+  const baseArabicUnscaled = isQuoteCard
+    ? shouldShowArabic
+      ? Math.min(56, Math.max(40, config.arabicSize * 0.82))
+      : 0
+    : config.arabicSize;
+  const baseArabicPx =
+    (displayArabic.length > 220
+      ? baseArabicUnscaled * 0.72
+      : displayArabic.length > 130
+        ? baseArabicUnscaled * 0.84
+        : baseArabicUnscaled) * scale;
+  const baseTransPx = Math.max(18, config.translationSize - 4) * scale;
+  const baseTrPx =
+    (isQuoteCard
+      ? shouldShowArabic
+        ? Math.max(32, config.translationSize * 1.14)
+        : Math.max(36, config.translationSize * 1.26)
+      : config.translationSize) * scale;
+
+  const refHeight = config.showReference ? 70 * scale : 0;
+  const quoteMarkHeight =
+    isQuoteCard && config.showTranslation ? 38 * scale : 0;
+
+  let fitScale = 1;
+  let adaptiveArabicPx = baseArabicPx;
+  let arabicLineH = adaptiveArabicPx * 1.88;
+  let arabicLines: ArabicWordToken[][] = [];
+  let arabicSpaceW = 0;
+
+  let transPx = baseTransPx;
+  let transLineH = transPx * 1.5;
+  let transLines: string[] = [];
+
+  let trPx = baseTrPx;
+  let trLineH = trPx * (isQuoteCard ? 1.48 : 1.52);
+  let trIdLines: string[] = [];
+  let trEnLines: string[] = [];
+
+  let dividerHeight = 0;
+  let transHeight = 0;
+  let trIdHeight = 0;
+  let trEnHeight = 0;
+  let totalH = 0;
+
+  for (let attempt = 0; attempt < 9; attempt++) {
+    adaptiveArabicPx = baseArabicPx * fitScale;
+    arabicLineH = adaptiveArabicPx * 1.88;
+    arabicLines = [];
+    arabicSpaceW = 0;
+
+    if (shouldShowArabic) {
+      ctx.font = `400 ${adaptiveArabicPx}px ${arabicFontFamily}`;
+      arabicSpaceW = Math.max(12 * scale, ctx.measureText(' ').width * 1.32);
+      arabicLines = wrapArabicWords(ctx, displayArabic, contentMaxW, arabicSpaceW);
+      if (arabicLines.length === 0) {
+        const w = ctx.measureText(displayArabic.trim()).width;
+        arabicLines = [[{ text: displayArabic.trim(), index: 0, width: w }]];
+      }
+    }
+
+    transPx = Math.max(16 * scale, baseTransPx * fitScale);
+    transLineH = transPx * 1.48;
+    transLines = [];
+    if (config.showTransliteration && visualChunk.transliteration) {
+      ctx.font = `italic 400 ${transPx}px "Plus Jakarta Sans", sans-serif`;
+      transLines = wrapLtrLines(
+        ctx,
+        visualChunk.transliteration,
+        contentMaxW,
+        attempt >= 5 ? 8 : 6
+      );
+    }
+
+    trPx = Math.max(18 * scale, baseTrPx * fitScale);
+    trLineH = trPx * (isQuoteCard ? 1.46 : 1.5);
+    trIdLines = [];
+    trEnLines = [];
+    if (config.showTranslation) {
+      ctx.font = `400 ${trPx}px "Plus Jakarta Sans", sans-serif`;
+      if (config.languageMode === 'id' || config.languageMode === 'both') {
+        trIdLines = wrapLtrLines(ctx, displayTranslationId, contentMaxW, 12);
+      }
+      if ((config.languageMode === 'en' || config.languageMode === 'both') && displayTranslationEn) {
+        ctx.font = `400 ${trPx * 0.94}px "Plus Jakarta Sans", sans-serif`;
+        trEnLines = wrapLtrLines(ctx, displayTranslationEn, contentMaxW, 10);
+      }
+    }
+
+    const arabicHeight = arabicLines.length * arabicLineH;
+    dividerHeight =
+      arabicLines.length > 0 && (transLines.length > 0 || trIdLines.length > 0 || trEnLines.length > 0)
+        ? (isCompactH ? 46 : 60) * scale * Math.max(0.76, fitScale)
+        : 0;
+    transHeight =
+      transLines.length > 0 ? transLines.length * transLineH + 20 * scale * fitScale : 0;
+    trIdHeight = trIdLines.length > 0 ? trIdLines.length * trLineH : 0;
+    trEnHeight =
+      trEnLines.length > 0
+        ? trEnLines.length * trLineH + (trIdLines.length > 0 ? 18 * scale * fitScale : 0)
+        : 0;
+
+    totalH =
+      refHeight +
+      arabicHeight +
+      dividerHeight +
+      transHeight +
+      quoteMarkHeight +
+      trIdHeight +
+      trEnHeight;
+
+    if (totalH <= safeSpanH || fitScale <= 0.54) {
+      break;
+    }
+    fitScale *= Math.max(0.84, Math.min(0.93, safeSpanH / Math.max(1, totalH)));
+  }
+
+  const availableH = Math.max(totalH, safeSpanH);
 
   let anchorY = safeTopY + (availableH - totalH) / 2;
   if (config.textPosition === 'top') {
@@ -1234,7 +1463,7 @@ export function drawReelFrame(
   }
 
   // Arabic Text with Estimated Word Highlighting (RTL word-by-word)
-  if (config.showArabic && arabicLines.length > 0) {
+  if (shouldShowArabic && arabicLines.length > 0) {
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
     ctx.font = `400 ${adaptiveArabicPx}px ${arabicFontFamily}`;
@@ -1316,22 +1545,41 @@ export function drawReelFrame(
       ctx.fillText(line, canvasW / 2, cursorY + transPx);
       cursorY += transLineH;
     }
-    cursorY += 28 * scale;
+    cursorY += 20 * scale * fitScale;
   }
 
-  // Indonesian Translation
+  // Subtle decorative quote mark in Quote Card mode (Arabic stays visible whenever showArabic is ON)
+  if (quoteMarkHeight > 0 && (trIdLines.length > 0 || trEnLines.length > 0)) {
+    ctx.save();
+    ctx.fillStyle = tpl.accentColor;
+    ctx.globalAlpha = ctx.globalAlpha * 0.65;
+    ctx.font = `700 ${52 * scale}px "Fraunces", Georgia, serif`;
+    ctx.fillText('“', canvasW / 2, cursorY + 34 * scale);
+    ctx.restore();
+    cursorY += quoteMarkHeight;
+  }
+
+  // Indonesian Translation (with optional gentle gold highlight on key sacred/thematic words)
   if (trIdLines.length > 0) {
-    ctx.fillStyle = tpl.textColor;
     ctx.font = `400 ${trPx}px "Plus Jakarta Sans", sans-serif`;
+    const useKeywordAccent = config.highlightKeywords !== false;
     for (const line of trIdLines) {
-      ctx.fillText(line, canvasW / 2, cursorY + trPx);
+      drawHighlightedTranslationLine(
+        ctx,
+        line,
+        canvasW / 2,
+        cursorY + trPx,
+        tpl.textColor,
+        tpl.accentColor,
+        useKeywordAccent
+      );
       cursorY += trLineH;
     }
   }
 
   // English Translation
   if (trEnLines.length > 0) {
-    if (trIdLines.length > 0) cursorY += 22 * scale;
+    if (trIdLines.length > 0) cursorY += 18 * scale * fitScale;
     ctx.fillStyle = tpl.mutedColor;
     ctx.font = `400 ${trPx * 0.94}px "Plus Jakarta Sans", sans-serif`;
     for (const line of trEnLines) {
@@ -1572,8 +1820,12 @@ function drawIntroOutroContent(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
+  const dividerReveal = Math.max(0.28, Math.min(1, frame.progress * 2.8));
+  const easedReveal = 1 - Math.pow(1 - dividerReveal, 2);
+
   const drawCrestDivider = (y: number, halfW: number) => {
     ctx.save();
+    const animHalfW = halfW * easedReveal;
     const prevAlpha = ctx.globalAlpha;
     ctx.strokeStyle = tpl.accentColor;
     ctx.fillStyle = tpl.accentColor;
@@ -1581,14 +1833,14 @@ function drawIntroOutroContent(
     ctx.globalAlpha = prevAlpha * 0.55;
     ctx.lineWidth = Math.max(1.2, 2 * scale);
     ctx.beginPath();
-    ctx.moveTo(centerX - halfW, y);
+    ctx.moveTo(centerX - animHalfW, y);
     ctx.lineTo(centerX - 16 * scale, y);
     ctx.moveTo(centerX + 16 * scale, y);
-    ctx.lineTo(centerX + halfW, y);
+    ctx.lineTo(centerX + animHalfW, y);
     ctx.stroke();
 
     ctx.globalAlpha = prevAlpha * 0.9;
-    const d = 6 * scale;
+    const d = 6 * scale * Math.min(1, dividerReveal * 1.25);
     ctx.beginPath();
     ctx.moveTo(centerX, y - d);
     ctx.lineTo(centerX + d, y);
@@ -1685,11 +1937,11 @@ function drawIntroOutroContent(
   // Outro card
   drawCrestDivider(centerY - 130 * spreadScale * scale, 100 * scale);
 
-  const outroMsg = config.outroText.trim() || 'Semoga bermanfaat';
+  const outroMsg = getOutroPresetHeadline(config.outroPreset, config.outroText);
   ctx.fillStyle = tpl.arabicColor;
-  ctx.font = `600 ${56 * scale}px "Fraunces", Georgia, serif`;
-  const outroLines = wrapLtrLines(ctx, outroMsg, canvasW - 220 * scale, 3);
-  const lineH = 72 * scale;
+  ctx.font = `600 ${54 * scale}px "Fraunces", Georgia, serif`;
+  const outroLines = wrapLtrLines(ctx, outroMsg, canvasW - 210 * scale, 3);
+  const lineH = 70 * scale;
   let y = centerY - ((outroLines.length - 1) * lineH) / 2 - 20 * scale;
   for (const line of outroLines) {
     ctx.fillText(line, centerX, y);
@@ -1706,7 +1958,7 @@ function drawIntroOutroContent(
 
   ctx.fillStyle = tpl.mutedColor;
   ctx.font = `400 ${26 * scale}px "Plus Jakarta Sans", sans-serif`;
-  ctx.fillText('Simpan & bagikan kepada yang membutuhkan', centerX, y + 72 * scale);
+  ctx.fillText(getOutroPresetSubtitle(config.outroPreset), centerX, y + 72 * scale);
 
   if (handleText) {
     ctx.fillStyle = tpl.textColor;
@@ -2152,7 +2404,7 @@ async function renderWithWebCodecsMp4(params: {
       const ambSrc = offlineCtx.createBufferSource();
       ambSrc.buffer = ambBuffer;
       const ambGain = offlineCtx.createGain();
-      ambGain.gain.value = ambGainVal;
+      scheduleAmbientEnvelope(ambGain.gain, ambGainVal, 0, totalDurationSec, segments, rate);
       ambSrc.connect(ambGain);
       ambGain.connect(offlineCtx.destination);
       ambSrc.start(0);
@@ -2363,7 +2615,22 @@ export async function renderReelVideo(params: {
 
   onProgress?.({ stage: 'preparing', label: 'Menyiapkan huruf Arab & latar...', percent: 5 });
   try {
-    await document.fonts?.ready;
+    const arabicFontFamily = getArabicFontFamily(config.arabicFont);
+    const loadPromises: Promise<unknown>[] = [];
+    if (document.fonts?.load) {
+      loadPromises.push(
+        document.fonts.load(`400 56px ${arabicFontFamily}`).catch(() => {}),
+        document.fonts.load('400 32px "Plus Jakarta Sans"').catch(() => {}),
+        document.fonts.load('600 32px "Plus Jakarta Sans"').catch(() => {})
+      );
+    }
+    if (document.fonts?.ready) {
+      loadPromises.push(document.fonts.ready);
+    }
+    await Promise.race([
+      Promise.allSettled(loadPromises),
+      new Promise((resolve) => window.setTimeout(resolve, 2500)),
+    ]);
   } catch {
     // Continue safely
   }
@@ -2439,12 +2706,19 @@ export async function renderReelVideo(params: {
       : 0.5;
   const repeatCount =
     config.ayahRepeatCount === 2 || config.ayahRepeatCount === 3 ? config.ayahRepeatCount : 1;
-  const introSec = config.showIntro ? 2.1 : 0;
-  const hookSec = config.showHook ? 2.1 : 0;
+  const cardDurSec =
+    typeof config.introOutroDurationSec === 'number' &&
+    Number.isFinite(config.introOutroDurationSec)
+      ? Math.max(1.2, Math.min(4.5, config.introOutroDurationSec))
+      : 2.1;
+  const introSec = config.showIntro ? cardDurSec : 0;
+  const hookSec = config.showHook ? cardDurSec : 0;
   const hikmahSource = ayahs.find((a) => (a.tafsirShortId || '').trim().length > 0) ?? ayahs[0];
   const hikmahSec =
-    config.showHikmahCard && Boolean((hikmahSource?.tafsirShortId || '').trim()) ? 2.9 : 0;
-  const outroSec = config.showOutro ? 2.1 : 0;
+    config.showHikmahCard && Boolean((hikmahSource?.tafsirShortId || '').trim())
+      ? cardDurSec + 0.8
+      : 0;
+  const outroSec = config.showOutro ? cardDurSec : 0;
   const leadInSec = 0.25;
   const tailOutSec = 0.45;
   const rate = Math.max(0.75, Math.min(1.5, config.playbackRate || 1));
@@ -2549,23 +2823,26 @@ export async function renderReelVideo(params: {
     throw new Error('Tidak dapat menyiapkan kanvas video.');
   }
 
-  // Render first frame & capture thumbnail snapshot
+  // Capture crisp 540px HD cover thumbnail from the middle of the first Ayah segment (never Intro/fade)
   drawReelFrame(ctx, canvasW, canvasH, config, {
+    phase: 'ayah',
     ayah: ayahs[0],
     ayahIndex: 0,
     totalAyahs: ayahs.length,
-    progress: 0.25,
+    rangeLabel,
+    progress: 0.52,
+    overallProgress: 0.25,
     fadeAlpha: 1,
     bgMedia,
     watermarkImg,
   });
 
   const thumbCanvas = document.createElement('canvas');
-  thumbCanvas.width = 270;
-  thumbCanvas.height = Math.round(270 * (canvasH / canvasW));
+  thumbCanvas.width = 540;
+  thumbCanvas.height = Math.round(540 * (canvasH / canvasW));
   const tCtx = thumbCanvas.getContext('2d');
   tCtx?.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-  const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.8);
+  const thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.84);
 
   // Use deterministic WebCodecs + mp4-muxer for photo/gradient backgrounds (fixes IG 3s truncation!)
   if (!(bgMedia instanceof HTMLVideoElement)) {
@@ -2677,7 +2954,14 @@ export async function renderReelVideo(params: {
       const ambSrc = audioCtx.createBufferSource();
       ambSrc.buffer = ambBuffer;
       const ambGain = audioCtx.createGain();
-      ambGain.gain.value = ambGainValFallback;
+      scheduleAmbientEnvelope(
+        ambGain.gain,
+        ambGainValFallback,
+        audioStartCtxTime,
+        totalDurationSec,
+        segments,
+        rate
+      );
       ambSrc.connect(ambGain);
       ambGain.connect(audioDest);
       ambSrc.start(audioStartCtxTime);

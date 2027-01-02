@@ -261,7 +261,81 @@ export function StudioView({
     config.ambientSound === surahThemeRec.ambientSound &&
     (config.ambientEffect ?? 'dust') === surahThemeRec.ambientEffect &&
     config.transitionStyle === surahThemeRec.transitionStyle &&
-    (config.bgMotion ?? 'zoom-in') === surahThemeRec.bgMotion;
+    (config.bgMotion ?? 'zoom-in') === surahThemeRec.bgMotion &&
+    (!surahThemeRec.arabicFont || (config.arabicFont ?? 'amiri') === surahThemeRec.arabicFont) &&
+    (!surahThemeRec.bgFilter || (config.bgFilter ?? 'none') === surahThemeRec.bgFilter) &&
+    (!surahThemeRec.frameStyleOverride ||
+      (config.frameStyleOverride ?? 'auto') === surahThemeRec.frameStyleOverride) &&
+    (!surahThemeRec.reciterId || config.reciterId === surahThemeRec.reciterId);
+
+  const lastAutoRefinedKeyRef = useRef<string>('');
+  useEffect(() => {
+    if (config.autoMatchTheme === false) return;
+    if (ayahs.length === 0) return;
+    const first = ayahs[0];
+    if (first.surahNumber !== config.surahNumber || first.ayahNumber !== config.startAyah) return;
+    const loadedText = ayahs.map((a) => a.translationId).join(' ').trim();
+    if (loadedText.length < 10) return;
+
+    const ayahKey = `${config.surahNumber}:${config.startAyah}:${config.endAyah}`;
+    // Initialize on first mount without overwriting user's saved manual studio edits
+    if (!lastAutoRefinedKeyRef.current) {
+      lastAutoRefinedKeyRef.current = ayahKey;
+      return;
+    }
+    if (lastAutoRefinedKeyRef.current === ayahKey) return;
+    lastAutoRefinedKeyRef.current = ayahKey;
+
+    const rec = getAyahThemeRecommendation(
+      config.surahNumber,
+      config.startAyah,
+      activeAyahMood,
+      loadedText
+    );
+    const isCustomMedia =
+      config.background.kind === 'photo' || config.background.kind === 'video';
+    onChangeConfig({
+      templateId: rec.templateId,
+      scrimOpacity: rec.scrimOpacity,
+      ambientSound: rec.ambientSound,
+      transitionStyle: rec.transitionStyle,
+      highlightStyle: rec.highlightStyle,
+      cornerOrnament: rec.cornerOrnament,
+      progressBarPosition: rec.progressBarPosition,
+      ambientEffect: rec.ambientEffect,
+      bgMotion: rec.bgMotion,
+      slowZoomBg: rec.bgMotion !== 'none',
+      ...(rec.reciterId
+        ? {
+            reciterId: rec.reciterId,
+            audioSyncOffsetSec: reciterSyncOffsets?.[rec.reciterId] ?? 0,
+          }
+        : {}),
+      ...(rec.arabicFont ? { arabicFont: rec.arabicFont } : {}),
+      ...(rec.frameStyleOverride ? { frameStyleOverride: rec.frameStyleOverride } : {}),
+      ...(rec.bgFilter ? { bgFilter: rec.bgFilter } : {}),
+      ...(typeof rec.playbackRate === 'number' ? { playbackRate: rec.playbackRate } : {}),
+      background: isCustomMedia
+        ? config.background
+        : {
+            ...config.background,
+            kind: 'preset',
+            gradientId: rec.gradientId,
+            presetId: rec.backdropId,
+          },
+    });
+  }, [
+    activeAyahMood,
+    ayahs,
+    config.autoMatchTheme,
+    config.background,
+    config.endAyah,
+    config.startAyah,
+    config.surahNumber,
+    onChangeConfig,
+    reciterSyncOffsets,
+  ]);
+
   const applySurahTheme = useCallback(() => {
     onChangeConfig({
       templateId: surahThemeRec.templateId,
@@ -455,6 +529,15 @@ export function StudioView({
       watermarkSize:
         typeof preset.watermarkSize === 'number' ? preset.watermarkSize : config.watermarkSize ?? 84,
       watermarkCorner: preset.watermarkCorner ?? config.watermarkCorner ?? 'top-right',
+      highlightKeywords:
+        typeof preset.highlightKeywords === 'boolean'
+          ? preset.highlightKeywords
+          : config.highlightKeywords !== false,
+      introOutroDurationSec:
+        typeof preset.introOutroDurationSec === 'number'
+          ? preset.introOutroDurationSec
+          : config.introOutroDurationSec ?? 2.1,
+      outroPreset: preset.outroPreset ?? config.outroPreset ?? 'custom',
     });
     onNotify(`Preset "${preset.name}" diterapkan`);
   };
@@ -1012,6 +1095,16 @@ export function StudioView({
         ambientEffect: rec.ambientEffect,
         bgMotion: rec.bgMotion,
         slowZoomBg: rec.bgMotion !== 'none',
+        ...(rec.reciterId
+          ? {
+              reciterId: rec.reciterId,
+              audioSyncOffsetSec: reciterSyncOffsets?.[rec.reciterId] ?? 0,
+            }
+          : {}),
+        ...(rec.arabicFont ? { arabicFont: rec.arabicFont } : {}),
+        ...(rec.frameStyleOverride ? { frameStyleOverride: rec.frameStyleOverride } : {}),
+        ...(rec.bgFilter ? { bgFilter: rec.bgFilter } : {}),
+        ...(typeof rec.playbackRate === 'number' ? { playbackRate: rec.playbackRate } : {}),
         background: isCustomMedia
           ? config.background
           : {
@@ -1070,6 +1163,16 @@ export function StudioView({
           ambientEffect: rec.ambientEffect,
           bgMotion: rec.bgMotion,
           slowZoomBg: rec.bgMotion !== 'none',
+          ...(rec.reciterId
+            ? {
+                reciterId: rec.reciterId,
+                audioSyncOffsetSec: reciterSyncOffsets?.[rec.reciterId] ?? 0,
+              }
+            : {}),
+          ...(rec.arabicFont ? { arabicFont: rec.arabicFont } : {}),
+          ...(rec.frameStyleOverride ? { frameStyleOverride: rec.frameStyleOverride } : {}),
+          ...(rec.bgFilter ? { bgFilter: rec.bgFilter } : {}),
+          ...(typeof rec.playbackRate === 'number' ? { playbackRate: rec.playbackRate } : {}),
           background: isCustomMedia
             ? config.background
             : {
@@ -2035,6 +2138,18 @@ export function StudioView({
                         {BG_MOTION_OPTIONS.find((m) => m.id === surahThemeRec.bgMotion)?.label ??
                           'Zoom Masuk'}
                       </span>
+                      {surahThemeRec.reciterId && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#14201D]/6 dark:bg-white/8">
+                          Qari: {getReciterById(surahThemeRec.reciterId).name.split(' ')[0]}
+                        </span>
+                      )}
+                      {surahThemeRec.arabicFont && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#14201D]/6 dark:bg-white/8">
+                          Khat:{' '}
+                          {ARABIC_FONT_OPTIONS.find((f) => f.id === surahThemeRec.arabicFont)
+                            ?.label ?? 'Amiri'}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2044,12 +2159,12 @@ export function StudioView({
                   className="w-full min-h-[40px] rounded-xl btn-gold-primary text-xs font-semibold cursor-pointer"
                 >
                   {isUsingRecommendedTheme
-                    ? `Sedang Dipakai: ${recommendedTemplate.name} + Paket Efek`
-                    : `Terapkan Semua (${recommendedTemplate.name} + Efek + Suara)`}
+                    ? `Aktif: ${recommendedTemplate.name} + Paket Efek Otomatis`
+                    : `Otomatiskan Semua Efek (${recommendedTemplate.name})`}
                 </button>
                 <div className="pt-2 border-t border-[#14201D]/8 dark:border-white/8">
                   <SmallToggle
-                    label="Otomatis sesuaikan template, latar & suara saat ganti surah/ayat"
+                    label="Otomatis sesuaikan efek, qari, khat, bingkai & suara sesuai isi surah"
                     checked={config.autoMatchTheme !== false}
                     onChange={(v) => onChangeConfig({ autoMatchTheme: v })}
                   />
@@ -2611,6 +2726,13 @@ export function StudioView({
                     checked={config.showReference}
                     onChange={(v) => onChangeConfig({ showReference: v })}
                   />
+                  <div className="col-span-2">
+                    <SmallToggle
+                      label="Sorot Kata Kunci di Terjemahan (emas lembut)"
+                      checked={config.highlightKeywords !== false}
+                      onChange={(v) => onChangeConfig({ highlightKeywords: v })}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -2976,22 +3098,78 @@ export function StudioView({
                   </p>
                 )}
                 {config.showOutro && (
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="outro-text-input"
-                      className="text-[11px] font-medium opacity-70"
-                    >
-                      Kalimat penutup outro
-                    </label>
-                    <input
-                      id="outro-text-input"
-                      type="text"
-                      value={config.outroText}
-                      onChange={(e) => onChangeConfig({ outroText: e.target.value })}
-                      placeholder="Semoga bermanfaat"
-                      maxLength={60}
-                      className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
-                    />
+                  <div className="space-y-2">
+                    <div className="space-y-1">
+                      <span className="text-[11px] font-medium opacity-70">Gaya penutup</span>
+                      <div className="grid grid-cols-5 gap-1 p-1 rounded-xl bg-[#14201D]/6 dark:bg-white/8">
+                        {(
+                          [
+                            { id: 'custom', label: 'Teks' },
+                            { id: 'doa', label: 'Doa' },
+                            { id: 'simpan', label: 'Simpan' },
+                            { id: 'renungan', label: 'Renung' },
+                            { id: 'lanjut', label: 'Lanjut' },
+                          ] as const
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => {
+                              onChangeConfig({ outroPreset: opt.id });
+                              stopPreview();
+                              setPreviewPhase('outro');
+                            }}
+                            className={`min-h-[32px] rounded-lg text-[10px] font-semibold cursor-pointer ${
+                              (config.outroPreset ?? 'custom') === opt.id
+                                ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670] shadow-xs'
+                                : 'opacity-65'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {(config.outroPreset ?? 'custom') === 'custom' && (
+                      <div className="space-y-1">
+                        <label
+                          htmlFor="outro-text-input"
+                          className="text-[11px] font-medium opacity-70"
+                        >
+                          Kalimat penutup outro
+                        </label>
+                        <input
+                          id="outro-text-input"
+                          type="text"
+                          value={config.outroText}
+                          onChange={(e) => onChangeConfig({ outroText: e.target.value })}
+                          placeholder="Semoga bermanfaat"
+                          maxLength={60}
+                          className="w-full min-h-[40px] rounded-xl bg-white dark:bg-[#0D201E] border border-[#14201D]/12 dark:border-white/12 px-3.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+                {(config.showIntro || config.showHook || config.showHikmahCard || config.showOutro) && (
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-[11px] font-medium opacity-70">Durasi kartu</span>
+                    <div className="flex gap-1 p-0.5 rounded-lg bg-[#14201D]/6 dark:bg-white/8">
+                      {[1.5, 2.1, 3, 4].map((sec) => (
+                        <button
+                          key={sec}
+                          type="button"
+                          onClick={() => onChangeConfig({ introOutroDurationSec: sec })}
+                          className={`min-h-[30px] px-2 rounded-md text-[10px] font-semibold tabular-nums cursor-pointer ${
+                            Math.abs((config.introOutroDurationSec ?? 2.1) - sec) < 0.15
+                              ? 'bg-white dark:bg-[#16312E] text-[#14201D] dark:text-[#E5C670] shadow-xs'
+                              : 'opacity-65'
+                          }`}
+                        >
+                          {String(sec).replace('.', ',')}d
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -3170,7 +3348,7 @@ export function StudioView({
                           onChange={(v) => onChangeConfig({ normalizeAudio: v })}
                         />
                         <SmallToggle
-                          label="Kartu Quote Arti"
+                          label="Mode Quote (Sorot Arti)"
                           checked={Boolean(config.quoteCardMode)}
                           onChange={(v) => onChangeConfig({ quoteCardMode: v })}
                         />

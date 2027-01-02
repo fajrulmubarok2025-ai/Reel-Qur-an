@@ -793,6 +793,15 @@ export function SettingsView({
             </p>
           </div>
 
+          {mediaStats.audioMB + mediaStats.videoMB >= 100 && (
+            <div className="rounded-xl bg-amber-500/12 border border-amber-500/40 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200 tabular-nums">
+              Penyimpanan lokal sudah mencapai{' '}
+              <strong>{(mediaStats.audioMB + mediaStats.videoMB).toFixed(1)} MB</strong>. Bersihkan
+              cache audio lama atau hapus video riwayat yang sudah diunggah agar aplikasi tetap
+              ringan.
+            </div>
+          )}
+
           <div className="divide-y divide-[#14201D]/8 dark:divide-white/8">
             <div className="flex items-center justify-between gap-4 py-3">
               <div className="text-xs tabular-nums">

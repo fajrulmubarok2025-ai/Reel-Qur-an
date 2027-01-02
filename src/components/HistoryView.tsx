@@ -4,8 +4,10 @@ import {
   Copy,
   Download,
   Film,
+  Image as ImageIcon,
   Play,
   RotateCcw,
+  Search,
   Share2,
   Trash2,
   X,
@@ -22,6 +24,7 @@ import {
 import { getRenderVideoBlob } from '../services/mediaStore';
 import {
   copyTextToClipboard,
+  saveImageDataUrlToDevice,
   saveVideoToDevice,
   shareVideoFile,
 } from '../services/nativeShare';
@@ -49,6 +52,7 @@ export function HistoryView({
     url: string;
   } | null>(null);
   const [uploadFilter, setUploadFilter] = useState<UploadFilter>('semua');
+  const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [previewCaption, setPreviewCaption] = useState('');
@@ -96,8 +100,30 @@ export function HistoryView({
     const missingPlatforms = SOCIAL_PLATFORM_OPTIONS.filter(
       (p) => !postedThisWeek.has(p.id)
     );
+    const dayKeys = new Set<string>();
+    for (const it of items) {
+      const d = new Date(it.createdAt);
+      if (Number.isFinite(d.getTime())) {
+        dayKeys.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+      }
+    }
+    let streakDays = 0;
+    const cursor = new Date();
+    for (let i = 0; i < 365; i++) {
+      const k = `${cursor.getFullYear()}-${cursor.getMonth()}-${cursor.getDate()}`;
+      if (dayKeys.has(k)) {
+        streakDays += 1;
+        cursor.setDate(cursor.getDate() - 1);
+      } else if (i === 0) {
+        // Still allow streak from yesterday if user hasn't rendered today yet
+        cursor.setDate(cursor.getDate() - 1);
+      } else {
+        break;
+      }
+    }
     return {
       weeklyCount: weeklyItems.length,
+      streakDays,
       topSurahLabel:
         topSurahNum !== null
           ? `${getSurahMeta(topSurahNum).nameLatin} (${topSurahCount}×)`
@@ -107,14 +133,23 @@ export function HistoryView({
   }, [items]);
 
   const visibleItems = useMemo(() => {
-    if (uploadFilter === 'sudah') {
-      return items.filter((it) => (it.uploadedPlatforms?.length ?? 0) > 0);
-    }
-    if (uploadFilter === 'belum') {
-      return items.filter((it) => (it.uploadedPlatforms?.length ?? 0) === 0);
-    }
-    return items;
-  }, [items, uploadFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return items.filter((it) => {
+      if (uploadFilter === 'sudah' && (it.uploadedPlatforms?.length ?? 0) === 0) return false;
+      if (uploadFilter === 'belum' && (it.uploadedPlatforms?.length ?? 0) > 0) return false;
+      if (!q) return true;
+      const surahLatin = getSurahMeta(it.surahNumber).nameLatin.toLowerCase();
+      const tplName = getTemplateById(it.templateId).name.toLowerCase();
+      const refStr = `${it.surahNumber}:${it.startAyah}-${it.endAyah}`;
+      return (
+        surahLatin.includes(q) ||
+        refStr.includes(q) ||
+        String(it.surahNumber) === q ||
+        it.reciterName.toLowerCase().includes(q) ||
+        tplName.includes(q)
+      );
+    });
+  }, [items, searchQuery, uploadFilter]);
 
   const openVideo = async (item: RenderHistoryItem, downloadAfter = false) => {
     const blob = await getRenderVideoBlob(item.id);
@@ -286,6 +321,19 @@ export function HistoryView({
         </div>
 
         {items.length > 0 && (
+          <div className="relative">
+            <Search className="h-4 w-4 absolute left-3.5 top-1/2 -translate-y-1/2 opacity-45 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nama surah, nomor (mis. 94:5), qari, atau template..."
+              className="w-full min-h-[42px] rounded-xl bg-white dark:bg-[#0C201E] border border-[#14201D]/12 dark:border-white/12 pl-10 pr-4 text-xs focus:outline-none focus:ring-2 focus:ring-[#E5C670]/50"
+            />
+          </div>
+        )}
+
+        {items.length > 0 && (
           <section className="surface-card rounded-2xl bg-white dark:bg-[#0C201E] border border-[#14201D]/8 dark:border-white/8 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div>
               <p className="text-[11px] text-[#14201D]/55 dark:text-[#F3EFE6]/55">
@@ -293,6 +341,7 @@ export function HistoryView({
               </p>
               <p className="text-sm font-semibold tabular-nums mt-0.5">
                 {items.length} total · {consistencyStats.weeklyCount} minggu ini
+                {consistencyStats.streakDays > 0 ? ` · ${consistencyStats.streakDays} hari beruntun` : ''}
               </p>
             </div>
             <div>
@@ -340,7 +389,10 @@ export function HistoryView({
             <p className="text-sm font-medium">Tidak ada video di filter ini</p>
             <button
               type="button"
-              onClick={() => setUploadFilter('semua')}
+              onClick={() => {
+                setUploadFilter('semua');
+                setSearchQuery('');
+              }}
               className="min-h-[36px] px-4 rounded-xl border border-[#14201D]/15 dark:border-white/15 text-xs font-medium cursor-pointer"
             >
               Tampilkan Semua
@@ -623,6 +675,24 @@ export function HistoryView({
                     : 'Bagikan Video + Caption'}
                 </span>
               </button>
+              {previewItem.item.thumbnailDataUrl && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const it = previewItem.item;
+                    const saved = await saveImageDataUrlToDevice({
+                      dataUrl: it.thumbnailDataUrl!,
+                      fileName: `reel-quran-${it.surahNumber}-${it.startAyah}-cover.jpg`,
+                    });
+                    onNotify(saved.message);
+                  }}
+                  aria-label="Simpan gambar cover"
+                  title="Simpan Cover JPG"
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-white/12 text-white hover:bg-white/20 cursor-pointer"
+                >
+                  <ImageIcon className="h-4 w-4" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void openVideo(previewItem.item, true)}

@@ -1024,9 +1024,9 @@ const SURAH_THEME_GROUPS: Array<{
       highlightStyle: 'underline',
       cornerOrnament: true,
       progressBarPosition: 'bottom',
-      ambientEffect: 'none',
+      ambientEffect: 'dust',
       bgMotion: 'pan-slow',
-      reason: 'Tampilan mushaf kertas hangat & senja gurun memberi kesan tenang untuk kisah dan hikmah.',
+      reason: 'Tampilan mushaf kertas hangat, butiran cahaya lembut & senja gurun memberi kesan tenang untuk kisah dan hikmah.',
     },
   },
 ];
@@ -1060,13 +1060,16 @@ function refineEffectByTranslationKeywords(
   const txt = (translationText || '').toLowerCase();
   if (!txt || txt.length < 8) return base;
 
-  // Deterministic keyword rules so visuals match the real imagery of the ayah (zero AI)
-  if (/\b(hujan|awan|petir|guntur|kilat|tetes)\b/.test(txt)) {
+  // Deterministic keyword rules so visuals, sound, motion, frame & qari match the real content of the ayah (zero AI)
+  if (/\b(hujan|awan|petir|guntur|kilat|tetes|mendung)\b/.test(txt)) {
     return {
       ...base,
       ambientEffect: 'rain',
       ambientSound: 'rain',
-      reason: 'Efek rintik hujan disesuaikan otomatis dengan isi ayat tentang hujan/awan.',
+      bgMotion: 'zoom-in',
+      transitionStyle: 'fade',
+      bgFilter: 'cool-night',
+      reason: 'Efek rintik hujan & nuansa sejuk disesuaikan otomatis dengan isi ayat tentang hujan/awan.',
     };
   }
   if (/\b(sungai|laut|samudra|ombak|gelombang|telaga|mata air|air yang mengalir|air)\b/.test(txt)) {
@@ -1074,6 +1077,9 @@ function refineEffectByTranslationKeywords(
       ...base,
       ambientEffect: 'water-ripple',
       ambientSound: /\b(laut|samudra|ombak|gelombang)\b/.test(txt) ? 'ocean' : 'river',
+      bgMotion: 'pan-slow',
+      transitionStyle: 'fade',
+      bgFilter: 'cool-night',
       reason: 'Efek riak air & suara alam disesuaikan otomatis dengan isi ayat tentang air/laut/sungai.',
     };
   }
@@ -1082,39 +1088,146 @@ function refineEffectByTranslationKeywords(
       ...base,
       ambientEffect: 'moonlight',
       ambientSound: 'night',
+      bgMotion: 'zoom-out',
+      transitionStyle: 'fade',
+      bgFilter: 'cool-night',
+      frameStyleOverride: 'thin',
       reason: 'Efek bulan sabit & hening malam disesuaikan otomatis dengan isi ayat.',
     };
   }
-  if (/\b(bintang|langit|cakrawala|planet|orbit)\b/.test(txt)) {
+  if (/\b(bintang|langit|cakrawala|planet|orbit|gugusan)\b/.test(txt)) {
     return {
       ...base,
       ambientEffect: 'stars',
       ambientSound: base.ambientSound === 'none' ? 'wind' : base.ambientSound,
+      bgMotion: 'zoom-out',
+      transitionStyle: 'zoom-soft',
+      bgFilter: 'cool-night',
       reason: 'Efek bintang berkelip disesuaikan otomatis dengan isi ayat tentang langit/bintang.',
     };
   }
-  if (/\b(fajar|subuh|matahari|cahaya|sinar|terang benderang|petunjuk|nur|pagi)\b/.test(txt)) {
+  if (/\b(ilmu|belajar|bacalah|membaca|pena|hikmah|pewahyuan|wahyu|akal|berpikir|memahami|pengajaran|mengajarkan|tahu|mengetahui)\b/.test(txt)) {
     return {
       ...base,
       ambientEffect: 'god-rays',
       ambientSound: 'dawn',
+      bgMotion: 'zoom-in',
+      transitionStyle: 'fade',
+      highlightStyle: 'gold',
+      arabicFont: 'naskh',
+      frameStyleOverride: 'geometric',
+      bgFilter: 'warm-gold',
+      reciterId: 'Husary_128kbps',
+      reason: 'Sinar cahaya lembut, khat Naskh & bingkai geometris disesuaikan otomatis untuk ayat ilmu & wahyu.',
+    };
+  }
+  if (/\b(fajar|subuh|matahari|cahaya|sinar|terang benderang|petunjuk|nur|pagi|bangkit)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'god-rays',
+      ambientSound: 'dawn',
+      bgMotion: 'zoom-in',
+      transitionStyle: 'slide-up',
+      bgFilter: 'warm-gold',
       reason: 'Efek sinar fajar disesuaikan otomatis dengan isi ayat tentang cahaya/pagi/petunjuk.',
     };
   }
-  if (/\b(taman|kebun|hutan|pohon|gunung|angin|embun|lembah|surga|bunga|buah)\b/.test(txt)) {
-    return {
-      ...base,
-      ambientEffect: 'mist',
-      ambientSound: 'forest',
-      reason: 'Efek kabut lembut & hutan disesuaikan otomatis dengan isi ayat tentang alam/taman.',
-    };
-  }
-  if (/\b(neraka|kiamat|kubur|hisab|azab|siksa|api yang menyala|demi masa|merugi)\b/.test(txt)) {
+  if (/\b(neraka|kiamat|kubur|hisab|azab|siksa|api yang menyala|demi masa|merugi|sakarat)\b/.test(txt)) {
     return {
       ...base,
       ambientEffect: 'vignette-glow',
       ambientSound: 'ocean',
-      reason: 'Efek lentera & bayangan dramatis disesuaikan otomatis untuk pengingat tegas.',
+      bgMotion: 'zoom-out',
+      transitionStyle: 'zoom-soft',
+      bgFilter: 'mono-elegant',
+      frameStyleOverride: 'editorial',
+      reciterId: 'Abdul_Basit_Murattal_192kbps',
+      reason: 'Efek lentera & bayangan tegas disesuaikan otomatis untuk pengingat akhirat.',
+    };
+  }
+  if (/\b(taman|kebun|hutan|pohon|gunung|angin|embun|lembah|surga|bunga|buah|firdaus)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'mist',
+      ambientSound: 'forest',
+      bgMotion: 'pan-slow',
+      transitionStyle: 'fade',
+      bgFilter: 'calm-sepia',
+      reason: 'Efek kabut lembut & hutan disesuaikan otomatis dengan isi ayat tentang alam/surga.',
+    };
+  }
+  if (/\b(hati|tenang|tenteram|zikir|mengingat allah|damai|ketenangan|sejuk|penawar)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'vignette-glow',
+      ambientSound: 'river',
+      bgMotion: 'zoom-out',
+      transitionStyle: 'fade',
+      bgFilter: 'calm-sepia',
+      frameStyleOverride: 'thin',
+      reciterId: 'Minshawy_Murattal_128kbps',
+      reason: 'Cahaya lentera hangat & alunan sungai disesuaikan otomatis untuk ayat ketenangan hati.',
+    };
+  }
+  if (/\b(sabar|ujian|cobaan|kesulitan|kemudahan|lapang|duka|sedih|jangan takut|bersedih|beban)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'mist',
+      ambientSound: 'rain',
+      bgMotion: 'pan-slow',
+      transitionStyle: 'zoom-soft',
+      bgFilter: 'cool-night',
+      frameStyleOverride: 'thin',
+      reciterId: 'Minshawy_Murattal_128kbps',
+      reason: 'Kabut lembut & rintik hujan disesuaikan otomatis untuk ayat kesabaran dan penghiburan.',
+    };
+  }
+  if (/\b(salat|shalat|sujud|rukuk|masjid|kiblat|berpuasa|puasa|ibadah|tahmid|tasbih)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'vignette-glow',
+      ambientSound: 'night',
+      bgMotion: 'zoom-in',
+      transitionStyle: 'slide-up',
+      bgFilter: 'mono-elegant',
+      frameStyleOverride: 'mihrab',
+      reason: 'Bingkai mihrab & cahaya hening disesuaikan otomatis untuk ayat ibadah dan kekhusyukan.',
+    };
+  }
+  if (/\b(ibu|ayah|orang tua|anak|keluarga|pasangan|suami|istri|kasih sayang|menyayangi|berbakti)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'dust',
+      ambientSound: 'dawn',
+      bgMotion: 'zoom-in',
+      transitionStyle: 'fade',
+      bgFilter: 'warm-gold',
+      frameStyleOverride: 'mihrab',
+      reason: 'Butiran cahaya hangat keemasan disesuaikan otomatis untuk ayat keluarga & kasih sayang.',
+    };
+  }
+  if (/\b(syukur|bersyukur|nikmat|rezeki|karunia|nafkah|sedekah|berkah|keberkahan|melimpah)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'god-rays',
+      ambientSound: 'forest',
+      bgMotion: 'zoom-out',
+      transitionStyle: 'slide-up',
+      bgFilter: 'warm-gold',
+      frameStyleOverride: 'geometric',
+      reason: 'Sinar hangat & nuansa alam segar disesuaikan otomatis untuk ayat syukur dan rezeki.',
+    };
+  }
+  if (/\b(doa|berdoa|memohon|ampun|taubat|ampunan|rahmat|mengabulkan|lindungi|tawakal|berserah|ya tuhanku|ya rabb)\b/.test(txt)) {
+    return {
+      ...base,
+      ambientEffect: 'dust',
+      ambientSound: 'rain',
+      bgMotion: 'zoom-in',
+      transitionStyle: 'slide-up',
+      bgFilter: 'warm-gold',
+      frameStyleOverride: 'mihrab',
+      reason: 'Partikel cahaya hangat & hujan tenang disesuaikan otomatis untuk ayat doa dan taubat.',
     };
   }
   return base;
@@ -1127,67 +1240,72 @@ function pickSmartReciterAndStyle(
 ): SurahThemeRecommendation {
   const len = (translationText || '').length;
   // Deterministic pairing of qari vocal mood, Arabic calligraphy, frame & gentle color grade
-  let reciterId = 'Alafasy_128kbps';
-  let arabicFont: ArabicFontId = 'amiri';
-  let frameStyleOverride: FrameStyleOverride = 'auto';
-  let bgFilter: BgFilterId = 'none';
-  let playbackRate = 1;
+  let reciterId = rec.reciterId ?? 'Alafasy_128kbps';
+  let arabicFont: ArabicFontId = rec.arabicFont ?? 'amiri';
+  let frameStyleOverride: FrameStyleOverride = rec.frameStyleOverride ?? 'auto';
+  let bgFilter: BgFilterId = rec.bgFilter ?? 'none';
+  let playbackRate = rec.playbackRate ?? 1;
+
+  const hasKeywordReciter = Boolean(rec.reciterId);
+  const hasKeywordFont = Boolean(rec.arabicFont);
+  const hasKeywordFrame = Boolean(rec.frameStyleOverride && rec.frameStyleOverride !== 'auto');
+  const hasKeywordFilter = Boolean(rec.bgFilter && rec.bgFilter !== 'none');
 
   if (mood === 'healing' || mood === 'malam' || mood === 'kesehatan' || mood === 'maaf' || mood === 'sabar') {
-    reciterId = 'Minshawy_Murattal_128kbps';
-    arabicFont = 'amiri';
-    frameStyleOverride = 'thin';
-    bgFilter = 'cool-night';
+    if (!hasKeywordReciter) reciterId = 'Minshawy_Murattal_128kbps';
+    if (!hasKeywordFont) arabicFont = 'amiri';
+    if (!hasKeywordFrame) frameStyleOverride = 'thin';
+    if (!hasKeywordFilter) bgFilter = 'cool-night';
     playbackRate = len > 240 ? 1 : 0.95;
   } else if (mood === 'motivasi' || mood === 'karir' || mood === 'pemuda' || mood === 'harapan') {
-    reciterId = 'Yasser_Ad-Dussary_128kbps';
-    arabicFont = 'scheherazade';
-    frameStyleOverride = 'editorial';
-    bgFilter = 'warm-gold';
+    if (!hasKeywordReciter) reciterId = 'Yasser_Ad-Dussary_128kbps';
+    if (!hasKeywordFont) arabicFont = 'scheherazade';
+    if (!hasKeywordFrame) frameStyleOverride = 'editorial';
+    if (!hasKeywordFilter) bgFilter = 'warm-gold';
     playbackRate = 1.05;
   } else if (mood === 'akhirat' || mood === 'sholat' || mood === 'pagi-petang') {
-    reciterId = 'Abdul_Basit_Murattal_192kbps';
-    arabicFont = 'amiri';
-    frameStyleOverride = 'mihrab';
-    bgFilter = 'mono-elegant';
+    if (!hasKeywordReciter) reciterId = 'Abdul_Basit_Murattal_192kbps';
+    if (!hasKeywordFont) arabicFont = 'amiri';
+    if (!hasKeywordFrame) frameStyleOverride = 'mihrab';
+    if (!hasKeywordFilter) bgFilter = 'mono-elegant';
     playbackRate = 1;
   } else if (mood === 'kejujuran' || mood === 'ilmu' || mood === 'akhlak') {
-    reciterId = 'Husary_128kbps';
-    arabicFont = 'naskh';
-    frameStyleOverride = 'geometric';
-    bgFilter = 'calm-sepia';
+    if (!hasKeywordReciter) reciterId = 'Husary_128kbps';
+    if (!hasKeywordFont) arabicFont = 'naskh';
+    if (!hasKeywordFrame) frameStyleOverride = 'geometric';
+    if (!hasKeywordFilter) bgFilter = 'calm-sepia';
     playbackRate = 1;
   } else if (mood === 'doa' || mood === 'orangtua' || mood === 'keluarga' || mood === 'jodoh') {
-    reciterId = 'Alafasy_128kbps';
-    arabicFont = 'amiri';
-    frameStyleOverride = 'mihrab';
-    bgFilter = 'warm-gold';
+    if (!hasKeywordReciter) reciterId = 'Alafasy_128kbps';
+    if (!hasKeywordFont) arabicFont = 'amiri';
+    if (!hasKeywordFrame) frameStyleOverride = 'mihrab';
+    if (!hasKeywordFilter) bgFilter = 'warm-gold';
     playbackRate = 0.95;
   } else if (rec.templateId === 'obsidian-perak') {
-    reciterId = 'Abdurrahmaan_As-Sudais_192kbps';
-    arabicFont = 'naskh';
-    frameStyleOverride = 'editorial';
-    bgFilter = 'mono-elegant';
+    if (!hasKeywordReciter) reciterId = 'Abdurrahmaan_As-Sudais_192kbps';
+    if (!hasKeywordFont) arabicFont = 'naskh';
+    if (!hasKeywordFrame) frameStyleOverride = 'editorial';
+    if (!hasKeywordFilter) bgFilter = 'mono-elegant';
   } else if (rec.templateId === 'malam-lail' || rec.templateId === 'samudra-dalam') {
-    reciterId = 'Minshawy_Murattal_128kbps';
-    arabicFont = 'amiri';
-    frameStyleOverride = 'mihrab';
-    bgFilter = 'cool-night';
+    if (!hasKeywordReciter) reciterId = 'Minshawy_Murattal_128kbps';
+    if (!hasKeywordFont) arabicFont = 'amiri';
+    if (!hasKeywordFrame) frameStyleOverride = 'mihrab';
+    if (!hasKeywordFilter) bgFilter = 'cool-night';
   } else if (rec.templateId === 'kertas-hangat' || rec.templateId === 'fajar-emas') {
-    reciterId = 'Husary_128kbps';
-    arabicFont = 'naskh';
-    frameStyleOverride = 'geometric';
-    bgFilter = 'calm-sepia';
+    if (!hasKeywordReciter) reciterId = 'Husary_128kbps';
+    if (!hasKeywordFont) arabicFont = 'naskh';
+    if (!hasKeywordFrame) frameStyleOverride = 'geometric';
+    if (!hasKeywordFilter) bgFilter = 'calm-sepia';
   } else if (rec.templateId === 'senja-terakota') {
-    reciterId = 'Yasser_Ad-Dussary_128kbps';
-    arabicFont = 'scheherazade';
-    frameStyleOverride = 'editorial';
-    bgFilter = 'warm-gold';
+    if (!hasKeywordReciter) reciterId = 'Yasser_Ad-Dussary_128kbps';
+    if (!hasKeywordFont) arabicFont = 'scheherazade';
+    if (!hasKeywordFrame) frameStyleOverride = 'editorial';
+    if (!hasKeywordFilter) bgFilter = 'warm-gold';
   } else if (rec.templateId === 'klasik-mihrab' || rec.templateId === 'marjan-hangat') {
-    reciterId = 'Alafasy_128kbps';
-    arabicFont = 'amiri';
-    frameStyleOverride = 'mihrab';
-    bgFilter = 'warm-gold';
+    if (!hasKeywordReciter) reciterId = 'Alafasy_128kbps';
+    if (!hasKeywordFont) arabicFont = 'amiri';
+    if (!hasKeywordFrame) frameStyleOverride = 'mihrab';
+    if (!hasKeywordFilter) bgFilter = 'warm-gold';
   }
 
   return {

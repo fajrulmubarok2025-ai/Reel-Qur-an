@@ -78,7 +78,6 @@ export function BatchRenderModal({
 
     const runQueue = async () => {
       const cfg = baseConfigRef.current;
-      const reciter = getReciterById(cfg.reciterId);
       let doneCount = 0;
 
       for (let i = 0; i < groups.length; i++) {
@@ -101,6 +100,7 @@ export function BatchRenderModal({
           group.ayahs.map((a) => a.translationId).join(' ')
         );
 
+        const chosenReciter = themeRec.reciterId ?? cfg.reciterId;
         const itemConfig: StudioConfig = {
           ...cfg,
           surahNumber: group.surahNumber,
@@ -116,6 +116,13 @@ export function BatchRenderModal({
           ambientEffect: themeRec.ambientEffect,
           bgMotion: themeRec.bgMotion,
           slowZoomBg: themeRec.bgMotion !== 'none',
+          reciterId: chosenReciter,
+          arabicFont: themeRec.arabicFont ?? cfg.arabicFont,
+          frameStyleOverride: themeRec.frameStyleOverride ?? 'auto',
+          bgFilter: themeRec.bgFilter ?? 'none',
+          playbackRate: themeRec.playbackRate ?? cfg.playbackRate,
+          showArabic: true,
+          quoteCardMode: false,
           background: {
             ...cfg.background,
             kind: 'preset',
@@ -154,9 +161,10 @@ export function BatchRenderModal({
           });
 
           const surahMeta = getSurahMeta(group.surahNumber);
+          const itemReciter = getReciterById(chosenReciter);
           const caption = buildAutoCaption({
             ayahs: group.ayahs,
-            reciterName: reciter.name,
+            reciterName: itemReciter.name,
             accountHandle: itemConfig.accountHandle,
             platform: 'instagram',
             languageMode: itemConfig.languageMode,
@@ -164,12 +172,12 @@ export function BatchRenderModal({
           });
           const shortsTitle = buildYouTubeShortsTitle({
             ayahs: group.ayahs,
-            reciterName: reciter.name,
+            reciterName: itemReciter.name,
             mood: group.mood,
           });
           const shortsCaption = buildAutoCaption({
             ayahs: group.ayahs,
-            reciterName: reciter.name,
+            reciterName: itemReciter.name,
             accountHandle: itemConfig.accountHandle,
             platform: 'shorts',
             languageMode: itemConfig.languageMode,
@@ -186,7 +194,7 @@ export function BatchRenderModal({
             surahNameArabic: surahMeta.nameArabic,
             templateId: itemConfig.templateId,
             reciterId: itemConfig.reciterId,
-            reciterName: reciter.name,
+            reciterName: itemReciter.name,
             accountHandle: itemConfig.accountHandle,
             caption,
             shortsTitle,
